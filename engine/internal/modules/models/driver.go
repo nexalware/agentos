@@ -141,8 +141,7 @@ func (p *DriverProvider) Synthesize(ctx context.Context, req SpeechRequest) (Spe
 	return Speech{Audio: res.GetAudio(), MediaType: boundedID(res.GetMediaType())}, nil
 }
 
-// error maps a driver's gRPC status to the engine's error codes, so fallback, circuit
-// breakers and rate-limit pauses treat drivers like built-in providers.
+// error maps a driver's gRPC status to the engine's error codes.
 func (p *DriverProvider) error(ctx context.Context, err error, trailer metadata.MD) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -364,8 +363,7 @@ func label(s string) string {
 	return s
 }
 
-// withDrivers returns the catalog with the drivers' models added after its own entries;
-// a model the catalog file already lists keeps the file's entry and position.
+// withDrivers returns the catalog with the drivers' models added.
 func (c *Catalog) withDrivers(described []*driverModels) *Catalog {
 	if len(described) == 0 {
 		return c

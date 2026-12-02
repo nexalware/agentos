@@ -1,17 +1,4 @@
-// Package driverkit writes Nexalware AgentOS drivers in Go. It does the handshake, health
-// checks, serving and error mapping, so a model driver is one type that lists its models
-// and completes requests:
-//
-//	type acme struct{}
-//
-//	func (acme) Models(ctx context.Context) (driverkit.Models, error) { ... }
-//	func (acme) Complete(ctx context.Context, req driverkit.Request) (driverkit.Reply, error) { ... }
-//
-//	func main() {
-//		driverkit.Main(driverkit.Info{Name: "acme-llm", Version: "1.0.0"}, acme{})
-//	}
-//
-// The package is versioned with the driver protocol, nexalware.agentos.driver.v1.
+// Package driverkit builds Nexalware AgentOS model drivers in Go.
 package driverkit
 
 import (
@@ -221,9 +208,7 @@ type ModelDriver interface {
 	Complete(ctx context.Context, req Request) (Reply, error)
 }
 
-// Streamer is a model driver that streams replies by calling send with each piece of text.
-// The Reply it returns carries the finish reason and usage; its Text is not sent again.
-// Without it, a streamed request gets the whole reply as one piece.
+// Streamer is a model driver that streams replies piece by piece.
 type Streamer interface {
 	Stream(ctx context.Context, req Request, send func(text string) error) (Reply, error)
 }
@@ -243,8 +228,7 @@ type HealthChecker interface {
 	Ready(ctx context.Context) error
 }
 
-// ErrorKind tells the engine how to treat a failure: whether to fall back, open a circuit
-// breaker or pause a model.
+// ErrorKind tells the engine how to treat a failure.
 type ErrorKind int
 
 // Error kinds.
@@ -257,9 +241,7 @@ const (
 	KindTimeout
 )
 
-// Error is a failure the engine and its callers may see. Its message is shown to callers,
-// so it must not contain secrets. Any other error is reported as an outage with a fixed
-// message, because its text may contain keys or addresses.
+// Error is a failure whose message callers may see; other errors are hidden.
 type Error struct {
 	Kind       ErrorKind
 	Message    string

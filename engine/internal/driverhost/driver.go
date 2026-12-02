@@ -1,7 +1,4 @@
-// Package driverhost starts and supervises drivers: separate programs the engine talks to
-// over gRPC on a private Unix socket. A driver gets a clean environment, must pass a
-// handshake, is health-checked while it runs and is restarted with growing delays when it
-// stops, so a crashing driver never takes the engine down.
+// Package driverhost starts drivers and restarts them when they stop.
 package driverhost
 
 import (
@@ -68,8 +65,7 @@ type Spec struct {
 	Missing []string
 }
 
-// Fingerprint identifies everything a running driver depends on, so a changed secret
-// restarts it, without keeping the secret's value in a comparable form.
+// Fingerprint identifies the spec, secrets included, as a hash.
 func (s Spec) Fingerprint() string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%q %q %q %q\n", s.Name, s.Kind, s.Command, s.Dir)
@@ -170,8 +166,7 @@ func (d *Driver) Conn() grpc.ClientConnInterface {
 	return d.conn
 }
 
-// Watch returns a channel that receives a signal after each state change, and a function
-// that stops the signals. Signals are merged when the reader is slow.
+// Watch returns a channel signalled on each state change, and a function to stop it.
 func (d *Driver) Watch() (<-chan struct{}, func()) {
 	ch := make(chan struct{}, 1)
 	d.mu.Lock()
@@ -211,8 +206,7 @@ func (d *Driver) Stop(ctx context.Context) error {
 	}
 }
 
-// supervise runs the driver, restarting it after 1, 2, 4… up to 60 seconds whenever it
-// stops, until ctx ends or a restart cannot help. Each change of state is logged once.
+// supervise runs the driver and restarts it with growing delays until stopped.
 func (d *Driver) supervise(ctx context.Context) {
 	failures := 0
 	for {
@@ -250,8 +244,7 @@ func (d *Driver) supervise(ctx context.Context) {
 	}
 }
 
-// runOnce starts the process, waits for its handshake, then checks its health until it
-// exits, stops answering, or ctx ends. It returns when it became ready, if it did.
+// runOnce runs the driver once and returns when it became ready, if it did.
 func (d *Driver) runOnce(ctx context.Context) (time.Time, error) {
 	dir, err := os.MkdirTemp("", "nxd-")
 	if err != nil {
@@ -314,8 +307,7 @@ func (d *Driver) environment(socket string) []string {
 	return append(env, SocketEnv+"="+socket)
 }
 
-// waitForSocket waits until the driver has created its socket, so the first connection
-// attempt succeeds instead of waiting out gRPC's reconnect delay.
+// waitForSocket waits until the driver has created its socket.
 func waitForSocket(ctx context.Context, socket string, proc *process) error {
 	deadline := time.After(startTimeout)
 	for {
@@ -370,8 +362,7 @@ func (d *Driver) checkHandshake(res *driverv1.HandshakeResponse) error {
 	return nil
 }
 
-// watchHealth publishes the connection once the driver reports ready, then checks it until it
-// exits or misses several checks in a row.
+// watchHealth publishes the driver once ready, then checks its health until it stops.
 func (d *Driver) watchHealth(ctx context.Context, conn *grpc.ClientConn, proc *process, hello *driverv1.HandshakeResponse) (time.Time, error) {
 	client := driverv1.NewDriverServiceClient(conn)
 	var readyAt time.Time

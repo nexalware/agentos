@@ -275,8 +275,7 @@ func checkStaysUp(_ context.Context, s *session) error {
 	return nil
 }
 
-// checkExitsOnClose starts the driver once more and requires it to exit when its input
-// closes, so it never outlives an engine that was killed.
+// checkExitsOnClose requires the driver to exit when its input closes.
 func checkExitsOnClose(ctx context.Context, opts Options) error {
 	dir, err := os.MkdirTemp("", "nxd-")
 	if err != nil {

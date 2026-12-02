@@ -1,7 +1,4 @@
-// Command testdriver is a model driver for tests. It serves "echo", which repeats the last
-// message, and "fail", which always reports an outage. The message "crash" makes it exit and
-// "env" lists the variables it received. Its first argument, or else TESTDRIVER_LABEL, prefixes
-// replies; TESTDRIVER_PROTOCOL and TESTDRIVER_KIND override its handshake.
+// Command testdriver is a model driver for tests.
 package main
 
 import (

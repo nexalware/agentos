@@ -40,8 +40,7 @@ func Main(info Info, d ModelDriver) {
 	}
 }
 
-// ServeModels serves a model driver on the socket the engine named, until ctx ends, the
-// engine closes the driver's standard input, or the driver is told to stop.
+// ServeModels serves a model driver on the engine's socket until the engine stops it.
 func ServeModels(ctx context.Context, info Info, d ModelDriver) error {
 	socket := os.Getenv(SocketEnv)
 	if socket == "" {
@@ -170,8 +169,7 @@ func (s *modelServer) Complete(ctx context.Context, req *driverv1.CompleteReques
 	return toReply(reply), nil
 }
 
-// StreamComplete streams one completion, or sends the whole reply as one piece when the
-// driver cannot stream.
+// StreamComplete streams one completion.
 func (s *modelServer) StreamComplete(req *driverv1.StreamCompleteRequest, stream grpc.ServerStreamingServer[driverv1.StreamCompleteResponse]) error {
 	ctx := stream.Context()
 	if err := s.lists(ctx, req.GetRequest().GetModel(), chatNames); err != nil {
@@ -234,9 +232,7 @@ func (s *modelServer) Synthesize(ctx context.Context, req *driverv1.SynthesizeRe
 	return &driverv1.SynthesizeResponse{Audio: out.Audio, MediaType: out.MediaType}, nil
 }
 
-// toStatus maps an error to the gRPC status the engine expects. Only an *Error's message
-// is passed on; any other error becomes an outage with a fixed message. A rate limit's
-// delay is sent in the "retry-after" trailer of the call in ctx.
+// toStatus maps an error to the gRPC status the engine expects.
 func toStatus(ctx, call context.Context, err error) error {
 	if ctx.Err() != nil {
 		return status.FromContextError(ctx.Err()).Err()

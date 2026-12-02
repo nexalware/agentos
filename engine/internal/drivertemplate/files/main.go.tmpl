@@ -1,5 +1,4 @@
-// Command {{.Name}} is a Nexalware AgentOS model driver. The engine starts it, sends it chat
-// requests and restarts it if it crashes. Replace the echo model with calls to your own model server.
+// Command {{.Name}} is a Nexalware AgentOS model driver.
 package main
 
 import (
@@ -9,14 +8,13 @@ import (
 	"github.com/nexalware/agentos/engine/driverkit"
 )
 
-// version is the driver's version; set it at build time with -ldflags "-X main.version=1.0.0".
+// version is the driver's version.
 var version = "0.1.0"
 
 // driver serves this driver's models.
 type driver struct{}
 
-// Models lists the models this driver serves. TierNone keeps a model out of the
-// nexalware/<tier> aliases until you choose a tier for it.
+// Models lists the models this driver serves.
 func (driver) Models(context.Context) (driverkit.Models, error) {
 	return driverkit.Models{
 		Chat: []driverkit.ChatModel{
@@ -25,8 +23,7 @@ func (driver) Models(context.Context) (driverkit.Models, error) {
 	}, nil
 }
 
-// Complete answers one request. Return driverkit errors, such as driverkit.RateLimited, so
-// the engine can fall back to another model; their messages are shown to callers.
+// Complete answers one request.
 func (driver) Complete(_ context.Context, req driverkit.Request) (driverkit.Reply, error) {
 	question := lastUserText(req.Messages)
 	if question == "" {

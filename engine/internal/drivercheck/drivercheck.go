@@ -1,6 +1,4 @@
-// Package drivercheck checks that a driver program follows the driver protocol. It starts the
-// driver exactly as the engine does, in a clean environment, then runs a list of checks
-// against it: the handshake, health, its models, chat, streaming, voice and its lifecycle.
+// Package drivercheck checks that a driver program follows the driver protocol.
 package drivercheck
 
 import (
@@ -111,8 +109,7 @@ var checks = []check{
 	{"lifecycle/stays-up", checkStaysUp},
 }
 
-// Run starts the driver and runs the checks, printing each result and a summary. It
-// returns an error when a check failed or the driver did not start.
+// Run starts the driver, runs the checks and prints the results.
 func Run(ctx context.Context, opts Options) ([]Result, error) {
 	if len(opts.Command) == 0 {
 		return nil, errors.New("no driver command given")

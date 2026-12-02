@@ -98,7 +98,11 @@ secrets = ["ACME_API_KEY"]               # the only variables from the environme
 - **Trust:** a driver runs with your permissions, like any program you install. The engine limits its secrets but not its network or file access. Install only drivers you trust.
 - **Status:** `nexalware agentos engine status` shows each driver's state, version and restarts.
 
-The protocol is in [`proto/nexalware/agentos/driver/v1/driver.proto`](../proto/nexalware/agentos/driver/v1/driver.proto). A driver should exit when its standard input closes, so it never outlives the engine.
+The protocol is in [`proto/nexalware/agentos/driver/v1/driver.proto`](../proto/nexalware/agentos/driver/v1/driver.proto). A driver:
+- listens on the Unix socket named by `NEXALWARE_DRIVER_SOCKET`
+- exits when its standard input closes, so it never outlives the engine
+- reports errors with gRPC codes: `INVALID_ARGUMENT` for a refused request, `UNAUTHENTICATED` for a bad key, `NOT_FOUND` for an unknown model, `RESOURCE_EXHAUSTED` for a rate limit (optionally with a `retry-after` trailer in seconds), `UNIMPLEMENTED` for an optional call it does not offer, and `UNAVAILABLE` or `DEADLINE_EXCEEDED` for an outage
+- sends streamed text as pieces, then the finished reply last; text in the finished reply counts as one more piece
 
 ### Writing a driver
 
