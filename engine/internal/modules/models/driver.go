@@ -95,6 +95,9 @@ func (p *DriverProvider) Stream(ctx context.Context, req Request) iter.Seq2[Even
 				}
 			case *driverv1.StreamCompleteResponse_Done:
 				end := fromDriverCompletion(ev.Done, req.Model)
+				if end.Text != "" && !yield(Event{Text: end.Text}, nil) {
+					return
+				}
 				yield(Event{End: &end}, nil)
 				return
 			}

@@ -213,7 +213,8 @@ message StreamCompleteRequest {
   CompleteRequest request = 1;
 }
 
-// StreamCompleteResponse is a piece of text, or the finished reply as the last message.
+// StreamCompleteResponse is a piece of text, or the finished reply as the last message. Text in
+// the finished reply is treated as one more piece, so a driver should send it only once.
 message StreamCompleteResponse {
   oneof event {
     string text = 1;

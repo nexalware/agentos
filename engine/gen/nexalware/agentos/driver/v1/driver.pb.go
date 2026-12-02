@@ -1206,7 +1206,8 @@ func (x *StreamCompleteRequest) GetRequest() *CompleteRequest {
 	return nil
 }
 
-// StreamCompleteResponse is a piece of text, or the finished reply as the last message.
+// StreamCompleteResponse is a piece of text, or the finished reply as the last message. Text in
+// the finished reply is treated as one more piece, so a driver should send it only once.
 type StreamCompleteResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Event:

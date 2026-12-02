@@ -294,6 +294,9 @@ func (d *Driver) runOnce(ctx context.Context) (time.Time, error) {
 	}
 	defer conn.Close()
 
+	if err := waitForSocket(ctx, socket, proc); err != nil {
+		return time.Time{}, err
+	}
 	hello, err := d.handshake(ctx, conn, proc)
 	if err != nil {
 		return time.Time{}, err
@@ -309,6 +312,26 @@ func (d *Driver) environment(socket string) []string {
 	}
 	slices.Sort(env)
 	return append(env, SocketEnv+"="+socket)
+}
+
+// waitForSocket waits until the driver has created its socket, so the first connection
+// attempt succeeds instead of waiting out gRPC's reconnect delay.
+func waitForSocket(ctx context.Context, socket string, proc *process) error {
+	deadline := time.After(startTimeout)
+	for {
+		if _, err := os.Stat(socket); err == nil {
+			return nil
+		}
+		select {
+		case <-proc.done:
+			return exitError(proc.err)
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline:
+			return fmt.Errorf("did not listen on its socket within %s", startTimeout)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 // handshake retries until the driver answers, then checks its protocol version and kind.
