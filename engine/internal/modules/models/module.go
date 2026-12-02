@@ -237,7 +237,7 @@ func (m *Module) driverChanged(ctx context.Context, d *driverhost.Driver, log *s
 		m.service.Swap(m.router(m.base), m.base.runner)
 	}
 	if !dm.same(old) {
-		log.Info("driver models joined routing", "chat_models", len(dm.chat),
+		log.Info("driver models joined routing", "chat_models", len(dm.chat)+len(dm.named),
 			"transcription_models", len(dm.transcription), "speech_models", len(dm.speech))
 		if len(dm.skipped) > 0 {
 			log.Warn("driver listed models that are invalid; they are ignored", "models", dm.skipped)

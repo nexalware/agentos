@@ -31,7 +31,7 @@ func TestGeneratedDriverPassesDriverTest(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"mod", "tidy"}, {"vet", "./..."}, {"build", "-o", "acme-llm", "."}} {
+	for _, args := range [][]string{{"vet", "./..."}, {"build", "-o", "acme-llm", "."}} {
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")

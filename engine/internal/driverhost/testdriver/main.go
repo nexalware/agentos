@@ -67,12 +67,13 @@ type models struct {
 	label string
 }
 
-// Describe lists echo and fail as standard models and ears for transcription.
+// Describe lists echo and fail as standard models, plain without a tier, and ears for transcription.
 func (m *models) Describe(context.Context, *driverv1.DescribeRequest) (*driverv1.DescribeResponse, error) {
 	return &driverv1.DescribeResponse{
 		ChatModels: []*driverv1.ChatModel{
 			{Name: "echo", Tier: driverv1.Tier_TIER_STANDARD, ContextWindow: 8192},
 			{Name: "fail", Tier: driverv1.Tier_TIER_STANDARD, ContextWindow: 8192},
+			{Name: "plain", ContextWindow: 8192},
 		},
 		TranscriptionModels: []*driverv1.AudioModel{{Name: "ears"}},
 	}, nil
@@ -119,7 +120,7 @@ func (m *models) reply(req *driverv1.CompleteRequest) (string, error) {
 	if req.GetModel() == "fail" {
 		return "", status.Error(codes.Unavailable, "fail is always down")
 	}
-	if req.GetModel() != "echo" {
+	if req.GetModel() != "echo" && req.GetModel() != "plain" {
 		return "", status.Error(codes.NotFound, "no such model")
 	}
 	var last string

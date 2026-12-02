@@ -217,7 +217,7 @@ Phase 3 follows section 3, with these details settled while building it:
 - **Drivers never outlive the engine.** The engine holds the driver's standard input open. A driver exits when it closes, which also covers an engine that is killed.
 - **Failed is final until the settings change.** A driver with another protocol version or kind is not restarted. Saving `nexalware.toml` tries it again.
 - **Restart delays reset** after a driver has run for 60 seconds, so an old crash does not slow the next restart.
-- **Models describe themselves.** `Describe` gives each model's tier, context window, image input and output limit. A model with no tier is used only when named. Entries in the catalog file win over what a driver says.
+- **Models describe themselves.** `Describe` gives each model's tier, context window, image input and output limit. A model with no tier is listed by `ListModels` but used only when named. Entries in the catalog file win over what a driver says.
 - **Status lists drivers.** `Status` gained a `drivers` field with each driver's state, version and restarts. The change only adds fields.
 
 ### As built in Phase 4

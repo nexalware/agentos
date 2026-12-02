@@ -492,7 +492,7 @@ func (*DescribeRequest) Descriptor() ([]byte, []int) {
 // Fields:
 //
 //	name: The driver's own name for it, e.g. "large"; the engine calls it "<driver>/<name>".
-//	tier: Unspecified keeps the model out of tier aliases; it is then used only when named.
+//	tier: Unspecified keeps the model out of tier aliases; it is listed, but used only when named.
 //	context_window: Tokens of input and output the model can hold.
 //	accepts_images: True when messages may contain images.
 //	min_image_side: The smallest image width or height in pixels; 0 means any.
