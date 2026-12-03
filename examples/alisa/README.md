@@ -1,0 +1,56 @@
+# Alisa: a voice assistant
+
+Talk to Alisa out loud and she answers in voice, in text, or both. About 250 lines of Python on top of AgentOS.
+
+<!-- demo video goes here -->
+
+## What it shows
+
+| AgentOS feature | Used for |
+|---|---|
+| `audio.transcribe` | Turning what you said into text (Whisper on Groq) |
+| `models.chat` with `nexalware/standard` | The answer, with automatic fallback to another model if one fails |
+| `audio.speak` | Alisa's voice (Orpheus on Groq) |
+| Conversation history | Follow-up questions keep their context |
+
+On top of that, the example adds:
+- **Speech detection** with [Silero VAD](https://github.com/snakers4/silero-vad) (2 MB, MIT). It knows when you stop talking even with a fan or traffic in the background. Press Enter to send early.
+- **An identity.** Alisa introduces herself and stays in character. Edit `IDENTITY` in `agent.py` to change her personality.
+
+## Run it
+
+You need Python 3.10 to 3.14, a microphone, speakers and a [Groq API key](https://console.groq.com/keys).
+
+```bash
+cd examples/alisa
+python -m venv venv
+source venv/bin/activate            # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+
+curl -L --create-dirs -o models/silero_vad.onnx \
+  https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx
+
+nexalware agentos init              # creates .env and starts the engine
+```
+
+Put your key in `.env` as `GROQ_API_KEY=...`, then:
+
+```bash
+python agent.py                     # asks: 1) voice  2) text  3) both
+python agent.py --reply voice
+```
+
+Just talk; Alisa answers when you pause. Say "goodbye" or press Ctrl+C to stop.
+
+The first time, your system may ask for permission to use the microphone. On macOS, allow it for your terminal or editor.
+
+## Settings
+
+All in the top of `agent.py`:
+
+| Setting | Default | Change it to |
+|---|---|---|
+| `VOICE` | `diana` | `troy`, `austin`, `daniel`, `autumn` or `hannah` |
+| `CHAT_MODEL` | `nexalware/standard` | `nexalware/frontier`, or a model such as `anthropic/claude-sonnet-5-5` |
+| `SILENCE_SECONDS` | `0.8` | Higher if Alisa answers before you finish |
+| `GREETING`, `IDENTITY` | | Her first words and her personality |

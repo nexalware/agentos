@@ -39,6 +39,13 @@ with models.stream("nexalware/standard", "Write a haiku about sensors.") as stre
 
 TypeScript and Go SDKs are on the way.
 
+## Examples
+
+| Example | What it shows |
+|---|---|
+| [Alisa](examples/alisa) | A voice assistant you talk to out loud: speech to text, chat with fallback, text to speech |
+| [Embedded engine](engine/examples/embedded) | Running the engine inside a Go program |
+
 ## How it works
 
 ```
@@ -57,6 +64,7 @@ Every SDK is a thin client of the same engine over the [AgentOS protocol](proto)
 | [`proto/`](proto) | The AgentOS protocol |
 | [`sdks/python/`](sdks/python) | The Python SDK |
 | [`engine/conformance/`](engine/conformance) | The SDK conformance suite |
+| [`examples/`](examples) | Example applications |
 | [`docs/adr/`](docs/adr) | Architecture decisions |
 
 ## Contributing
