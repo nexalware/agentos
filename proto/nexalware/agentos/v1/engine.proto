@@ -195,8 +195,18 @@ message ModelInfo {
 }
 
 // ListModelsResponse lists catalog models in preference order.
+//
+// Fields:
+//   named_voices: Voices the owner named in nexalware.toml, by name.
 message ListModelsResponse {
   repeated ModelInfo models = 1;
+  repeated NamedVoice named_voices = 2;
+}
+
+// NamedVoice is a voice the owner named in nexalware.toml, with its voices in order.
+message NamedVoice {
+  string name = 1;
+  repeated VoiceChoice voices = 2;
 }
 
 // TranscribeRequest is one recording to turn into text.

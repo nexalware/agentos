@@ -304,3 +304,61 @@ func TestSpeechSwitchesVoiceWhenRateLimitedAndSaysHowLongToWait(t *testing.T) {
 		t.Fatalf("status = %v %v", st.Message(), st.Details())
 	}
 }
+
+func TestNamedVoicesExpandInOrder(t *testing.T) {
+	var all []*fakeAudio
+	for _, name := range []string{"alpha", "beta", "gamma"} {
+		all = append(all, &fakeAudio{fake: &fake{name: name, err: down}})
+	}
+	h := newHarness(t, audioCatalog(), providers(all[0], all[1], all[2]), 0)
+	h.service.current.Load().router.WithVoices(map[string][]VoiceChoice{
+		"alisa": {{Model: "gamma/tts", Voice: "z"}, {Voice: "x"}},
+	})
+
+	_, err := h.service.Speak(context.Background(), SpeakInput{Text: "hi", Voice: "alisa"})
+
+	assertCode(t, err, CodeUnavailable)
+	var tried []string
+	for _, r := range h.usage() {
+		tried = append(tried, fmt.Sprint(r["model"], ":", r["voice"]))
+	}
+	if strings.Join(tried, ",") != "gamma/tts:z,alpha/tts:x" {
+		t.Fatalf("tried %v", tried)
+	}
+}
+
+func TestConversationKeepsTheVoiceItSwitchedTo(t *testing.T) {
+	alpha := &fakeAudio{fake: &fake{name: "alpha", err: down}}
+	gamma := &fakeAudio{fake: &fake{name: "gamma"}}
+	h := newHarness(t, audioCatalog(), providers(alpha, gamma), 0)
+	now := time.Now()
+	h.service.sticky.now = func() time.Time { return now }
+	speak := func(thread string) SpeakResult {
+		t.Helper()
+		res, err := h.service.Speak(context.Background(), SpeakInput{
+			Text: "hi", Voices: []string{"x", "z"}, Labels: Labels{Thread: thread},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	if res := speak("t1"); res.Voice != "z" || !res.Fallback {
+		t.Fatalf("first reply = %+v", res)
+	}
+	alpha.err = nil
+	if res := speak("t1"); res.Voice != "z" || !res.Fallback {
+		t.Fatalf("the conversation changed voice back: %+v", res)
+	}
+	if res := speak("t2"); res.Voice != "x" || res.Fallback {
+		t.Fatalf("another conversation = %+v", res)
+	}
+	if res := speak(""); res.Voice != "x" {
+		t.Fatalf("a call without a conversation = %+v", res)
+	}
+	now = now.Add(stickyIdle)
+	if res := speak("t1"); res.Voice != "x" || res.Fallback {
+		t.Fatalf("after an idle hour = %+v", res)
+	}
+}

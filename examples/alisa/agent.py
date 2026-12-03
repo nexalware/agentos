@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,7 +25,7 @@ import numpy as np
 import onnxruntime as ort
 import sounddevice as sd
 
-from nexalware_agentos import Message, NexalwareError, Voice, audio, models
+from nexalware_agentos import Labels, Message, NexalwareError, Voice, audio, models
 from nexalware_agentos.models import IMAGE_TYPES
 
 RATE = 16000
@@ -45,6 +46,7 @@ VOICE = [
     Voice("nova", "openai/gpt-4o-mini-tts"),
 ]
 LOG_FILE = Path(__file__).parent / "alisa.log"
+CONVERSATION = Labels(thread=f"alisa-{uuid.uuid4().hex}")
 VAD_MODEL = Path(__file__).parent / "models" / "silero_vad.onnx"
 VAD_URL = "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx"
 SCREEN_SIDE = 1600
@@ -259,7 +261,7 @@ def speak_part(text: str) -> bytes:
     waited = 0.0
     while True:
         try:
-            return audio.speak(text, voice=VOICE).audio
+            return audio.speak(text, voice=VOICE, labels=CONVERSATION).audio
         except NexalwareError as err:
             pause = err.retry_after or VOICE_RETRY_SECONDS
             if err.code != "upstream_rate_limited" or waited + pause > VOICE_WAIT_SECONDS:

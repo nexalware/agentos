@@ -127,3 +127,11 @@ def test_old_engine_releases_are_detected() -> None:
     assert not _outdated("0.1.0a3", "0.1.0a3")
     assert not _outdated("0.1.0-dev", "0.1.0a3")
     assert not _outdated("", "0.1.0a3")
+
+
+def test_voices_named_in_settings_are_listed_and_spoken(engine: Engine) -> None:
+    named = audio.named_voices(engine=engine)
+
+    assert [(v.name, v.model) for v in named["host"]] == [("shimmer", "fake/tts-hd"), ("nova", "")]
+    spoken = audio.speak("Hi", voice="host", engine=engine)
+    assert (spoken.model, spoken.voice) == ("fake/tts-hd", "shimmer")

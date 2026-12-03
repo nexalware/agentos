@@ -130,6 +130,16 @@ func listVoices([]string) error {
 			fmt.Printf("%-10s %-38s %-16s %s%s\n", v, m.GetModel(), strings.Join(m.GetFormats(), ","), state, note)
 		}
 	}
+	if len(res.GetNamedVoices()) > 0 {
+		fmt.Println("\nNamed in nexalware.toml:")
+		for _, nv := range res.GetNamedVoices() {
+			var parts []string
+			for _, c := range nv.GetVoices() {
+				parts = append(parts, strings.TrimSuffix(c.GetVoice()+" ("+c.GetModel()+")", " ()"))
+			}
+			fmt.Printf("  %-10s %s\n", nv.GetName(), strings.Join(parts, ", then "))
+		}
+	}
 	fmt.Println("\nTry one: nexalware agentos speak -model <model> -voice <voice> \"Hello\"")
 	return nil
 }

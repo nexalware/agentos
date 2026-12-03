@@ -23,6 +23,18 @@ type Settings struct {
 	CircuitOpenSeconds    int                         `toml:"circuit_open_seconds"`
 	OllamaAutoPull        bool                        `toml:"ollama_auto_pull"`
 	Providers             map[string]ProviderSettings `toml:"providers"`
+	Voices                map[string]NamedVoice       `toml:"voices"`
+}
+
+// NamedVoice is a voice the owner names in nexalware.toml, tried in order.
+type NamedVoice struct {
+	Use []VoiceSetting `toml:"use"`
+}
+
+// VoiceSetting is one voice of a named voice; an empty Model means any model that has it.
+type VoiceSetting struct {
+	Voice string `toml:"voice"`
+	Model string `toml:"model"`
 }
 
 // ProviderSettings is one [models.providers.<name>] table.
@@ -44,6 +56,7 @@ type Resolved struct {
 	CircuitOpen      time.Duration
 	OllamaAutoPull   bool
 	Providers        []ProviderConfig
+	Voices           map[string][]VoiceChoice
 }
 
 // kind describes a provider type the engine has an adapter for.
@@ -91,6 +104,11 @@ func (s *Settings) Resolve(getenv func(string) string) (Resolved, error) {
 	if r.AttemptTimeout > r.Timeout {
 		return Resolved{}, errors.New("models.attempt_timeout_seconds must not exceed timeout_seconds")
 	}
+	voices, err := resolveVoices(s.Voices)
+	if err != nil {
+		return Resolved{}, err
+	}
+	r.Voices = voices
 	providers := s.Providers
 	if len(providers) == 0 {
 		providers = map[string]ProviderSettings{}
@@ -113,6 +131,26 @@ func (s *Settings) Resolve(getenv func(string) string) (Resolved, error) {
 		}
 	}
 	return r, nil
+}
+
+// resolveVoices checks the named voices and turns them into voice choices.
+func resolveVoices(named map[string]NamedVoice) (map[string][]VoiceChoice, error) {
+	out := make(map[string][]VoiceChoice, len(named))
+	for name, nv := range named {
+		switch {
+		case !voicePattern.MatchString(name):
+			return nil, fmt.Errorf("models.voices.%s: the name must be 1-64 letters, digits, - or _", name)
+		case len(nv.Use) == 0 || len(nv.Use) > MaxVoicePreferences:
+			return nil, fmt.Errorf("models.voices.%s: use must list 1 to %d voices", name, MaxVoicePreferences)
+		}
+		for _, v := range nv.Use {
+			if !voicePattern.MatchString(v.Voice) {
+				return nil, fmt.Errorf("models.voices.%s: voice %q must be 1-64 letters, digits, - or _", name, v.Voice)
+			}
+			out[name] = append(out[name], VoiceChoice{Model: v.Model, Voice: v.Voice})
+		}
+	}
+	return out, nil
 }
 
 // resolveProvider resolves one provider and reports whether it is enabled.

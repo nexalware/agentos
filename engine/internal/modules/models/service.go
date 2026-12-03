@@ -51,12 +51,13 @@ type Result struct {
 type Service struct {
 	current   atomic.Pointer[routing]
 	streamMax time.Duration
+	sticky    *stickyVoices
 	log       *slog.Logger
 }
 
 // NewService creates the service.
 func NewService(router *Router, runner *Runner, streamMax time.Duration, log *slog.Logger) *Service {
-	s := &Service{streamMax: streamMax, log: log}
+	s := &Service{streamMax: streamMax, sticky: newStickyVoices(stickyIdle), log: log}
 	s.Swap(router, runner)
 	return s
 }

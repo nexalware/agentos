@@ -187,6 +187,19 @@ def list_voices(*, usable_only: bool = False, engine: Engine | None = None) -> l
     return [v for v in voices if v.usable or not usable_only]
 
 
+def named_voices(*, engine: Engine | None = None) -> dict[str, list[Voice]]:
+    """Return the voices named in nexalware.toml, each with its voices in the order tried."""
+    response = (engine or default_engine()).call(
+        "ListModels", pb.ListModelsRequest(), pb.ListModelsResponse, 10
+    )
+    return {
+        n.name: [
+            Voice(name=c.voice, model=c.model, provider=c.model.split("/", 1)[0]) for c in n.voices
+        ]
+        for n in response.named_voices
+    }
+
+
 def preview(
     voice: Voice | str,
     text: str = "Hello! This is how I sound. I hope you like my voice.",
@@ -215,10 +228,12 @@ def speak(
         text: What to say.
         voice: A voice name or ``Voice``, or several in order of preference, e.g.
             ``["diana", "nova"]``. A name may be used by any model that has it; a ``Voice``
-            only by its model. Omit for each model's default voice.
+            only by its model. A name from ``[models.voices]`` in nexalware.toml means its
+            voices in order. Omit for each model's default voice.
         format: ``wav``, ``mp3``, ``flac`` or ``ogg``.
         model: A text-to-speech model, or ``nexalware/speech`` for the best available.
-        labels: Who and what the call is for, for usage records.
+        labels: Who and what the call is for, for usage records. With ``thread`` set, a
+            conversation that had to switch voice keeps the new one until an hour idle.
         timeout: Seconds for the whole call, fallbacks included.
         engine: A specific engine; the local one by default.
 

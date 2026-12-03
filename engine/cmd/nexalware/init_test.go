@@ -120,3 +120,24 @@ func resolveModels(path string, getenv func(string) string) (models.Resolved, er
 	}
 	return snap.Section("models").(*models.Settings).Resolve(getenv)
 }
+
+// TestNamedVoiceExampleWorksWhenUncommented checks the voices example in the settings file is valid.
+func TestNamedVoiceExampleWorksWhenUncommented(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nexalware.toml")
+	var lines []string
+	inVoices := false
+	for _, line := range strings.Split(settingsTemplate, "\n") {
+		if strings.HasPrefix(line, "# [models.voices.") {
+			inVoices = true
+		}
+		if inVoices {
+			line = strings.TrimPrefix(line, "# ")
+		}
+		lines = append(lines, line)
+	}
+	os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644)
+	cfg, err := resolveModels(path, func(string) string { return "" })
+	if err != nil || len(cfg.Voices["alisa"]) != 2 || cfg.Voices["alisa"][0].Voice != "diana" {
+		t.Fatalf("voices=%+v err=%v", cfg.Voices, err)
+	}
+}

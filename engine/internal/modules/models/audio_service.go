@@ -126,6 +126,15 @@ func (s *Service) Speak(ctx context.Context, in SpeakInput) (SpeakResult, error)
 		}
 	}
 	cfg := s.current.Load()
+	wanted = cfg.router.expandNamed(wanted)
+	thread := in.Labels.Thread
+	kept, keeping := VoiceChoice{}, false
+	if thread != "" && in.Model == "" {
+		if c, ok := s.sticky.get(thread); ok && (len(wanted) == 0 || wants(wanted, c)) {
+			kept, keeping = c, true
+			wanted = append([]VoiceChoice{c}, wanted...)
+		}
+	}
 	routes, voices, err := cfg.router.speechRoutes(orDefault(in.Model, SpeechAlias), wanted, in.Format)
 	if err != nil {
 		return SpeakResult{}, err
@@ -145,13 +154,21 @@ func (s *Service) Speak(ctx context.Context, in SpeakInput) (SpeakResult, error)
 		return SpeakResult{}, err
 	}
 	route := routes[index]
+	chosen := VoiceChoice{Model: route.Model, Voice: voices[route.Model]}
+	switched := index > 0 || (keeping && chosen == kept)
+	if thread != "" && switched {
+		s.sticky.set(thread, chosen)
+	}
+	if index > 0 {
+		s.log.Info("voice switched", "id", id, "thread", thread, "model", chosen.Model, "voice", chosen.Voice)
+	}
 	return SpeakResult{
 		ID:       id,
 		Model:    route.Model,
 		Provider: route.Provider.Name(),
 		Voice:    voices[route.Model],
 		Speech:   out,
-		Fallback: index > 0,
+		Fallback: switched,
 	}, nil
 }
 
@@ -290,4 +307,24 @@ func orDefault(value, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// expandNamed replaces each voice the owner named in nexalware.toml with its voices.
+func (r *Router) expandNamed(wanted []VoiceChoice) []VoiceChoice {
+	out := make([]VoiceChoice, 0, len(wanted))
+	for _, c := range wanted {
+		if named, ok := r.voices[c.Voice]; ok && c.Model == "" {
+			out = append(out, named...)
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// wants reports whether a voice is among the wanted ones.
+func wants(wanted []VoiceChoice, c VoiceChoice) bool {
+	return slices.ContainsFunc(wanted, func(w VoiceChoice) bool {
+		return w.Voice == c.Voice && (w.Model == "" || w.Model == c.Model)
+	})
 }

@@ -57,6 +57,15 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 # base_url = "https://llm.example.internal/v1"
 # api_key_env = "COMPANY_LLM_KEY"
 # default_max_tokens = 4096
+
+# Named voices. Use the name from code, e.g. audio.speak(text, voice="alisa").
+# The voices are tried in order; model is optional.
+#
+# [models.voices.alisa]
+# use = [
+#   { voice = "diana", model = "groq/canopylabs/orpheus-v1-english" },
+#   { voice = "nova", model = "openai/gpt-4o-mini-tts" },
+# ]
 `
 
 // writeSettings creates nexalware.toml with every setting at its default, and reports

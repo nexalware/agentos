@@ -91,6 +91,8 @@ def engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
         'kind = "openai_compatible"\n'
         f'base_url = "http://127.0.0.1:{server.server_port}/v1"\n'
         'api_key_env = "FAKE_KEY"\n'
+        "[models.voices.host]\n"
+        'use = [{ voice = "shimmer", model = "fake/tts-hd" }, { voice = "nova" }]\n'
     )
     (project / ".env").write_text("FAKE_KEY=test\n")
     previous = Path.cwd()

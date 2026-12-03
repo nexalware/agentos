@@ -212,10 +212,20 @@ class ModelInfo(_message.Message):
     def __init__(self, model: _Optional[str] = ..., tier: _Optional[str] = ..., context_window: _Optional[int] = ..., max_output_tokens: _Optional[int] = ..., inputs: _Optional[_Iterable[str]] = ..., usable: _Optional[bool] = ..., kind: _Optional[str] = ..., voices: _Optional[_Iterable[str]] = ..., formats: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ListModelsResponse(_message.Message):
-    __slots__ = ("models",)
+    __slots__ = ("models", "named_voices")
     MODELS_FIELD_NUMBER: _ClassVar[int]
+    NAMED_VOICES_FIELD_NUMBER: _ClassVar[int]
     models: _containers.RepeatedCompositeFieldContainer[ModelInfo]
-    def __init__(self, models: _Optional[_Iterable[_Union[ModelInfo, _Mapping]]] = ...) -> None: ...
+    named_voices: _containers.RepeatedCompositeFieldContainer[NamedVoice]
+    def __init__(self, models: _Optional[_Iterable[_Union[ModelInfo, _Mapping]]] = ..., named_voices: _Optional[_Iterable[_Union[NamedVoice, _Mapping]]] = ...) -> None: ...
+
+class NamedVoice(_message.Message):
+    __slots__ = ("name", "voices")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    VOICES_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    voices: _containers.RepeatedCompositeFieldContainer[VoiceChoice]
+    def __init__(self, name: _Optional[str] = ..., voices: _Optional[_Iterable[_Union[VoiceChoice, _Mapping]]] = ...) -> None: ...
 
 class TranscribeRequest(_message.Message):
     __slots__ = ("model", "audio", "media_type", "language", "labels")

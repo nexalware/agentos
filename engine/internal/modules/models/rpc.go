@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"google.golang.org/grpc"
@@ -59,7 +60,21 @@ func (s *rpc) ListModels(context.Context, *agentosv1.ListModelsRequest) (*agento
 			Usable:  router.CanSpeak(m.Model),
 		})
 	}
-	return &agentosv1.ListModelsResponse{Models: out}, nil
+	named := router.NamedVoices()
+	names := make([]string, 0, len(named))
+	for name := range named {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	res := &agentosv1.ListModelsResponse{Models: out}
+	for _, name := range names {
+		nv := &agentosv1.NamedVoice{Name: name}
+		for _, c := range named[name] {
+			nv.Voices = append(nv.Voices, &agentosv1.VoiceChoice{Model: c.Model, Voice: c.Voice})
+		}
+		res.NamedVoices = append(res.NamedVoices, nv)
+	}
+	return res, nil
 }
 
 // Transcribe turns a recording into text.

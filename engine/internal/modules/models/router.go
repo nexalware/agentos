@@ -79,7 +79,19 @@ type Router struct {
 	providers        map[string]Provider
 	catalog          *Catalog
 	defaultFallbacks []string
+	voices           map[string][]VoiceChoice
 	log              *slog.Logger
+}
+
+// WithVoices sets the voices the owner named in nexalware.toml and returns the router.
+func (r *Router) WithVoices(voices map[string][]VoiceChoice) *Router {
+	r.voices = voices
+	return r
+}
+
+// NamedVoices returns the voices the owner named in nexalware.toml.
+func (r *Router) NamedVoices() map[string][]VoiceChoice {
+	return r.voices
 }
 
 // NewRouter creates a router over the configured providers.

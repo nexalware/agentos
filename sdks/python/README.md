@@ -103,6 +103,25 @@ audio.speak("Your AC is off.", voice=[                       # or pin each voice
 
 Voices are tried in your order, and a model with none of them is never used, so your app never changes to a voice you did not choose. A voice on a provider without a key is skipped. The reply's `voice`, `model` and `fallback` say what was used, and `play()` plays it through the system's player. `nexalware agentos voices` lists them in the terminal too.
 
+To change voices without changing code, name them in `nexalware.toml` and use the name:
+
+```toml
+[models.voices.alisa]
+use = [
+  { voice = "diana", model = "groq/canopylabs/orpheus-v1-english" },
+  { voice = "nova", model = "openai/gpt-4o-mini-tts" },
+]
+```
+
+```python
+from nexalware_agentos import Labels, audio
+
+audio.named_voices()                                   # {"alisa": [Voice("diana", ...), Voice("nova", ...)]}
+audio.speak("Hello!", voice="alisa", labels=Labels(thread="chat-42"))
+```
+
+Give each conversation a `thread`. If its first voice fails and another takes over, the conversation keeps the new voice until it has been idle for an hour, so the voice does not change back and forth mid-conversation. Calls without a thread choose afresh each time. The engine log records each switch for you, the owner.
+
 When every model is busy, the error says how long to wait: `err.retry_after` is in seconds.
 
 ### Local models with Ollama
