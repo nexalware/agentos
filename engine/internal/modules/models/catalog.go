@@ -295,6 +295,54 @@ func validateChatModel(m ChatModel) error {
 	return nil
 }
 
+// WithOwner returns the catalog with the owner's models from nexalware.toml: each replaces the
+// built-in entries of the same model and joins the end of its tier, and unavailable models are
+// left out everywhere.
+func (c *Catalog) WithOwner(chat []ChatModel, unavailable []Unavailable) (*Catalog, error) {
+	if len(chat) == 0 && len(unavailable) == 0 {
+		return c, nil
+	}
+	skip := map[string]bool{}
+	for _, u := range unavailable {
+		if !modelNamePattern.MatchString(u.Model) {
+			return nil, fmt.Errorf("models.unavailable: %q is not a <provider>/<model> name", u.Model)
+		}
+		skip[u.Model] = true
+	}
+	owned := map[string]bool{}
+	listed := map[string]bool{}
+	for i := range chat {
+		m := &chat[i]
+		if len(m.Inputs) == 0 {
+			m.Inputs = []string{"text"}
+		}
+		if m.MinImageSide == 0 {
+			m.MinImageSide = 1
+		}
+		if err := validateChatModel(*m); err != nil {
+			return nil, fmt.Errorf("models.chat: %w", err)
+		}
+		key := m.Model + "@" + string(m.Tier)
+		if listed[key] {
+			return nil, fmt.Errorf("models.chat lists %s twice in tier %s", m.Model, m.Tier)
+		}
+		listed[key] = true
+		owned[m.Model] = true
+	}
+	merged := &Catalog{Transcription: c.Transcription, Speech: c.Speech, Named: c.Named}
+	for _, m := range c.Chat {
+		if !owned[m.Model] && !skip[m.Model] {
+			merged.Chat = append(merged.Chat, m)
+		}
+	}
+	for _, m := range chat {
+		if !skip[m.Model] {
+			merged.Chat = append(merged.Chat, m)
+		}
+	}
+	return merged, nil
+}
+
 // Lookup finds a model by name, returning its home-tier listing.
 func (c *Catalog) Lookup(name string) (ChatModel, bool) {
 	for _, m := range c.Chat {

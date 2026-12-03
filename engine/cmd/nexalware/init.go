@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/nexalware/agentos/engine/internal/dotenv"
+	"github.com/nexalware/agentos/engine/internal/termui"
 )
 
 // envVar is one variable nexalware agentos init writes to .env.
@@ -44,6 +45,9 @@ func initProject(args []string) error {
 	flags := flag.NewFlagSet("init", flag.ExitOnError)
 	noStart := flags.Bool("no-start", false, "do not start the engine")
 	flags.Parse(args)
+	if _, err := os.Stat("nexalware.toml"); errors.Is(err, fs.ErrNotExist) {
+		termui.New(true).Banner(version)
+	}
 
 	added, created, err := writeEnv(".env")
 	if err != nil {
@@ -171,8 +175,11 @@ func printNextSteps(configured bool) {
 		fmt.Println("     The engine picks it up on the next request, no restart needed.")
 		step++
 	}
-	fmt.Printf("  %d. Try it from the terminal: nexalware agentos chat \"Hello\"\n", step)
-	fmt.Printf("  %d. Then from your code:\n\n%s\n", step+1, indent(firstProgram(detectLanguage())))
+	fmt.Printf("  %d. Choose your models: nexalware agentos models check\n", step)
+	fmt.Println("     It finds what your providers and Ollama offer now and adds the best fit to nexalware.toml.")
+	fmt.Println("     Run it again whenever you add a key, pull a local model, or a provider changes its models.")
+	fmt.Printf("  %d. Try it from the terminal: nexalware agentos chat \"Hello\"\n", step+1)
+	fmt.Printf("  %d. Then from your code:\n\n%s\n", step+2, indent(firstProgram(detectLanguage())))
 	fmt.Println("Manage the engine with: nexalware agentos engine status | restart | stop | logs")
 	fmt.Println("Engine settings (timeouts, fallbacks, providers) are in nexalware.toml.")
 }

@@ -45,8 +45,23 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 # circuit_failure_threshold = 5
 # circuit_open_seconds = 30
 
-# A model catalog of your own instead of the built-in one, e.g. to add models.
+# A model catalog of your own instead of the built-in one.
 # catalog = "models.toml"
+
+# Models of your own join the built-in list, and models marked unavailable are
+# never used. "nexalware agentos models check" adds both for you at the end of
+# this file; you can also write them yourself:
+#
+# [[models.chat]]
+# model = "ollama/qwen3:8b"
+# tier = "small"                  # frontier, standard or small
+# context_window = 40960
+# features = ["tools"]            # only once it passed: nexalware agentos models check
+# price = { input = 0, output = 0 }
+#
+# [[models.unavailable]]
+# model = "groq/old-model"
+# reason = "groq stopped offering it"
 
 # Let the engine download missing Ollama models by itself. Off by default so
 # nothing large is downloaded unless you ask: nexalware agentos ollama pull

@@ -24,6 +24,14 @@ type Settings struct {
 	OllamaAutoPull        bool                        `toml:"ollama_auto_pull"`
 	Providers             map[string]ProviderSettings `toml:"providers"`
 	Voices                map[string]NamedVoice       `toml:"voices"`
+	Chat                  []ChatModel                 `toml:"chat"`
+	Unavailable           []Unavailable               `toml:"unavailable"`
+}
+
+// Unavailable is a model the owner's engine must not use, e.g. one its provider stopped offering.
+type Unavailable struct {
+	Model  string `toml:"model"`
+	Reason string `toml:"reason"`
 }
 
 // NamedVoice is a voice the owner names in nexalware.toml, tried in order.
@@ -57,6 +65,8 @@ type Resolved struct {
 	OllamaAutoPull   bool
 	Providers        []ProviderConfig
 	Voices           map[string][]VoiceChoice
+	Chat             []ChatModel
+	Unavailable      []Unavailable
 }
 
 // kind describes a provider type the engine has an adapter for.
@@ -100,6 +110,8 @@ func (s *Settings) Resolve(getenv func(string) string) (Resolved, error) {
 		FailureThreshold: orZero(s.FailureThreshold, 5),
 		CircuitOpen:      seconds(s.CircuitOpenSeconds, 30),
 		OllamaAutoPull:   s.OllamaAutoPull,
+		Chat:             s.Chat,
+		Unavailable:      s.Unavailable,
 	}
 	if r.AttemptTimeout > r.Timeout {
 		return Resolved{}, errors.New("models.attempt_timeout_seconds must not exceed timeout_seconds")
@@ -224,8 +236,18 @@ func ReadConfigured(files kernel.Files, others ...kernel.Module) (Resolved, *Cat
 	if err != nil {
 		return Resolved{}, nil, err
 	}
-	catalog, err := LoadCatalogFile(resolved.Catalog)
+	catalog, err := resolved.LoadCatalog()
 	return resolved, catalog, err
+}
+
+// LoadCatalog reads the catalog, then adds the owner's models from nexalware.toml and leaves out
+// the ones marked unavailable.
+func (r Resolved) LoadCatalog() (*Catalog, error) {
+	catalog, err := LoadCatalogFile(r.Catalog)
+	if err != nil {
+		return nil, err
+	}
+	return catalog.WithOwner(r.Chat, r.Unavailable)
 }
 
 // orZero returns value unless it is zero, else fallback.

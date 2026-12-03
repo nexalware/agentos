@@ -135,7 +135,7 @@ func (m *Module) build(env kernel.Env) (*built, error) {
 		return nil, err
 	}
 	env.Watch(resolved.Catalog)
-	catalog, err := LoadCatalogFile(resolved.Catalog)
+	catalog, err := resolved.LoadCatalog()
 	if err != nil {
 		return nil, err
 	}

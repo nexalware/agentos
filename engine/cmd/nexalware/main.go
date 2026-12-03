@@ -34,12 +34,16 @@ const usageText = `usage: nexalware agentos <command>
   speak [-model m] [-voice v[,v2...]] [-format wav] [-o file] "text"
   voices                   list every voice and whether it can be used now
   models                   list catalog models and which are usable
+  models check [--yes]     find the models your providers offer now and choose which your app uses
   actions list|show|resolve   review sensitive tool calls and record what really happened
   ollama status|install|pull   set up local models; nothing downloads unless you ask
   conformance -- <runner>  check that an SDK behaves as every SDK must
   driver new|test          create a driver, or check that one follows the driver protocol`
 
 const maxMessageBytes = 64 << 20
+
+// version is set at build time.
+var version = "0.1.0-dev"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -74,7 +78,11 @@ func agentos(args []string) {
 	case "speak":
 		err = speak(args[1:])
 	case "models":
-		err = listModels(args[1:])
+		if len(args) > 1 && args[1] == "check" {
+			err = checkModels(args[2:])
+		} else {
+			err = listModels(args[1:])
+		}
 	case "voices":
 		err = listVoices(args[1:])
 	case "actions":

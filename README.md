@@ -83,7 +83,15 @@ nexalware agentos init
 GROQ_API_KEY=your-key
 ```
 
-**Step 4. Talk to a model.**
+**Step 4. Choose your models.** This asks your providers, and Ollama on your computer, which models they offer now. It then walks you through choosing them, one question at a time, and saves your choices in `nexalware.toml`:
+
+```bash
+nexalware agentos models check
+```
+
+Run it again whenever you add a key, download a local model, or a provider changes its models.
+
+**Step 5. Talk to a model.**
 
 ```python
 from nexalware_agentos import models
