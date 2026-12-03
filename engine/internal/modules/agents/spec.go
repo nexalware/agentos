@@ -226,6 +226,8 @@ func parseTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
 	switch {
 	case !namePattern.MatchString(t.GetName()):
 		return tool{}, errors.New("name must be 1-64 letters, digits, - or _")
+	case reserved(t.GetName()):
+		return tool{}, fmt.Errorf("%q is the name of a built-in tool for helpers; choose another name", t.GetName())
 	case t.GetDescription() == "" || len(t.GetDescription()) > maxDescription:
 		return tool{}, fmt.Errorf("description is required and must be at most %d bytes", maxDescription)
 	case t.GetAgent() != nil:

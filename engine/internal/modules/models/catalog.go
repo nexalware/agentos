@@ -45,6 +45,11 @@ func (t Tier) rank() int {
 	return 0
 }
 
+// Rank orders tiers: higher is better, 0 for an unknown tier.
+func (t Tier) Rank() int {
+	return t.rank()
+}
+
 // ChatModel is a chat model the engine may pick on its own.
 type ChatModel struct {
 	Model           string   `toml:"model"`

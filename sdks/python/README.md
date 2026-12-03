@@ -220,6 +220,30 @@ writer.run("Write a short brief on soil sensors.")
 - The writer's `approver` decides on every tool of the team that asks for approval.
 - Each agent needs its own `name`, and teams can be nested at most 3 levels deep.
 
+#### Helpers for big tasks
+
+An agent can split a big task by itself. For a request with independent parts, it starts helpers that work at the same time, tells the user what each one found as it comes back, and combines the answers. You write no extra code:
+
+```python
+agent = Agent(tools=[search_web, weather], max_cost_usd=0.50)
+
+with agent.stream("Compare the solar market in Nigeria, Kenya and Ghana and recommend one.", events=True) as run:
+    for event in run:
+        if event.kind == "text":
+            print(event.text, end="", flush=True)
+        elif event.kind == "progress" and event.progress.startswith("helper"):
+            show_status(event.message)        # "Started a helper: Kenya", "Finished: Kenya"
+
+for h in run.result().helpers:
+    print(h.task, h.outcome, h.seconds, h.cost_usd)
+```
+
+- Simple requests get no helpers: the agent does them itself.
+- A helper sees only its part, never the conversation, and uses only the agent's own tools, on the agent's model or a cheaper one.
+- Helpers share the agent's `timeout`, `max_cost_usd` and approver. A tool's `max_total` counts every helper's calls, and calls that need a yes are asked one at a time.
+- At most `helpers` work at once (default 4, at most 16; `helpers=0` turns them off). When the agent finishes, any helper still working is stopped.
+- Only models that passed the live tests for leading helpers get them. The default model is one of those; with another model you get a one-time `AgentAdvice` warning instead.
+
 #### Actions that need a yes first
 
 Some tools change the real world: they send money, messages or commands. Mark them, and the agent asks before every call:

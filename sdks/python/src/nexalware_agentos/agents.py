@@ -351,6 +351,29 @@ Approver = Callable[[ApprovalRequest], "bool | Approval | Awaitable[bool | Appro
 
 
 @dataclass(frozen=True, slots=True)
+class HelperSummary:
+    """One helper the agent brought in for part of a big task.
+
+    Attributes:
+        task: The part it worked on, in a few words.
+        outcome: ``completed``, ``failed`` or ``cancelled``.
+        model: The model it used.
+        seconds: How long it worked.
+        usage: Tokens it used.
+        cost_usd: Its cost in USD; None when its model has no price.
+        run_id: Its own run id, as written in the engine's logs.
+    """
+
+    task: str
+    outcome: Literal["completed", "failed", "cancelled"]
+    model: str
+    seconds: float
+    usage: Usage
+    cost_usd: float | None
+    run_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class AgentReply:
     """A finished agent run.
 
@@ -364,6 +387,7 @@ class AgentReply:
         incomplete: A limit was reached; the text says what is missing.
         run_id: The engine's id for this run, as written in its logs.
         model: The model that started the run.
+        helpers: Each helper the agent brought in, in the order it started them.
     """
 
     text: str
@@ -375,6 +399,7 @@ class AgentReply:
     incomplete: bool
     run_id: str
     model: str
+    helpers: tuple[HelperSummary, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -387,6 +412,8 @@ class AgentEvent:
         progress: What happened, for ``progress``: ``tool_started``, ``tool_finished``,
             ``message_received``, ``message_refused`` or a ``helper_...`` kind.
         message: Plain words fit for the end user, for ``progress``.
+        task: A helper's part in a few words, e.g. ``"Nigeria"``, for helper progress.
+        run_id: The run it is about, for ``progress``: the agent's or a helper's.
         tool: The tool's name, for ``tool_call`` and tool progress.
         agent: The agent that asked, for ``tool_call`` and ``approval``.
         arguments: The tool's arguments, for ``tool_call`` and ``approval``.
@@ -398,6 +425,8 @@ class AgentEvent:
     text: str = ""
     progress: str = ""
     message: str = ""
+    task: str = ""
+    run_id: str = ""
     tool: str = ""
     agent: str = ""
     arguments: dict[str, Any] | None = None
@@ -883,7 +912,12 @@ class AgentRun(Generic[T]):
             if not self._want_events:
                 return None
             return AgentEvent(
-                "progress", progress=_PROGRESS.get(p.kind, "other"), message=p.message, tool=p.tool
+                "progress",
+                progress=_PROGRESS.get(p.kind, "other"),
+                message=p.message,
+                task=p.task,
+                run_id=p.run_id,
+                tool=p.tool,
             )
         if kind == "tool_call":
             call = event.tool_call
@@ -1175,6 +1209,26 @@ def _reply(done: pb.RunCompleted, model: str) -> AgentReply:
         incomplete=done.incomplete,
         run_id=done.run_id,
         model=model,
+        helpers=tuple(_helper(h) for h in done.helpers),
+    )
+
+
+_OUTCOMES: dict[pb.HelperOutcome, Literal["completed", "failed", "cancelled"]] = {
+    pb.HELPER_OUTCOME_COMPLETED: "completed",
+    pb.HELPER_OUTCOME_FAILED: "failed",
+}
+
+
+def _helper(h: pb.HelperSummary) -> HelperSummary:
+    """Convert one helper's summary."""
+    return HelperSummary(
+        task=h.task,
+        outcome=_OUTCOMES.get(h.outcome, "cancelled"),
+        model=h.model,
+        seconds=h.seconds,
+        usage=_usage(h.usage),
+        cost_usd=h.cost_usd if h.cost_known else None,
+        run_id=h.run_id,
     )
 
 

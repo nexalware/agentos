@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
@@ -24,15 +25,17 @@ const (
 	maxText      = 256
 )
 
-// sensitiveState is one agent's memory of its sensitive actions in a run; only its sensitive calls,
-// which run one at a time, touch it. Waiting approvals live in the run's shared state.
+// sensitiveState is one agent's memory of its sensitive actions in a run, shared with its helpers so
+// repeats and max_total hold across all of them. Waiting approvals live in the run's shared state.
 //
 // Fields:
 //
+//	turn: Held for the whole of each sensitive call, so they run one at a time and ask one at a time.
 //	done: Tool and argument hash of every action that may have happened, to spot repeats.
 //	spent: Amount per tool that counts toward max_total.
 //	forRun: Tools approved for the rest of the run.
 type sensitiveState struct {
+	turn   *sync.Mutex
 	done   map[string]bool
 	spent  map[string]float64
 	forRun map[string]string
@@ -40,7 +43,7 @@ type sensitiveState struct {
 
 // newSensitive returns an empty memory of sensitive actions.
 func newSensitive() sensitiveState {
-	return sensitiveState{done: map[string]bool{}, spent: map[string]float64{}, forRun: map[string]string{}}
+	return sensitiveState{turn: &sync.Mutex{}, done: map[string]bool{}, spent: map[string]float64{}, forRun: map[string]string{}}
 }
 
 // openLog opens the action log for a run whose agents have sensitive tools; without it they cannot run.
@@ -76,6 +79,8 @@ func (r *run) decide(d *agentosv1.ApprovalDecision) {
 // sensitiveCall runs one call of a sensitive tool: it checks limits, records the action, asks for
 // approval when needed, runs it once, and records what happened.
 func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, arguments string) models.Message {
+	r.sensitive.turn.Lock()
+	defer r.sensitive.turn.Unlock()
 	sum := sha256.Sum256([]byte(arguments))
 	hash := hex.EncodeToString(sum[:])
 	repeatKey := t.def.Name + "/" + hash

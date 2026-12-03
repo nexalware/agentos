@@ -23,8 +23,10 @@ const (
 // Fields:
 //
 //	MaxRuns: How many runs may be open at once; more are refused as busy, never slowed down.
+//	Helpers: The most helpers any agent may run at once; 0 turns helpers off; unset leaves it to each agent.
 type Settings struct {
-	MaxRuns int `toml:"max_runs"`
+	MaxRuns int  `toml:"max_runs"`
+	Helpers *int `toml:"helpers"`
 }
 
 // Module is the agents feature of the engine; it uses the models module for every model call and the
@@ -34,6 +36,7 @@ type Module struct {
 	memory  *memory.Module
 	actions *actions.Module
 	limit   atomic.Int64
+	helpers atomic.Int64
 	running atomic.Int64
 	log     atomic.Pointer[slog.Logger]
 }
@@ -43,6 +46,7 @@ type Module struct {
 func NewModule(m *models.Module, mem *memory.Module, log *actions.Module) *Module {
 	a := &Module{service: m.Service, memory: mem, actions: log}
 	a.limit.Store(defaultMaxRuns)
+	a.helpers.Store(-1)
 	a.log.Store(slog.New(slog.DiscardHandler))
 	return a
 }
@@ -72,7 +76,15 @@ func (m *Module) Reload(env kernel.Env) error {
 	if limit < 1 || limit > maxMaxRuns {
 		return fmt.Errorf("agents.max_runs must be between 1 and %d", maxMaxRuns)
 	}
+	helpers := -1
+	if s != nil && s.Helpers != nil {
+		helpers = *s.Helpers
+		if helpers < 0 || helpers > maxHelpers {
+			return fmt.Errorf("agents.helpers must be between 0 and %d", maxHelpers)
+		}
+	}
 	m.limit.Store(int64(limit))
+	m.helpers.Store(int64(helpers))
 	if env.Log != nil {
 		m.log.Store(env.Log)
 	}

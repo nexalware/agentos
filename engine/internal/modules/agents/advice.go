@@ -9,25 +9,32 @@ import (
 
 // advice tells the developer in plain words when an agent's model cannot lead helpers, or "" when it can.
 func advice(s spec, router *models.Router) string {
-	if s.helpers == 0 || s.model == models.AgentAlias {
+	if s.helpers == 0 || s.model == models.AgentAlias || leads(s.model, router) {
 		return ""
 	}
-	catalog := router.Catalog()
 	prefix, rest, _ := strings.Cut(s.model, "/")
 	if prefix == models.AliasProvider {
-		tier := models.Tier(rest)
+		return adviceText("The "+s.model+" models are", models.Tier(rest) == models.TierSmall)
+	}
+	m, known := router.Catalog().Lookup(s.model)
+	return adviceText(s.model+" is", known && m.Tier == models.TierSmall)
+}
+
+// leads reports whether a model, a tier or nexalware/agent can lead helpers: a usable model behind it
+// passed the live tests for the helpers feature.
+func leads(model string, router *models.Router) bool {
+	catalog := router.Catalog()
+	prefix, rest, _ := strings.Cut(model, "/")
+	if prefix == models.AliasProvider {
 		for _, m := range catalog.Chat {
-			if m.Tier == tier && router.Usable(m) && m.Has(models.FeatureHelpers) {
-				return ""
+			if (model == models.AgentAlias || m.Tier == models.Tier(rest)) && router.Usable(m) && m.Has(models.FeatureHelpers) {
+				return true
 			}
 		}
-		return adviceText("The "+s.model+" models are", tier == models.TierSmall)
+		return false
 	}
-	m, known := catalog.Lookup(s.model)
-	if known && m.Has(models.FeatureHelpers) {
-		return ""
-	}
-	return adviceText(s.model+" is", known && m.Tier == models.TierSmall)
+	m, known := catalog.Lookup(model)
+	return known && m.Has(models.FeatureHelpers)
 }
 
 // adviceText words the advice for a model that is small or simply untested at leading helpers.

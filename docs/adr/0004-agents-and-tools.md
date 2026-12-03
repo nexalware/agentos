@@ -306,6 +306,17 @@ for event in agent.stream(question, events=True):    # detailed events: progress
 
 **Workflows or helpers:** helpers are decided at run time and last minutes. A fixed split that must survive restarts is a workflow with `ctx.parallel` ([ADR 0006](0006-workflows.md)), whose steps can be agents with helpers.
 
+**As built.** Choices made while building helpers:
+- `start_helper` also takes `label`, a few words naming the part for the user (e.g. "Nigeria"); progress events and `HelperSummary.task` carry it.
+- The helper tools are offered only when the agent's model, tier or `nexalware/agent` has a usable model with the `helpers` feature. If the run falls back to a model without it, `start_helper` is refused and the agent finishes the work itself.
+- Only the run's own agent leads helpers. Helpers and agents used as tools never get the helper tools.
+- A helper's tool calls reach the SDK with the agent's name in `agent` and the helper's own `run_id`, so the SDK runs the agent's functions.
+- Helpers share the agent's memory of sensitive actions, so repeats and `max_total` count across all of them, and every sensitive call of the team runs and asks one at a time.
+- A helper can be started only while at least 30% of the run's time and budget is left; `next_result` waits at most until the last 15% of the time, which is kept for the final answer.
+- `next_result` returns at once when the user sends a message, so the agent can read it.
+- The tool names `start_helper`, `next_result`, `list_helpers` and `cancel_helper` are reserved.
+- The live tests (`make live`) check, for each tool-calling model: told to use one helper per part, it starts them, collects every answer, tells the user about each and combines them correctly; and a simple request gets no helpers. Whether it brings in helpers on its own is logged, not judged. On 2026-12-03, Claude Opus 5.5, Fable 5.2, Sonnet 5.5, Haiku 5.5 and gpt-oss-120b passed twice; Qwen 3.8 led its helpers but told the user nothing while they worked, so it is not marked.
+
 ### Out of v0
 
 - `knowledge=` (RAG)

@@ -28,7 +28,7 @@ check: proto-check
 
 live:
 	go vet -tags live ./...
-	go test -tags live -run Live -count=1 -v -timeout 15m . ./internal/modules/models/
+	go test -tags live -run Live -count=1 -v -timeout 30m . ./internal/modules/models/ ./internal/modules/agents/
 
 proto:
 	protoc --proto_path=../proto \

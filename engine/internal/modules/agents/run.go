@@ -40,8 +40,10 @@ var (
 //
 // Fields:
 //
-//	parentID: The run that used this agent as a tool; "" for the run the SDK started.
+//	parentID: The run that used this agent as a tool, or the agent of a helper; "" for the run the SDK started.
 //	quiet: The agent's words go to its parent's model, not to the user.
+//	team: The helpers this agent leads; nil when it cannot lead any.
+//	model: The model that answered the last step.
 type run struct {
 	id         string
 	parentID   string
@@ -57,6 +59,7 @@ type run struct {
 	actionLog  *actions.Log
 	sensitive  sensitiveState
 	advice     string
+	team       *team
 	history    []models.Message
 	transcript []models.Message
 	firstNew   int
@@ -64,6 +67,7 @@ type run struct {
 	mu        sync.Mutex
 	inbox     []models.Message
 	interrupt context.CancelCauseFunc
+	model     string
 
 	started   bool
 	usage     models.Usage
@@ -138,7 +142,7 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 // execute runs the loop until the model answers or a limit is reached; the user's new messages join
 // before each step, and each gives the agent a fresh max_steps.
 func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.RunCompleted, error) {
-	messages := append(append([]models.Message{system(r.spec.instructions)}, r.history...), input)
+	messages := append(append([]models.Message{system(r.instructions())}, r.history...), input)
 	r.firstNew = 1 + len(r.history)
 	reserve := r.spec.timeout * 15 / 100
 	base := 0
@@ -232,7 +236,7 @@ func (r *run) step(ctx context.Context, messages []models.Message) (models.Compl
 	in := models.ChatInput{
 		Model:        r.spec.model,
 		Messages:     messages,
-		Tools:        r.spec.defs,
+		Tools:        r.toolDefs(),
 		Labels:       r.labels,
 		RequirePrice: r.spec.maxCost > 0 || r.s.maxCost > 0,
 	}
@@ -251,10 +255,11 @@ func (r *run) step(ctx context.Context, messages []models.Message) (models.Compl
 		return models.Completion{}, interrupted(stepCtx, err)
 	}
 	defer stream.Close()
+	r.answeredBy(stream.Model)
 	if !r.started {
 		r.started = true
 		if err := r.emit(ctx, &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Started{
-			Started: &agentosv1.RunStarted{RunId: r.id, Model: stream.Model, Advice: r.advice},
+			Started: &agentosv1.RunStarted{RunId: r.id, Model: stream.Model, Helpers: r.teamSize(), Advice: r.advice},
 		}}); err != nil {
 			return models.Completion{}, err
 		}
@@ -302,6 +307,7 @@ func (r *run) retry(ctx context.Context, in models.ChatInput, streamed bool, cau
 	if err != nil {
 		return models.Completion{}, err
 	}
+	r.answeredBy(res.Model)
 	r.account(res.Model, res.Completion)
 	text := res.Completion.Text
 	if streamed && text != "" {
@@ -313,6 +319,21 @@ func (r *run) retry(ctx context.Context, in models.ChatInput, streamed bool, cau
 		}
 	}
 	return res.Completion, nil
+}
+
+// answeredBy remembers the model that answered the last step.
+func (r *run) answeredBy(model string) {
+	r.mu.Lock()
+	r.model = model
+	r.mu.Unlock()
+}
+
+// teamSize is how many helpers may work at once; 0 when the agent leads none.
+func (r *run) teamSize() int32 {
+	if r.team == nil {
+		return 0
+	}
+	return int32(r.team.size)
 }
 
 // interrupted reports errInterrupted when the step was stopped for the user's new message.
@@ -335,6 +356,9 @@ func (r *run) receive(ctx context.Context, add *agentosv1.AddMessage) {
 		}
 	}
 	r.mu.Unlock()
+	if err == nil && !full {
+		r.nudge()
+	}
 	switch {
 	case err != nil:
 		r.log.Info("a message sent during the run was refused", "reason", err.Error())
@@ -434,6 +458,9 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 	var wg sync.WaitGroup
 	for i, c := range calls {
 		t, known := r.spec.tools[c.Name]
+		if r.team != nil && reserved(c.Name) {
+			t, known = helperSchemas[c.Name], true
+		}
 		switch {
 		case i >= maxToolCallsPerStep:
 			results[i] = toolError(c, fmt.Sprintf("too many tool calls in one step; at most %d run at once", maxToolCallsPerStep))
@@ -448,6 +475,10 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 			continue
 		}
 		r.toolCalls++
+		if reserved(c.Name) && c.Name != nextResult {
+			results[i] = r.helperTool(ctx, c, arguments)
+			continue
+		}
 		if t.sensitive() {
 			sensitive = append(sensitive, pendingCall{i, c, t, arguments})
 			continue
@@ -455,6 +486,10 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if c.Name == nextResult && r.team != nil {
+				results[i] = r.helperTool(ctx, c, arguments)
+				return
+			}
 			if t.agent != nil {
 				results[i] = r.callAgent(ctx, c, *t.agent, arguments)
 				return

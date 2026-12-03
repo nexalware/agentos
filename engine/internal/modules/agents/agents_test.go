@@ -129,8 +129,13 @@ type harness struct {
 
 func newHarness(t *testing.T, alpha, beta reply) *harness {
 	t.Helper()
+	return newHarnessWith(t, testCatalog, alpha, beta)
+}
+
+func newHarnessWith(t *testing.T, catalogText string, alpha, beta reply) *harness {
+	t.Helper()
 	log := slog.New(slog.DiscardHandler)
-	catalog, err := models.LoadCatalog([]byte(testCatalog))
+	catalog, err := models.LoadCatalog([]byte(catalogText))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +145,7 @@ func newHarness(t *testing.T, alpha, beta reply) *harness {
 	service := models.NewService(router, runner, time.Minute, log)
 	h.module = &Module{service: func() *models.Service { return service }}
 	h.module.limit.Store(defaultMaxRuns)
+	h.module.helpers.Store(-1)
 	h.module.log.Store(log)
 
 	listener := bufconn.Listen(1 << 20)
