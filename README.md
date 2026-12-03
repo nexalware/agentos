@@ -1,21 +1,27 @@
 # Nexalware AgentOS
 
-**The open-source operating system for AI agents.**
+**Build AI agents that run on your own machines, with your own keys.**
 
-AgentOS is a small engine that runs on your own machine, server or board, and SDKs that your code talks to. You import the SDK; the engine does the heavy lifting in the background. Your keys, prompts and data never pass through Nexalware.
+[![PyPI](https://img.shields.io/pypi/v/nexalware-agentos?label=pypi)](https://pypi.org/project/nexalware-agentos/)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Website](https://nexalware.com/agentos) · [Python SDK](sdks/python) · [Engine](engine) · [Contributing](CONTRIBUTING.md)
+AgentOS is an open-source engine for AI applications. Install it with `pip`, and your code gets one simple API for every major AI model, with voice included. If a model fails, another one answers. It runs on a laptop, a server or a Raspberry Pi, and your keys, prompts and data stay with you. Nothing is sent to Nexalware.
 
-> **Status: early preview (0.1).** The models module is ready: any model, quality tiers, automatic fallback, streaming, images and voice. Agents, tools, memory, workflows and channels are being built next. Expect breaking changes before 1.0.
+<!-- demo video goes here -->
 
-## Why AgentOS
+*Alisa, a voice assistant built with AgentOS in about 250 lines of Python. [See the code.](examples/alisa)*
 
-- **Any model, one API.** OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint.
-- **Automatic fallback.** Ask for a quality tier (`nexalware/frontier`, `nexalware/standard`, `nexalware/small`). If a provider fails, another model of the same tier answers and the conversation continues.
-- **Built to stay up.** Circuit breakers, rate-limit pauses and per-request deadlines for every provider.
-- **Voice included.** Speech to text and text to speech, with fallback that keeps the same voice.
-- **Runs anywhere.** One Go binary with no C dependencies: macOS, Linux, Windows and boards like the Raspberry Pi.
-- **Your data stays yours.** Keys are read only from your environment, and nothing is downloaded unless you ask.
+> **Early preview (0.1).** Models, voice and drivers work today. Agents, tools, memory and workflows are next. Expect changes before 1.0.
+
+## What you get
+
+- **Every model, one API.** OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible server. Switch models by changing one string.
+- **Answers that keep coming.** Ask for a quality level (`nexalware/frontier`, `standard` or `small`). If a provider is down or rate-limited, another model of the same level answers, and the conversation carries on.
+- **Voice built in.** Speech to text and text to speech through the same API, with the same fallback.
+- **Add any model with a driver.** A driver is a small program, in any language, that plugs a new model into the engine. The engine runs it in a clean environment with only the secrets it needs, and restarts it if it crashes. `nexalware agentos driver new` creates one and `driver test` checks it.
+- **Embed it in Go.** Run the whole engine inside your own Go program, with no separate process.
+- **Runs anywhere.** One small binary with no other dependencies: macOS, Linux, Windows and boards like the Raspberry Pi.
+- **Your data stays yours.** Keys are read only from your own environment, and nothing is downloaded unless you ask.
 
 ## Quick start (Python)
 
@@ -51,10 +57,13 @@ TypeScript and Go SDKs are on the way.
 ```
 your code ──► SDK ──► AgentOS engine ──► OpenAI · Anthropic · Groq · Ollama · …
                          │
-                         └─ tiers, fallback, circuit breakers, voice, hot-reloaded settings
+                         ├─ quality levels, fallback, circuit breakers, voice
+                         └─ drivers ──► your own models, in any language
 ```
 
-Every SDK is a thin client of the same engine over the [AgentOS protocol](proto), so behaviour is identical in every language. A shared [conformance suite](engine/conformance) proves it, and anyone writing a new SDK can run it too.
+Your code imports a small SDK. The SDK talks to the engine, which runs in the background on the same machine and does the real work: choosing a model, retrying, falling back and keeping track of usage. Settings live in `.env` and `nexalware.toml`, and changes apply without a restart.
+
+Every SDK talks to the engine over the same [AgentOS protocol](proto), so it behaves the same in every language. A shared [conformance suite](engine/conformance) proves it, and anyone writing a new SDK can run it too. Drivers use their own [driver protocol](proto/nexalware/agentos/driver/v1/driver.proto); see the [engine README](engine#drivers) to write one.
 
 ## Repository layout
 
