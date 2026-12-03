@@ -121,20 +121,48 @@ path = "/secure/disk/agents.db"  # sqlite only; default .nexalware/agentos.db
 - **Forgetting:** `agent.forget(thread)` deletes one thread's history, for users who ask to be forgotten. The `ForgetThread` call deletes it for one agent, or for every agent when no agent is named.
 - **Privacy:** thread content stays in the owner's store, and it is never written to logs.
 
-### 6. Approvals, inside the open run (v0)
+### 6. Sensitive actions: approvals, limits and the action log
 
-When a tool that must ask first is called:
-1. The engine sends `ApprovalRequired` and waits.
-2. The SDK calls the agent's `approver` function, which returns approve or reject with a reason.
-3. With no approver, the call is **rejected**: a safe default.
+A tool that declares an effect (`files`, `network`, `screen`, `commands`, `money`, `messages`) or requires approval is **sensitive**. Every call to a sensitive tool is an **action**. Actions must never happen twice by accident, never differ from what was approved, never exceed their limits, and never be lost.
+
+**The action log.** Every action is written to the engine's action log *before* anything happens, and updated at each step:
+
+| Status | Meaning |
+|---|---|
+| `refused` | Stopped by the engine: over a limit, too many approvals in the run, or the log could not be written |
+| `awaiting_approval` | Waiting for the approver |
+| `rejected` / `expired` | The approver said no, or nobody answered in time |
+| `running` | Sent to the program that runs the tool |
+| `done` / `failed` | The tool returned a result, or reported an error |
+| `unknown` | Sent, but no result came back: the connection dropped, the tool timed out, or the engine stopped. **It may or may not have happened.** |
+
+- Each record holds the tool, the exact arguments and their SHA-256, effects, amount, run, agent, user, thread, the idempotency key, who approved and when, timings, and the tool's output (up to 16 KiB) or error.
+- If the log cannot be written, the action is **refused**: nothing sensitive runs without a record.
+- The log lives in the owner's database (`[actions]` in `nexalware.toml`: SQLite by default, in the same private file as memory, or Postgres). It cannot be turned off. `ForgetThread` does not delete actions, because they may be needed as financial or audit records.
+- **Review and recovery.** `nexalware agentos actions` lists actions, `unknown` ones first; `actions show <id>` shows one with its idempotency key, so the owner can look the action up with the bank or service it went to; `actions resolve <id> --done|--failed --note "..."` closes an unknown action once checked. The SDK offers the same (`actions.list()`, `actions.get()`, `actions.resolve()`). Only `unknown` (or a stale `running`) action can be resolved, and a resolution is written once, with who resolved it and why.
+- **When the connection drops after a tool ran,** the SDK reports the result straight to the action log through `ResolveAction`, so the record shows the real outcome even though the run could not hear it.
+- **After a crash,** actions left `running` for longer than any tool may take become `unknown`, and approvals older than the longest wait become `expired`.
+- The owner's log line for each step holds ids, statuses and the argument hash, never the arguments.
+
+**Approvals.** For a tool that requires approval:
+1. The engine checks the limits, writes the action, and sends `ApprovalRequired` with the exact arguments, a plain summary built from them (never from the model's words), the effects, the amount, and whether it repeats an earlier action of this run.
+2. The SDK calls the agent's `approver`, which approves or rejects with a reason. **With no approver, the call is rejected.** The model can never approve: approvals come only from the approver.
+3. The approval is **locked to the exact arguments** and **used once**. A second answer to the same approval, an answer after the timeout, or an answer for an ended run is ignored and logged.
 4. The model is told the outcome, so it can tell the user what it did not do and why.
 
 **When nobody answers:**
 - The run waits up to `approval_timeout_seconds` (default 300, at most 3600). Time spent waiting for a person does not count against the run's `timeout_seconds`.
 - With no answer by then, the call is **rejected** with the reason "no answer in time". The run continues, and the model tells the user it did not do it.
-- The owner sees each unanswered approval in the log.
 
-Approvals that wait longer, for hours or days and through restarts (approved later from a phone, a channel or a dashboard), need durable runs. They come with workflows ([ADR 0006](0006-workflows.md)): the run is saved, nothing stays open, and it continues when the person answers.
+**Rules that keep sensitive actions safe:**
+- **Never twice by accident.** The SDK runs a call id at most once. The tool gets a stable `idempotency_key` to pass to payment providers and APIs, so even a retry after a crash is charged once. If the model asks for exactly the same action again in one run, the approval request says it is a repeat, and it is rejected unless the approver confirms the repeat.
+- **One at a time.** Sensitive calls in a step run one after another, in order, never in parallel, so each is counted before the next is allowed.
+- **Money limits, enforced by the engine.** A tool can name its amount argument and set `max_amount` (per call) and `max_total` (per run). The engine refuses a call over either before asking anyone. Every action not refused, rejected or expired counts toward the total, including failed and unknown ones, because they may have happened. A `money` tool must require approval.
+- **No blanket approval for money.** "Approve for the rest of the run" is allowed for other tools, never for `money` tools, and never covers repeats.
+- **A cap on approvals:** at most 10 approval requests per run, so a confused model cannot flood the approver.
+- **No automatic retry.** An action is never retried by the engine. When a sensitive tool fails or its outcome is unknown, the model is told it may or may not have happened and to check before trying again.
+
+Per-user daily limits set by the owner come later, with workflows. Approvals that wait longer, for hours or days and through restarts (approved later from a phone, a channel or a dashboard), need durable runs. They come with workflows ([ADR 0006](0006-workflows.md)): the run is saved, nothing stays open, and it continues when the person answers.
 
 ### 7. Observability
 
