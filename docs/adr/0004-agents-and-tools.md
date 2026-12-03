@@ -158,52 +158,56 @@ writer.run("Write a short brief on soil sensors.")
 |---|---|
 | One agent with tools | One job that takes minutes and whose steps the model can choose |
 | Agents as tools | Several specialists, each with its own tools and instructions, and the model decides who works when |
-| A team (section 9) | A big job split into parts that run at the same time, with a lead that combines them |
+| Helpers (section 9) | A big job the agent splits by itself into parts that run at the same time |
 | A remote agent ([ADR 0007](0007-agent-to-agent.md)) | The specialist is an agent that runs somewhere else, built with AgentOS or anything that speaks A2A |
 | A workflow ([ADR 0006](0006-workflows.md)) | You decide the order of steps, the work may take hours or days, or it must survive restarts and wait for people |
 
-### 9. Teams: a lead agent and workers running at the same time
+### 9. Agents that bring in helpers by themselves
 
-For a job too big for one agent, a **lead** agent splits it, gives each part to a **worker**, and combines the answers. The workers run **at the same time**. The lead handles each answer as soon as it arrives; it does not wait for the slowest one before it can act.
+The developer creates one agent, as usual. **The agent decides** whether a request needs helpers:
+- a simple request: it does the work itself
+- a request with one separate part: it starts one helper
+- a big request with independent parts: it starts several helpers **at the same time**, gives each its part and the tools it needs, handles each answer as soon as it arrives, and combines them
 
 ```python
-researcher = Agent(name="researcher", model="nexalware/small", tools=[tools.web_search, tools.web_fetch])
-analyst = Agent(name="analyst", model="nexalware/standard", tools=[tools.files(folders=["~/data"])])
-
-team = Team(
-    lead=Agent(model="nexalware/frontier", instructions="Split the job, hand out the parts, combine the results."),
-    workers=[researcher, analyst],
-    max_parallel=4,
+agent = Agent(
+    model="nexalware/frontier",
+    tools=[tools.web_search, tools.web_fetch, tools.files(folders=["~/data"])],
+    max_cost_usd=1.00,
 )
 
-for event in team.stream("Compare the solar market in Nigeria, Kenya and Ghana and recommend one."):
-    print(event)          # "researcher#1 started: Nigeria", "researcher#2 finished", ...
-print(event.text)         # the lead's final answer
+for event in agent.stream("Compare the solar market in Nigeria, Kenya and Ghana and recommend one."):
+    print(event)          # "helper#1 started: Nigeria", "helper#2 finished", ...
 ```
 
-**How it runs:** the engine gives the lead four built-in tools:
+The developer writes no workers and no team. Helpers are on by default (`helpers=4`, the most that run at once, at most 16); `helpers=0` turns them off.
+
+**How it runs:** the engine gives the agent four built-in tools, and adds short instructions on when to use them (parts that are independent, need different tools, or are too large for one context):
 
 | Tool | What it does |
 |---|---|
-| `start_task(worker, task)` | Starts a worker on one part and returns a task id at once. The same worker can be started several times, e.g. one researcher per country. |
-| `next_result(wait_seconds)` | Waits for whichever running task finishes first and returns its answer. Called again, it returns the next one. |
-| `list_tasks()` | Shows each task: running, done, failed or cancelled. |
-| `cancel_task(id)` | Stops a task the lead no longer needs, e.g. once it has enough answers. |
-
-So the lead can start three researchers, read the first answer while the other two are still working, start a follow-up from it, and cancel what it no longer needs. A model calling several `start_task` in one step starts them together.
+| `start_helper(task, tools, tier)` | Starts a helper with its own instructions for one part, and returns a task id at once. `tools` is chosen from the agent's own tools; `tier` is the agent's tier or a cheaper one. |
+| `next_result(wait_seconds)` | Waits for whichever helper finishes first and returns its answer. Called again, it returns the next one. |
+| `list_helpers()` | Shows each helper: running, done, failed or cancelled. |
+| `cancel_helper(id)` | Stops a helper that is no longer needed. |
 
 **Rules:**
-- **Workers only have what the developer gave them.** The lead chooses who does what, but cannot give a worker tools, models or limits the developer did not allow. With `new_workers=True`, the lead may describe a new worker, made only from the team's allowed tools.
-- **Shared budget.** Every worker's cost counts against the team's `max_cost_usd`, and the whole team has one `timeout_seconds`. `max_parallel` (default 4, at most 16) limits how many run at once; the rest wait their turn.
-- **Fresh context.** Each worker sees only its task, as in section 8.
-- **Failures stay contained.** A worker that fails returns an error answer to the lead, which can retry it, give it to another worker, or continue without it.
-- **Approvals pass up.** A worker's risky tool asks the team's approver. Several requests at once are shown one by one.
-- **Nothing is left running.** When the lead finishes, fails or is cancelled, every running worker is cancelled.
-- **Providers are protected.** Parallel workers share the engine's rate-limit pauses, circuit breakers and fallback, so a burst does not get a key blocked.
-- **Tools run in parallel in the SDK too.** The SDK runs tool calls from different workers at the same time (threads, or `async` functions). A tool that must not run twice at once is marked `parallel=False`.
-- **Seeing what happened.** Every worker run has its own `run_id` and the lead's as `parent_run_id`, so the owner can see the team as a tree with a timeline.
+- **A helper never has more than its agent.** Only the agent's own tools, the same or a cheaper tier, and a share of the same limits. The agent cannot give a helper anything the developer did not give the agent.
+- **Helpers do not start helpers.** One level only, so the number of agents is always bounded by `helpers`.
+- **Shared budget.** Every helper's cost counts against the agent's `max_cost_usd`, and all share its `timeout_seconds`. Starting a helper is refused once the budget left is too small.
+- **Only capable models.** The helper tools are offered only to models marked reliable at tool calling; small and local models do the work themselves.
+- **The owner decides too.** `[agents] helpers = 0` in `nexalware.toml` turns helpers off for every agent, or caps the number.
+- **Fresh context.** Each helper sees only its task, never the conversation or memory.
+- **Failures stay contained.** A failed helper returns an error answer; the agent can retry, try another way, or continue without it.
+- **Approvals pass up.** A helper's risky tool asks the agent's approver, one request at a time.
+- **Nothing is left running.** When the agent finishes, fails or is cancelled, every helper is cancelled.
+- **Providers are protected.** Helpers share the engine's rate-limit pauses, circuit breakers and fallback.
+- **Tools run in parallel in the SDK too.** The SDK runs tool calls from different helpers at the same time (threads, or `async` functions). A tool that must not run twice at once is marked `parallel=False`.
+- **Seeing what happened.** Each helper has its own `run_id` and its agent's as `parent_run_id`, so the owner sees a tree with a timeline and the cost of each helper.
 
-**Workflows or teams:** a team decides its split at run time and lasts minutes. A fixed, known split that must survive restarts is a workflow with `ctx.parallel` ([ADR 0006](0006-workflows.md)), whose steps can be teams.
+**Named specialists stay possible.** A developer who wants fixed specialists, each with its own instructions and model, passes them as tools (section 8): `tools=[researcher.as_tool("Finds facts.")]`. The agent can start several of them at once in the same way.
+
+**Workflows or helpers:** helpers are decided at run time and last minutes. A fixed split that must survive restarts is a workflow with `ctx.parallel` ([ADR 0006](0006-workflows.md)), whose steps can be agents with helpers.
 
 ### Out of v0
 
