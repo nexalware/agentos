@@ -19,12 +19,13 @@ pip install nexalware-agentos
 nexalware agentos init
 ```
 
-`nexalware agentos init` does three things:
-- creates `.env` with every supported provider (fill in one key; the rest are optional)
-- adds `.env` and `.nexalware/` to `.gitignore`
+`nexalware agentos init` sets up your project:
+- creates `.env` for your keys, with every supported provider listed (fill in one; the rest are optional)
+- creates `nexalware.toml` with every engine setting (timeouts, fallback models, providers, drivers) at its default, ready to change
+- adds `.env` and `.nexalware/` to `.gitignore`, so keys and engine files are never committed
 - starts the engine in the background
 
-Keys you add later are picked up on the next call, with no restart.
+Keys and settings you change later are picked up on the next call, with no restart. `.env` holds secrets and stays private; `nexalware.toml` holds no secrets, so commit it and your team shares the same behaviour.
 
 ## Use
 
