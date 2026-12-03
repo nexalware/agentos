@@ -135,6 +135,56 @@ nexalware agentos ollama pull        # downloads the catalog's local models, wit
 nexalware agentos ollama status      # what is installed
 ```
 
+### Agents
+
+An agent is a model that can use your Python functions. It decides which ones to call, reads what they return, and keeps going until it can answer. Any function with type hints and a docstring works as a tool:
+
+```python
+from nexalware_agentos import Agent
+
+def weather(city: str) -> str:
+    """Get today's weather in a city.
+
+    Args:
+        city: The city's name, e.g. Lagos.
+    """
+    return f"{city}: 31°C and sunny"
+
+agent = Agent(instructions="You are a friendly travel helper.", tools=[weather])
+reply = agent.run("Is it hot in Lagos and Kano today?")
+print(reply.text)
+```
+
+The agent checks both cities at the same time. `reply` also tells you how many steps and tool calls it took, its `usage`, and `cost_usd` when the model has a price.
+
+To show the answer while it is written, pick what fits your app:
+
+```python
+agent.run("...", on_text=send_to_user)   # call your function with each piece
+
+for text in agent.stream("..."):         # or read the pieces yourself
+    print(text, end="")
+
+async for text in agent.astream("..."):  # in async apps
+    await websocket.send_text(text)
+
+Agent(..., stream=True).run("...")       # quick scripts: print in the terminal
+```
+
+People don't always wait for an answer. While an agent works, `send` adds their next message; the agent reads it before its next step. With `interrupt=True` it stops what it is writing and reads it at once:
+
+```python
+run = agent.stream("Plan a trip to Lagos")
+for text in run:
+    show(text)
+    if user_typed_something():
+        run.send("Make it a weekend trip", interrupt=True)
+```
+
+`run.cancel()` stops a run you no longer need. `stream(..., events=True)` gives every step of the run, such as tool calls and progress messages, for apps that show them.
+
+Limits keep every run in check: `max_steps`, `timeout` and `max_cost_usd`. Use `tool(fn, parallel=False)` for a function that must never run twice at the same time, and give a tool a `ToolContext` parameter to know which user and conversation it is working for.
+
 ### Usage labels
 
 Every call writes a usage record to the engine log: model, tokens, duration and outcome, never the content. Label calls to see later who and what they were for:

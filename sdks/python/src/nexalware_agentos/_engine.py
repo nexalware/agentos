@@ -128,6 +128,23 @@ class Engine:
         call: StreamCall[M] = rpc(request, timeout=timeout, metadata=self._metadata)
         return call
 
+    def bidi(
+        self,
+        method: str,
+        requests: Iterator[Message],
+        response_type: type[M],
+        timeout: float | None,
+    ) -> StreamCall[M]:
+        """Open a two-way stream, starting the engine first if needed."""
+        self._ensure_ready()
+        rpc = self._channel.stream_stream(
+            SERVICE + method,
+            request_serializer=_serialize,
+            response_deserializer=response_type.FromString,
+        )
+        call: StreamCall[M] = rpc(requests, timeout=timeout, metadata=self._metadata)
+        return call
+
     def _open_channel(self) -> grpc.Channel:
         """Open a channel that accepts audio replies as large as the engine sends."""
         return grpc.insecure_channel(
