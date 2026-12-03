@@ -76,7 +76,7 @@ The catalog gets a `features` list. `features = ["tools"]` marks models that cal
 | Limit | Default | Enforced |
 |---|---|---|
 | `max_steps` | 8 | model calls per run |
-| `timeout_seconds` | 120 | one deadline for the whole run, tools included |
+| `timeout_seconds` | 120 | one deadline for the whole run, tools included, time waiting for approval excluded |
 | `max_cost_usd` | none | before every step, from usage × catalog prices |
 | tool calls per step | 8 | extra calls are refused with an error result |
 
@@ -86,22 +86,37 @@ The catalog gets a `features` list. `features = ["tools"]` marks models that cal
 - When `max_cost_usd` is set, models without a price are skipped, because their cost cannot be bounded.
 - A run that hits any limit ends with `RunFailed` and the code `limit_exceeded`, naming the limit.
 
-### 5. Memory per thread, in SQLite
+### 5. Memory per thread, stored where the owner chooses
 
 With `memory=True`, the engine stores each thread's history for each agent: user messages, assistant messages, tool calls and tool results.
-- **Storage:** `.nexalware/agentos.db`, using the pure-Go driver `modernc.org/sqlite`, so the build stays free of C dependencies. PostgreSQL comes with the shared-service mode.
+- **Where:** by default in `.nexalware/agentos.db`, a SQLite file on the developer's machine, using the pure-Go driver `modernc.org/sqlite`, so the build stays free of C dependencies. The owner can choose another place in `nexalware.toml`:
+
+```toml
+[memory]
+store = "sqlite"                 # sqlite (default), postgres, or none
+path = "/secure/disk/agents.db"  # sqlite only; default .nexalware/agentos.db
+# url_env = "MEMORY_DATABASE_URL"  # postgres only; the address stays in .env
+```
+
+  `none` keeps history only for the length of a run. Other stores come later as memory drivers.
 - **Fitting the context window:** when the history does not fit the chosen model, the oldest whole turns are dropped. A turn's tool call is never separated from its result.
-- **Privacy:** thread content stays on the developer's machine, and it is never written to logs.
+- **Forgetting:** `agent.forget(thread)` deletes one thread's history, for users who ask to be forgotten.
+- **Privacy:** thread content stays in the owner's store, and it is never written to logs.
 
 ### 6. Approvals, inside the open run (v0)
 
-When a `requires_approval` tool is called:
+When a tool that must ask first is called:
 1. The engine sends `ApprovalRequired` and waits.
 2. The SDK calls the agent's `approver` function, which returns approve or reject with a reason.
 3. With no approver, the call is **rejected**: a safe default.
-4. The model is told the outcome.
+4. The model is told the outcome, so it can tell the user what it did not do and why.
 
-Approvals that survive restarts (a run paused for hours, approved from a channel or the dashboard) need durable runs. They come with workflows.
+**When nobody answers:**
+- The run waits up to `approval_timeout_seconds` (default 300, at most 3600). Time spent waiting for a person does not count against the run's `timeout_seconds`.
+- With no answer by then, the call is **rejected** with the reason "no answer in time". The run continues, and the model tells the user it did not do it.
+- The owner sees each unanswered approval in the log.
+
+Approvals that wait longer, for hours or days and through restarts (approved later from a phone, a channel or a dashboard), need durable runs. They come with workflows ([ADR 0006](0006-workflows.md)): the run is saved, nothing stays open, and it continues when the person answers.
 
 ### 7. Observability
 
