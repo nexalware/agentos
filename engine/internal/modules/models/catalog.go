@@ -51,6 +51,62 @@ type ChatModel struct {
 	MinImageSide    int      `toml:"min_image_side"`
 	MaxOutputTokens int64    `toml:"max_output_tokens"`
 	StopSequences   *bool    `toml:"stop_sequences"`
+	Features        []string `toml:"features"`
+	Price           *Price   `toml:"price"`
+}
+
+// Model features, each set only after live tests.
+const (
+	FeatureTools   = "tools"
+	FeatureHelpers = "helpers"
+)
+
+// Price is a model's price in USD per million tokens.
+//
+// Fields:
+//
+//	CacheRead, CacheWrite: Unset means the input price.
+//	LongPromptOver, Long: Prices that apply instead when a prompt has more input tokens than this.
+type Price struct {
+	Input          float64  `toml:"input"`
+	Output         float64  `toml:"output"`
+	CacheRead      *float64 `toml:"cache_read"`
+	CacheWrite     *float64 `toml:"cache_write"`
+	LongPromptOver int64    `toml:"long_prompt_over"`
+	Long           *Price   `toml:"long"`
+}
+
+// Cost returns the USD cost of one call's usage.
+func (p Price) Cost(u Usage) float64 {
+	if p.Long != nil && p.LongPromptOver > 0 && u.InputTokens > p.LongPromptOver {
+		return p.Long.Cost(u)
+	}
+	uncached := max(u.InputTokens-u.CacheReadTokens-u.CacheWriteTokens, 0)
+	cost := float64(uncached)*p.Input + float64(u.OutputTokens)*p.Output +
+		float64(u.CacheReadTokens)*orPrice(p.CacheRead, p.Input) + float64(u.CacheWriteTokens)*orPrice(p.CacheWrite, p.Input)
+	return cost / 1_000_000
+}
+
+// orPrice returns the price if set, else the fallback.
+func orPrice(price *float64, fallback float64) float64 {
+	if price == nil {
+		return fallback
+	}
+	return *price
+}
+
+// valid checks that every price is zero or more.
+func (p Price) valid() bool {
+	ok := p.Input >= 0 && p.Output >= 0 && orPrice(p.CacheRead, 0) >= 0 && orPrice(p.CacheWrite, 0) >= 0 && p.LongPromptOver >= 0
+	if p.Long != nil {
+		ok = ok && p.LongPromptOver > 0 && p.Long.Long == nil && p.Long.valid()
+	}
+	return ok
+}
+
+// Has reports whether the model has a tested feature.
+func (m ChatModel) Has(feature string) bool {
+	return slices.Contains(m.Features, feature)
 }
 
 // AcceptsImages reports whether the model reads images.
@@ -71,7 +127,15 @@ func (m ChatModel) provider() string {
 
 // abilities returns what every listing of one model must agree on.
 func (m ChatModel) abilities() string {
-	return fmt.Sprint(m.ContextWindow, m.Inputs, m.MinImageSide, m.MaxOutputTokens, m.stopSequencesWork())
+	return fmt.Sprint(m.ContextWindow, m.Inputs, m.MinImageSide, m.MaxOutputTokens, m.stopSequencesWork(), m.Features, m.priceText())
+}
+
+// priceText renders the price for comparing listings.
+func (m ChatModel) priceText() string {
+	if m.Price == nil {
+		return "none"
+	}
+	return fmt.Sprintf("%+v", *m.Price)
 }
 
 // AudioModel is a speech-to-text or text-to-speech model; only speech models have voices and formats.
@@ -208,6 +272,17 @@ func validateChatModel(m ChatModel) error {
 		if input != "text" && input != "image" {
 			return fmt.Errorf("model catalog entry %q has unknown input %q", m.Model, input)
 		}
+	}
+	for _, feature := range m.Features {
+		if feature != FeatureTools && feature != FeatureHelpers {
+			return fmt.Errorf("model catalog entry %q has unknown feature %q", m.Model, feature)
+		}
+	}
+	if m.Has(FeatureHelpers) && !m.Has(FeatureTools) {
+		return fmt.Errorf("model catalog entry %q has helpers without tools", m.Model)
+	}
+	if m.Price != nil && !m.Price.valid() {
+		return fmt.Errorf("model catalog entry %q has an invalid price", m.Model)
 	}
 	return nil
 }
