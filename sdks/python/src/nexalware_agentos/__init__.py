@@ -3,6 +3,7 @@
 from nexalware_agentos import audio, models
 from nexalware_agentos._engine import Engine
 from nexalware_agentos._status import EngineStatus, status
+from nexalware_agentos.audio import Voice
 from nexalware_agentos.errors import EngineUnavailableError, NexalwareError
 from nexalware_agentos.models import Image, Labels, Message, Reply, Usage
 
@@ -16,6 +17,7 @@ __all__ = [
     "NexalwareError",
     "Reply",
     "Usage",
+    "Voice",
     "audio",
     "models",
     "status",

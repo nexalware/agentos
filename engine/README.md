@@ -34,7 +34,8 @@ nexalware agentos transcribe hello.wav
 | `nexalware agentos ollama install [-yes]` | Install Ollama with its official installer, after you confirm |
 | `nexalware agentos ollama pull [model ...]` | Download models with progress; without names, the catalog's missing ones |
 | `nexalware agentos transcribe [-model m] [-language en] <file>` | Print the text of a `.wav`, `.mp3`, `.ogg`, `.opus`, `.webm`, `.flac` or `.m4a` file |
-| `nexalware agentos speak [-voice v] [-format wav] [-o file] "text"` | Write the spoken text to an audio file |
+| `nexalware agentos speak [-voice v[,v2...]] [-format wav] [-o file] "text"` | Write the spoken text to an audio file; several voices are tried in order |
+| `nexalware agentos voices` | List every voice of every speech model, and whether it can be used now |
 
 The engine's files live in `.nexalware/`: `engine.sock`, `engine.pid`, `engine.addr`, `engine.log`. `stop` signals a process only after it has answered as the engine, so a stale pid file can never stop an unrelated program.
 

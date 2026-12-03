@@ -19,7 +19,7 @@ pip install nexalware-agentos
 nexalware agentos init
 ```
 
-`nexalware agentos init` sets up your project:
+The engine comes inside this package: one Go program of about 13 MB, using around 10 MB of memory, with nothing else to install. `nexalware agentos init` sets up your project:
 - creates `.env` for your keys, with every supported provider listed (fill in one; the rest are optional)
 - creates `nexalware.toml` with every engine setting (timeouts, fallback models, providers, drivers) at its default, ready to change
 - adds `.env` and `.nexalware/` to `.gitignore`, so keys and engine files are never committed
@@ -82,13 +82,26 @@ audio.speak("Your AC is off.", voice="troy").save("reply.wav")    # text to spee
 
 `transcribe` takes a file path (the type comes from the extension) or bytes with `media_type=`.
 
-Give several voices in order of preference, and speech keeps working when a provider is busy:
+### Choosing a voice
+
+List every voice, listen to them, then choose your first voice and the ones that take over when it is unavailable:
 
 ```python
-audio.speak("Your AC is off.", voice=["diana", "nova"])   # Groq's diana; OpenAI's nova if Groq is limited
+from nexalware_agentos import Voice, audio
+
+for v in audio.list_voices():
+    print(v.name, v.model, "usable" if v.usable else "needs a key")
+
+audio.preview("diana").play()                    # hear one voice, with no fallback
+
+audio.speak("Your AC is off.", voice=["diana", "nova"])     # any model with diana, then any with nova
+audio.speak("Your AC is off.", voice=[                       # or pin each voice to one model
+    Voice("diana", "groq/canopylabs/orpheus-v1-english"),
+    Voice("nova", "openai/gpt-4o-mini-tts"),
+])
 ```
 
-Each model uses the first voice in the list it offers. A model with none of them is never used, so your app never changes to a voice you did not choose. The reply's `voice`, `model` and `fallback` say what was used.
+Voices are tried in your order, and a model with none of them is never used, so your app never changes to a voice you did not choose. A voice on a provider without a key is skipped. The reply's `voice`, `model` and `fallback` say what was used, and `play()` plays it through the system's player. `nexalware agentos voices` lists them in the terminal too.
 
 When every model is busy, the error says how long to wait: `err.retry_after` is in seconds.
 
@@ -136,6 +149,6 @@ report = status()
 print(report.providers, [(d.name, d.state) for d in report.drivers])
 ```
 
-If the engine isn't running, the first call starts it. To use an engine on another host, set `NEXALWARE_ENGINE_ADDRESS` (for example `tcp:10.0.0.5:7233`) and `NEXALWARE_ENGINE_TOKEN`.
+If the engine isn't running, the first call starts it. After you upgrade the package, the first call restarts an engine left running from the older version, so the SDK and engine always match. To use an engine on another host, set `NEXALWARE_ENGINE_ADDRESS` (for example `tcp:10.0.0.5:7233`) and `NEXALWARE_ENGINE_TOKEN`.
 
 License: Apache 2.0.

@@ -19,5 +19,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Driver models without a tier are listed by `ListModels`.
 - Voice fallback across providers: `SpeakRequest.voices` lists voices in order of preference, and each model uses the first it offers. The catalog adds OpenAI's `gpt-4o-mini-tts`, `tts-1` and `whisper-1`.
 - Rate-limit errors carry a `RetryInfo` detail and say how long to wait, also when every model was skipped while paused.
+- `SpeakRequest.choices`: voices in order of preference, each optionally pinned to one model. Preferences are tried in the caller's order.
+- `nexalware agentos voices` lists every voice; `speak -voice a,b` takes several.
+- Python SDK 0.1.0a4: `audio.list_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.
 - Python SDK 0.1.0a2: images in messages (`Message(..., images=[...])`, any number), usage `Labels` on chat, stream, transcribe and speak, `served_model` on replies and streams, and `status()` for the engine's providers, modules and drivers.

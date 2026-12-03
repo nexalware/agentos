@@ -95,6 +95,13 @@ func (s *rpc) Speak(ctx context.Context, req *agentosv1.SpeakRequest) (*agentosv
 		Text:   req.GetText(),
 		Voice:  req.GetVoice(),
 		Voices: req.GetVoices(),
+		Choices: func() []VoiceChoice {
+			var out []VoiceChoice
+			for _, c := range req.GetChoices() {
+				out = append(out, VoiceChoice{Model: c.GetModel(), Voice: c.GetVoice()})
+			}
+			return out
+		}(),
 		Format: req.GetFormat(),
 		Labels: protoLabels(req.GetLabels()),
 	})

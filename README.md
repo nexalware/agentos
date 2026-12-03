@@ -13,7 +13,10 @@ The engine runs on your own machine and you interact with it through the SDK, wh
 
 ```bash
 pip install nexalware-agentos
+nexalware agentos init
 ```
+
+**There is nothing else to install.** The engine comes inside the SDK package. It is one small program written in Go, about 13 MB on disk, using around 10 MB of memory while it runs. There is no Docker, no database and no server to set up. `nexalware agentos init` starts it in the background, and your code talks to it from then on. It runs on macOS (Apple silicon and Intel), Linux (x86 and ARM, including a 64-bit Raspberry Pi) and Windows.
 
 <!-- demo video goes here -->
 
@@ -25,20 +28,20 @@ pip install nexalware-agentos
 
 - **Every model, one API.** OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible server. Switch models by changing one string.
 - **Answers that keep coming.** Ask for a quality level (`nexalware/frontier`, `standard` or `small`). If a provider is down or rate-limited, another model of the same level answers, and the conversation carries on.
-- **Images and voice built in.** Send pictures with any message, and turn speech into text and text into speech, all with the same fallback.
+- **Images and voice built in.** Send pictures with any message, and turn speech into text and text into speech. List every voice, preview them, and choose which voice takes over when your first choice is unavailable.
 - **Add any model with a driver.** A driver is a small program, in any language, that plugs a new model into the engine. The engine runs it in a clean environment with only the secrets it needs, and restarts it if it crashes. `nexalware agentos driver new` creates one and `driver test` checks it.
 - **Embed it in Go.** Run the whole engine inside your own Go program, with no separate process.
-- **Runs anywhere.** One small binary with no other dependencies: macOS, Linux, Windows and boards like the Raspberry Pi.
+- **Light and self-contained.** One Go program of about 13 MB, installed with the SDK and started by `init`. No Docker, database or server. Runs on macOS, Linux, Windows and boards like the Raspberry Pi.
 - **Your data stays yours.** Keys are read only from your own environment, and nothing is downloaded unless you ask.
 
 ## Quick start (Python)
 
 ```bash
-pip install nexalware-agentos
-nexalware agentos init        # creates .env and nexalware.toml, starts the engine
+pip install nexalware-agentos   # the SDK, with the engine inside
+nexalware agentos init          # creates .env and nexalware.toml, starts the engine in the background
 ```
 
-Add at least one provider key to `.env`, then:
+`init` creates two files in your project: `.env` for your keys, which stays private and is added to `.gitignore`, and `nexalware.toml` for engine settings, which is safe to share. Add at least one provider key to `.env`, then:
 
 ```python
 from nexalware_agentos import models
@@ -50,6 +53,20 @@ with models.stream("nexalware/standard", "Write a haiku about sensors.") as stre
     for text in stream:
         print(text, end="", flush=True)
 ```
+
+Voice works the same way. List the voices, listen to any of them, and choose your own order of fallbacks:
+
+```python
+from nexalware_agentos import audio
+
+for voice in audio.list_voices(usable_only=True):
+    print(voice.name, voice.model)
+
+audio.preview("diana").play()                                  # hear one voice
+audio.speak("Your AC is off.", voice=["diana", "nova"]).play()  # diana first, nova if diana is unavailable
+```
+
+The engine keeps running until you stop it with `nexalware agentos engine stop`. `nexalware agentos engine status` shows what it is doing.
 
 TypeScript and Go SDKs are on the way.
 
