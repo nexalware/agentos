@@ -200,6 +200,26 @@ The engine keeps conversations where its owner chose in `nexalware.toml` (a priv
 
 Limits keep every run in check: `max_steps`, `timeout` and `max_cost_usd`. Use `tool(fn, parallel=False)` for a function that must never run twice at the same time, and give a tool a `ToolContext` parameter to know which user and conversation it is working for.
 
+#### Agents that use other agents
+
+Give an agent a team: other agents it can hand work to, each with its own instructions, model and tools.
+
+```python
+researcher = Agent(name="researcher", instructions="Find facts and cite them.", tools=[search_web])
+writer = Agent(
+    name="writer",
+    instructions="Write short, clear briefs.",
+    tools=[researcher.as_tool("Finds facts on the web.")],
+)
+writer.run("Write a short brief on soil sensors.")
+```
+
+- The writer decides when to ask the researcher and what to ask. The researcher sees only that task, never the conversation, and its answer goes back to the writer, not to the user.
+- Its time and cost count towards the writer's `timeout` and `max_cost_usd`, so a team never escapes its budget.
+- If the researcher fails, the writer is told and carries on.
+- The writer's `approver` decides on every tool of the team that asks for approval.
+- Each agent needs its own `name`, and teams can be nested at most 3 levels deep.
+
 #### Actions that need a yes first
 
 Some tools change the real world: they send money, messages or commands. Mark them, and the agent asks before every call:
@@ -219,7 +239,7 @@ def ask_manager(request: ApprovalRequest) -> bool | Approval:
 agent = Agent(tools=[send_money], approver=ask_manager)
 ```
 
-- The approver gets the exact call and returns `True`, `False` or an `Approval` with a reason and who decided. It can be `async`. Without an approver, such calls are rejected.
+- The approver gets the exact call and returns `True`, `False` or an `Approval` with a reason and who decided. It can be `async`. Without an approver, such calls are rejected, and the first run warns you.
 - The engine refuses amounts over `max_amount`, or over `max_total` for the run, before asking anyone. A `money` tool must ask first.
 - The same call twice in one run is flagged as a repeat (`request.repeat`) and only runs with `Approval(True, confirm_repeat=True)`. Money tools are never approved for the whole run.
 - Waiting for a person does not count towards `timeout`; `approval_timeout` (default 300 seconds) says how long to wait before the answer is no.

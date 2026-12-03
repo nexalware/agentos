@@ -4327,6 +4327,7 @@ func (x *Progress) GetMessage() string {
 //	idempotency_key: The same for a retried call, so it can be recognised.
 //	timeout_seconds: The SDK should answer within this time.
 //	action_id: For a sensitive tool, its record in the action log.
+//	agent: The name of the agent that asked: the run's own, or an agent it uses as a tool.
 type ToolCallRequested struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	CallId         string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
@@ -4336,6 +4337,7 @@ type ToolCallRequested struct {
 	IdempotencyKey string                 `protobuf:"bytes,5,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	TimeoutSeconds float64                `protobuf:"fixed64,6,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
 	ActionId       string                 `protobuf:"bytes,7,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	Agent          string                 `protobuf:"bytes,8,opt,name=agent,proto3" json:"agent,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -4419,6 +4421,13 @@ func (x *ToolCallRequested) GetActionId() string {
 	return ""
 }
 
+func (x *ToolCallRequested) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
 // ApprovalRequired asks the approver whether a tool call may run.
 //
 // Fields:
@@ -4429,6 +4438,7 @@ func (x *ToolCallRequested) GetActionId() string {
 //	summary: The exact call in plain words, built from the arguments, never from the model's words.
 //	repeat: The same tool and arguments already ran in this run; approving it needs confirm_repeat.
 //	can_approve_for_run: for_run is allowed; never for money tools or repeats.
+//	agent: The name of the agent whose tool it is.
 type ApprovalRequired struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId       string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
@@ -4441,6 +4451,7 @@ type ApprovalRequired struct {
 	Repeat           bool                   `protobuf:"varint,8,opt,name=repeat,proto3" json:"repeat,omitempty"`
 	Amount           *float64               `protobuf:"fixed64,9,opt,name=amount,proto3,oneof" json:"amount,omitempty"`
 	CanApproveForRun bool                   `protobuf:"varint,10,opt,name=can_approve_for_run,json=canApproveForRun,proto3" json:"can_approve_for_run,omitempty"`
+	Agent            string                 `protobuf:"bytes,11,opt,name=agent,proto3" json:"agent,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -4543,6 +4554,13 @@ func (x *ApprovalRequired) GetCanApproveForRun() bool {
 		return x.CanApproveForRun
 	}
 	return false
+}
+
+func (x *ApprovalRequired) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
 }
 
 // HelperSummary is one helper's task, outcome, time and cost.
@@ -5090,7 +5108,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\rparent_run_id\x18\x03 \x01(\tR\vparentRunId\x12\x12\n" +
 	"\x04task\x18\x04 \x01(\tR\x04task\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12\x18\n" +
-	"\amessage\x18\x06 \x01(\tR\amessage\"\xed\x01\n" +
+	"\amessage\x18\x06 \x01(\tR\amessage\"\x83\x02\n" +
 	"\x11ToolCallRequested\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x12\n" +
@@ -5098,7 +5116,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x0earguments_json\x18\x04 \x01(\tR\rargumentsJson\x12'\n" +
 	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\x12'\n" +
 	"\x0ftimeout_seconds\x18\x06 \x01(\x01R\x0etimeoutSeconds\x12\x1b\n" +
-	"\taction_id\x18\a \x01(\tR\bactionId\"\xef\x02\n" +
+	"\taction_id\x18\a \x01(\tR\bactionId\x12\x14\n" +
+	"\x05agent\x18\b \x01(\tR\x05agent\"\x85\x03\n" +
 	"\x10ApprovalRequired\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x15\n" +
@@ -5111,7 +5130,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x06repeat\x18\b \x01(\bR\x06repeat\x12\x1b\n" +
 	"\x06amount\x18\t \x01(\x01H\x00R\x06amount\x88\x01\x01\x12-\n" +
 	"\x13can_approve_for_run\x18\n" +
-	" \x01(\bR\x10canApproveForRunB\t\n" +
+	" \x01(\bR\x10canApproveForRun\x12\x14\n" +
+	"\x05agent\x18\v \x01(\tR\x05agentB\t\n" +
 	"\a_amount\"\x96\x02\n" +
 	"\rHelperSummary\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x12\n" +

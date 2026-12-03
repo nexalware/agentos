@@ -5,6 +5,7 @@ import json
 import queue
 import threading
 import time
+import warnings
 from typing import Any
 from unittest import mock
 
@@ -91,9 +92,14 @@ def test_sensitive_tools_say_what_to_change() -> None:
     assert notify.approval and notify.effects == ("messages",)
 
 
-def test_approval_tools_without_an_approver_are_flagged() -> None:
+@pytest.mark.filterwarnings("default::nexalware_agentos.AgentAdvice")
+def test_approval_tools_without_an_approver_are_flagged_once(engine: Engine) -> None:
+    agent = Agent(MODEL, tools=[money(Bank())], helpers=0, engine=engine)
     with pytest.warns(AgentAdvice, match="send_money need approval but this agent has no approver"):
-        Agent(MODEL, tools=[money(Bank())])
+        agent.run("hi")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        agent.run("hi")
 
 
 def test_approved_call_runs_once_and_is_recorded(engine: Engine) -> None:

@@ -187,15 +187,15 @@ writer.run("Write a short brief on soil sensors.")
 **How it runs:**
 - `as_tool()` adds a tool entry whose kind is `agent` and which carries the child's whole agent spec. The tool's arguments are `{"task": string}`.
 - When the parent's model calls it, the **engine** runs the child's loop inside the same `RunAgent` stream. It does not go through the SDK.
-- The child's own tool calls reach the SDK as ordinary `ToolCallRequested` messages. Each carries the `run_id` of the agent that asked, so the SDK runs the right function.
+- The child's own tool calls reach the SDK as ordinary `ToolCallRequested` messages. Each carries the `run_id` and the name (`agent`) of the agent that asked, so the SDK runs the right function. Every agent in one run therefore needs its own name.
 - The child's final text goes back to the parent's model as the tool result, wrapped as data like any tool result.
 
 **Rules:**
 - **A fresh context.** The child sees only the task it was given, never the parent's conversation or memory. Nothing leaks between agents unless the parent passes it on.
-- **Shared limits.** The child has its own `max_steps`. Its time and cost count against the parent's `timeout_seconds` and `max_cost_usd`, so nesting can never escape the budget.
+- **Shared limits.** The child has its own `max_steps` and `max_cost_usd`. Its time and cost count against the parent's `timeout_seconds` and `max_cost_usd`, so nesting can never escape the budget. Its words go to the parent's model only, never to the user; the user sees progress such as "Asked researcher for help".
 - **Failures stay contained.** A child that fails or hits a limit returns an error result to the parent's model, which can recover. It does not end the parent's run.
 - **Bounded depth.** Specs are sent inline as a tree, so an agent cannot call itself. Nesting is limited to 3 levels.
-- **Approvals pass up.** A child's `requires_approval` tool raises `ApprovalRequired` on the same stream, and the parent's approver decides.
+- **Approvals pass up.** A child's `requires_approval` tool raises `ApprovalRequired` on the same stream, with the child's name in `agent`, and the parent's approver decides, within the parent's approval timeout. The cap of 10 approvals covers the whole run. The agent tool itself cannot require approval or have effects or limits: those belong on the child's own tools, where the action is.
 - **Observability.** Each child run has its own `run_id` and the parent's as `parent_run_id` in logs.
 
 **When to use which:**

@@ -34,7 +34,11 @@ const (
 	maxDescription         = 2 << 10
 	maxSchemaBytes         = 64 << 10
 	maxResultBytes         = 256 << 10
+	maxDepth               = 3
 )
+
+// taskSchema is the argument of every agent used as a tool.
+const taskSchema = `{"type":"object","properties":{"task":{"type":"string","minLength":1,"description":"The whole task, with every detail the agent needs: it sees nothing else of this conversation."}},"required":["task"],"additionalProperties":false}`
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
@@ -69,6 +73,7 @@ type spec struct {
 //
 //	approval: Ask the approver before every call.
 //	effects: Effect names; a tool with effects or approval is sensitive.
+//	agent: For an agent used as a tool, its spec; nil for a function tool.
 //	amount: The argument holding the amount; "" when the tool has none.
 //	maxAmount, maxTotal: Limits per call and per run; nil means none.
 type tool struct {
@@ -79,6 +84,7 @@ type tool struct {
 	amount    string
 	maxAmount *float64
 	maxTotal  *float64
+	agent     *spec
 }
 
 // sensitive reports whether each call is recorded in the action log.
@@ -91,8 +97,37 @@ func (t tool) money() bool {
 	return slices.Contains(t.effects, "money")
 }
 
-// parseSpec validates an agent spec from the protocol.
+// parseSpec validates an agent spec from the protocol, with the agents it uses as tools; every agent
+// in the tree needs its own name, so each tool call can be traced to the agent that made it.
 func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
+	s, err := parseSpecAt(a, 1)
+	if err != nil {
+		return spec{}, err
+	}
+	seen := map[string]bool{}
+	var walk func(spec) error
+	walk = func(sp spec) error {
+		if seen[sp.name] {
+			return bad("two agents in this run are named %q; give each agent its own name", sp.name)
+		}
+		seen[sp.name] = true
+		for _, t := range sp.tools {
+			if t.agent != nil {
+				if err := walk(*t.agent); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(s); err != nil {
+		return spec{}, err
+	}
+	return s, nil
+}
+
+// parseSpecAt validates one agent of the tree; depth 1 is the run's own agent.
+func parseSpecAt(a *agentosv1.AgentSpec, depth int) (spec, error) {
 	if a == nil {
 		return spec{}, bad("agent is required")
 	}
@@ -129,7 +164,7 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 		return spec{}, bad("an agent may have at most %d tools", maxToolsPerAgent)
 	}
 	for i, t := range a.GetTools() {
-		parsed, err := parseTool(t)
+		parsed, err := parseTool(t, depth)
 		if err != nil {
 			return spec{}, bad("tools[%d]: %s", i, err.Error())
 		}
@@ -142,10 +177,10 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 	return s, nil
 }
 
-// sensitive reports whether any of the agent's tools records actions.
+// sensitive reports whether any of the agent's tools, or of the agents it uses, records actions.
 func (s spec) sensitive() bool {
 	for _, t := range s.tools {
-		if t.sensitive() {
+		if t.sensitive() || (t.agent != nil && t.agent.sensitive()) {
 			return true
 		}
 	}
@@ -186,15 +221,17 @@ func (s *spec) applyLimits(l *agentosv1.AgentLimits) error {
 	return nil
 }
 
-// parseTool validates one tool; only function tools are available so far.
-func parseTool(t *agentosv1.ToolSpec) (tool, error) {
+// parseTool validates one tool: a function in the SDK, or another agent.
+func parseTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
 	switch {
 	case !namePattern.MatchString(t.GetName()):
 		return tool{}, errors.New("name must be 1-64 letters, digits, - or _")
 	case t.GetDescription() == "" || len(t.GetDescription()) > maxDescription:
 		return tool{}, fmt.Errorf("description is required and must be at most %d bytes", maxDescription)
+	case t.GetAgent() != nil:
+		return parseAgentTool(t, depth)
 	case t.GetFunction() == nil:
-		return tool{}, errors.New("only function tools are available so far")
+		return tool{}, errors.New("only function tools and agents are available so far")
 	}
 	schema, raw, err := compileSchema(t.GetParametersJson())
 	if err != nil {
@@ -221,6 +258,32 @@ func parseTool(t *agentosv1.ToolSpec) (tool, error) {
 		return tool{}, err
 	}
 	return parsed, nil
+}
+
+// parseAgentTool validates an agent used as a tool: it starts fresh with only its task, so it has no
+// memory, and approvals and limits belong on its own tools.
+func parseAgentTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
+	switch {
+	case depth >= maxDepth:
+		return tool{}, fmt.Errorf("agents used as tools can be nested at most %d levels deep", maxDepth)
+	case t.GetRequiresApproval() || len(t.GetEffects()) > 0 || t.GetLimits() != nil:
+		return tool{}, errors.New("an agent used as a tool cannot require approval or have effects or limits; put them on its own tools")
+	case t.GetAgent().GetMemory():
+		return tool{}, errors.New("an agent used as a tool starts fresh with only its task, so it cannot have memory")
+	}
+	child, err := parseSpecAt(t.GetAgent(), depth+1)
+	if err != nil {
+		return tool{}, fmt.Errorf("agent %q: %w", t.GetAgent().GetName(), err)
+	}
+	schema, raw, err := compileSchema(taskSchema)
+	if err != nil {
+		return tool{}, err
+	}
+	return tool{
+		def:    models.ToolDef{Name: t.GetName(), Description: t.GetDescription(), Parameters: raw},
+		schema: schema,
+		agent:  &child,
+	}, nil
 }
 
 // applyLimits checks a tool's amount limits; the amount must be a required number argument.

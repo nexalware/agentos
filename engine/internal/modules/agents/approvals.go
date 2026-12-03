@@ -24,31 +24,27 @@ const (
 	maxText      = 256
 )
 
-// sensitiveState is a run's memory of its sensitive actions; only the run's sensitive calls, which
-// run one at a time, touch it, except approvals, which the reader reaches under run.mu.
+// sensitiveState is one agent's memory of its sensitive actions in a run; only its sensitive calls,
+// which run one at a time, touch it. Waiting approvals live in the run's shared state.
 //
 // Fields:
 //
-//	approvals: Waiting approvals by action id; an entry is removed on first use.
 //	done: Tool and argument hash of every action that may have happened, to spot repeats.
 //	spent: Amount per tool that counts toward max_total.
 //	forRun: Tools approved for the rest of the run.
 type sensitiveState struct {
-	approvals map[string]chan *agentosv1.ApprovalDecision
-	asked     int
-	done      map[string]bool
-	spent     map[string]float64
-	forRun    map[string]string
+	done   map[string]bool
+	spent  map[string]float64
+	forRun map[string]string
 }
 
-// openLog opens the action log for a run with sensitive tools; without it they cannot run.
+// newSensitive returns an empty memory of sensitive actions.
+func newSensitive() sensitiveState {
+	return sensitiveState{done: map[string]bool{}, spent: map[string]float64{}, forRun: map[string]string{}}
+}
+
+// openLog opens the action log for a run whose agents have sensitive tools; without it they cannot run.
 func (m *Module) openLog(ctx context.Context, r *run) (func(), error) {
-	r.sensitive = sensitiveState{
-		approvals: map[string]chan *agentosv1.ApprovalDecision{},
-		done:      map[string]bool{},
-		spent:     map[string]float64{},
-		forRun:    map[string]string{},
-	}
 	if !r.spec.sensitive() {
 		return func() {}, nil
 	}
@@ -66,10 +62,10 @@ func (m *Module) openLog(ctx context.Context, r *run) (func(), error) {
 
 // decide hands an approver's answer to the approval waiting for it, once; anything else is ignored.
 func (r *run) decide(d *agentosv1.ApprovalDecision) {
-	r.mu.Lock()
-	answer, ok := r.sensitive.approvals[d.GetApprovalId()]
-	delete(r.sensitive.approvals, d.GetApprovalId())
-	r.mu.Unlock()
+	r.s.mu.Lock()
+	answer, ok := r.s.approvals[d.GetApprovalId()]
+	delete(r.s.approvals, d.GetApprovalId())
+	r.s.mu.Unlock()
 	if !ok {
 		r.log.Warn("approval answer ignored: nothing is waiting for it", "action", d.GetApprovalId())
 		return
@@ -96,7 +92,7 @@ func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, argu
 	}
 	approvedBy, preApproved := r.sensitive.forRun[t.def.Name]
 	needsAsking := t.approval && !(preApproved && !a.Repeat)
-	if why == "" && needsAsking && r.sensitive.asked >= maxApprovalsPerRun {
+	if why == "" && needsAsking && !r.reserveApproval() {
 		why = fmt.Sprintf("this run already asked for %d approvals, the most allowed", maxApprovalsPerRun)
 	}
 	switch {
@@ -138,20 +134,19 @@ func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, argu
 // approve asks the approver and waits, with the run's clock stopped; it returns why nothing will be
 // done, or "" when the action was approved.
 func (r *run) approve(ctx context.Context, t tool, a actions.Action) string {
-	r.sensitive.asked++
 	answer := make(chan *agentosv1.ApprovalDecision, 1)
-	r.mu.Lock()
-	r.sensitive.approvals[a.ID] = answer
-	r.mu.Unlock()
+	r.s.mu.Lock()
+	r.s.approvals[a.ID] = answer
+	r.s.mu.Unlock()
 	defer func() {
-		r.mu.Lock()
-		delete(r.sensitive.approvals, a.ID)
-		r.mu.Unlock()
+		r.s.mu.Lock()
+		delete(r.s.approvals, a.ID)
+		r.s.mu.Unlock()
 	}()
 	request := &agentosv1.ApprovalRequired{
 		ApprovalId: a.ID, RunId: r.id, Tool: t.def.Name, ArgumentsJson: a.Arguments,
 		TimeoutSeconds: r.spec.approvalTimeout.Seconds(), Summary: summary(t.def.Name, a.Arguments),
-		Repeat: a.Repeat, Amount: a.Amount, CanApproveForRun: !t.money() && !a.Repeat,
+		Repeat: a.Repeat, Amount: a.Amount, CanApproveForRun: !t.money() && !a.Repeat, Agent: r.spec.name,
 	}
 	for _, name := range t.effects {
 		request.Effects = append(request.Effects, actions.ToProto(actions.Action{Effects: []string{name}}).GetEffects()...)
@@ -198,6 +193,17 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action) string {
 		r.sensitive.forRun[t.def.Name] = approver + " (for the rest of the run)"
 	}
 	return ""
+}
+
+// reserveApproval counts one more approval for the whole run, or reports that the cap is reached.
+func (r *run) reserveApproval() bool {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if r.s.asked >= maxApprovalsPerRun {
+		return false
+	}
+	r.s.asked++
+	return true
 }
 
 // overLimit says why an amount breaks the tool's limits, or "" when it does not.

@@ -682,6 +682,7 @@ message Progress {
 //   idempotency_key: The same for a retried call, so it can be recognised.
 //   timeout_seconds: The SDK should answer within this time.
 //   action_id: For a sensitive tool, its record in the action log.
+//   agent: The name of the agent that asked: the run's own, or an agent it uses as a tool.
 message ToolCallRequested {
   string call_id = 1;
   string run_id = 2;
@@ -690,6 +691,7 @@ message ToolCallRequested {
   string idempotency_key = 5;
   double timeout_seconds = 6;
   string action_id = 7;
+  string agent = 8;
 }
 
 // ApprovalRequired asks the approver whether a tool call may run.
@@ -701,6 +703,7 @@ message ToolCallRequested {
 //   summary: The exact call in plain words, built from the arguments, never from the model's words.
 //   repeat: The same tool and arguments already ran in this run; approving it needs confirm_repeat.
 //   can_approve_for_run: for_run is allowed; never for money tools or repeats.
+//   agent: The name of the agent whose tool it is.
 message ApprovalRequired {
   string approval_id = 1;
   string run_id = 2;
@@ -712,6 +715,7 @@ message ApprovalRequired {
   bool repeat = 8;
   optional double amount = 9;
   bool can_approve_for_run = 10;
+  string agent = 11;
 }
 
 // HelperOutcome is how a helper ended.

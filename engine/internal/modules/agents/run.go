@@ -35,13 +35,22 @@ var (
 	errInterrupted = errors.New("the user sent a message that interrupts the reply")
 )
 
-// run is one agent run; it shares nothing with other runs except the models service.
+// run is one agent run; it shares nothing with other runs except the models service. An agent used as
+// a tool gets its own run inside its parent's, sharing the parent's stream, clock, log and budget.
+//
+// Fields:
+//
+//	parentID: The run that used this agent as a tool; "" for the run the SDK started.
+//	quiet: The agent's words go to its parent's model, not to the user.
 type run struct {
 	id         string
+	parentID   string
+	quiet      bool
 	spec       spec
 	labels     models.Labels
 	service    *models.Service
 	log        *slog.Logger
+	s          *shared
 	events     chan *agentosv1.AgentEvent
 	clientDone chan struct{}
 	clock      *clock
@@ -53,8 +62,6 @@ type run struct {
 	firstNew   int
 
 	mu        sync.Mutex
-	pending   map[string]chan toolAnswer
-	calls     int
 	inbox     []models.Message
 	interrupt context.CancelCauseFunc
 
@@ -65,6 +72,35 @@ type run struct {
 	steps     int
 	toolCalls int
 	updates   []string
+}
+
+// shared is what every agent of one run shares: the calls and approvals waiting for the SDK, and the
+// budget, so agents used as tools can never escape their parent's limits.
+//
+// Fields:
+//
+//	asked: Approvals asked for by every agent of the run.
+//	usage, cost, costKnown: Totals of every agent of the run.
+//	maxCost: The run's max_cost_usd; 0 means none.
+//	base: The engine's logger, before run attributes.
+type shared struct {
+	mu        sync.Mutex
+	pending   map[string]chan toolAnswer
+	calls     int
+	approvals map[string]chan *agentosv1.ApprovalDecision
+	asked     int
+	usage     models.Usage
+	cost      float64
+	costKnown bool
+	maxCost   float64
+	base      *slog.Logger
+}
+
+// spent returns the run's total cost so far.
+func (s *shared) spent() float64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cost
 }
 
 // toolAnswer is the SDK's answer to one tool call.
@@ -86,9 +122,16 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 		events:     make(chan *agentosv1.AgentEvent, 64),
 		clientDone: make(chan struct{}),
 		clock:      newClock(sp.timeout),
-		pending:    map[string]chan toolAnswer{},
+		sensitive:  newSensitive(),
 		costKnown:  true,
 		advice:     advice(sp, service.Router()),
+		s: &shared{
+			pending:   map[string]chan toolAnswer{},
+			approvals: map[string]chan *agentosv1.ApprovalDecision{},
+			costKnown: true,
+			maxCost:   sp.maxCost,
+			base:      log,
+		},
 	}
 }
 
@@ -108,8 +151,11 @@ func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.Run
 			base = step - 1
 		}
 		local := step - base
+		if r.s.maxCost > 0 && r.s.spent() >= r.s.maxCost {
+			return nil, models.Fail(models.CodeLimitExceeded, "the run reached max_cost_usd ($%.4f)", r.s.maxCost)
+		}
 		if r.spec.maxCost > 0 && r.cost >= r.spec.maxCost {
-			return nil, models.Fail(models.CodeLimitExceeded, "the run reached max_cost_usd ($%.4f)", r.spec.maxCost)
+			return nil, models.Fail(models.CodeLimitExceeded, "%s reached its max_cost_usd ($%.4f)", r.spec.name, r.spec.maxCost)
 		}
 		forced := local > 1 && (local == r.spec.maxSteps || r.clock.left() < reserve)
 		final := forced || local == r.spec.maxSteps
@@ -165,15 +211,18 @@ func (r *run) completed(last models.Completion, incomplete bool) *agentosv1.RunC
 	if text == "" {
 		text, incomplete = unfinished, true
 	}
+	r.s.mu.Lock()
+	usage, cost, known := r.s.usage, r.s.cost, r.s.costKnown
+	r.s.mu.Unlock()
 	return &agentosv1.RunCompleted{
 		RunId:      r.id,
 		Text:       text,
 		Updates:    r.updates,
 		Steps:      int32(r.steps),
 		ToolCalls:  int32(r.toolCalls),
-		Usage:      models.ProtoUsage(r.usage),
-		CostUsd:    r.cost,
-		CostKnown:  r.costKnown,
+		Usage:      models.ProtoUsage(usage),
+		CostUsd:    cost,
+		CostKnown:  known,
 		Incomplete: incomplete,
 	}
 }
@@ -185,7 +234,7 @@ func (r *run) step(ctx context.Context, messages []models.Message) (models.Compl
 		Messages:     messages,
 		Tools:        r.spec.defs,
 		Labels:       r.labels,
-		RequirePrice: r.spec.maxCost > 0,
+		RequirePrice: r.spec.maxCost > 0 || r.s.maxCost > 0,
 	}
 	stepCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -342,19 +391,31 @@ func (j *utf8Joiner) flush() string {
 	return rest
 }
 
-// account adds one model call's usage and cost.
+// account adds one model call's usage and cost to the agent's own count and to the run's.
 func (r *run) account(model string, c models.Completion) {
 	r.steps++
-	r.usage.InputTokens += c.Usage.InputTokens
-	r.usage.OutputTokens += c.Usage.OutputTokens
-	r.usage.CacheReadTokens += c.Usage.CacheReadTokens
-	r.usage.CacheWriteTokens += c.Usage.CacheWriteTokens
+	add(&r.usage, c.Usage)
 	entry, known := r.service.Router().Catalog().Lookup(model)
-	if !known || entry.Price == nil {
-		r.costKnown = false
-		return
+	priced := known && entry.Price != nil
+	var cost float64
+	if priced {
+		cost = entry.Price.Cost(c.Usage)
 	}
-	r.cost += entry.Price.Cost(c.Usage)
+	r.costKnown = r.costKnown && priced
+	r.cost += cost
+	r.s.mu.Lock()
+	add(&r.s.usage, c.Usage)
+	r.s.costKnown = r.s.costKnown && priced
+	r.s.cost += cost
+	r.s.mu.Unlock()
+}
+
+// add adds one call's tokens to a total.
+func add(total *models.Usage, u models.Usage) {
+	total.InputTokens += u.InputTokens
+	total.OutputTokens += u.OutputTokens
+	total.CacheReadTokens += u.CacheReadTokens
+	total.CacheWriteTokens += u.CacheWriteTokens
 }
 
 // pendingCall is a checked call of a sensitive tool, waiting its turn.
@@ -394,6 +455,10 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if t.agent != nil {
+				results[i] = r.callAgent(ctx, c, *t.agent, arguments)
+				return
+			}
 			results[i] = r.callTool(ctx, c, arguments)
 		}()
 	}
@@ -447,6 +512,7 @@ func (r *run) dispatch(ctx context.Context, c models.ToolCall, arguments, action
 		IdempotencyKey: key,
 		TimeoutSeconds: wait.Seconds(),
 		ActionId:       actionID,
+		Agent:          r.spec.name,
 	}}}
 	r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_STARTED, c.Name, "Using "+c.Name)
 	if err := r.emit(ctx, request); err != nil {
@@ -471,29 +537,29 @@ func (r *run) dispatch(ctx context.Context, c models.ToolCall, arguments, action
 	}
 }
 
-// register opens a waiting slot for one tool call and returns its id.
+// register opens a waiting slot for one tool call and returns its id, unique within the run.
 func (r *run) register() (string, chan toolAnswer) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls++
-	id := fmt.Sprintf("call_%d", r.calls)
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.calls++
+	id := fmt.Sprintf("call_%d", r.s.calls)
 	answer := make(chan toolAnswer, 1)
-	r.pending[id] = answer
+	r.s.pending[id] = answer
 	return id, answer
 }
 
 // unregister closes a call's waiting slot; a late answer is then ignored.
 func (r *run) unregister(id string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.pending, id)
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	delete(r.s.pending, id)
 }
 
 // deliver hands the SDK's answer to the call waiting for it; unknown or late answers are dropped.
 func (r *run) deliver(res *agentosv1.ToolResult) {
-	r.mu.Lock()
-	answer, ok := r.pending[res.GetCallId()]
-	r.mu.Unlock()
+	r.s.mu.Lock()
+	answer, ok := r.s.pending[res.GetCallId()]
+	r.s.mu.Unlock()
 	if !ok {
 		r.log.Info("tool result for no waiting call was dropped", "call_id", res.GetCallId())
 		return
@@ -518,15 +584,18 @@ func (r *run) emit(ctx context.Context, event *agentosv1.AgentEvent) error {
 	}
 }
 
-// text queues a piece of the agent's words.
+// text queues a piece of the agent's words; an agent used as a tool speaks only to its parent.
 func (r *run) text(ctx context.Context, text string) error {
+	if r.quiet {
+		return nil
+	}
 	return r.emit(ctx, &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Text{Text: &agentosv1.TextDelta{Text: text}}})
 }
 
 // progress queues a plain-words progress event; a run that has ended skips it.
 func (r *run) progress(ctx context.Context, kind agentosv1.ProgressKind, toolName, message string) {
 	_ = r.emit(ctx, &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Progress{Progress: &agentosv1.Progress{
-		Kind: kind, RunId: r.id, Tool: toolName, Message: message,
+		Kind: kind, RunId: r.id, ParentRunId: r.parentID, Tool: toolName, Message: message,
 	}}})
 }
 

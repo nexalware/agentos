@@ -31,6 +31,7 @@ __all__ = [
     "AgentEvent",
     "AgentReply",
     "AgentRun",
+    "AgentTool",
     "Approval",
     "ApprovalRequest",
     "AsyncAgentRun",
@@ -53,6 +54,7 @@ _LATE_NOTE = (
 _NEVER_STARTED = "the tool never started: the run ended first"
 _log = logging.getLogger("nexalware_agentos")
 _MAX_HELPERS = 16
+_MAX_DEPTH = 3
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _TOOL_WORKERS = 8
 _MAX_ERROR = 2000
@@ -308,6 +310,7 @@ class ApprovalRequest:
         timeout_seconds: With no answer by then, the call is rejected.
         user: The end user from the run's labels.
         thread: The conversation from the run's labels.
+        agent: The agent whose tool it is: this one, or one it uses as a tool.
     """
 
     id: str
@@ -322,6 +325,7 @@ class ApprovalRequest:
     timeout_seconds: float
     user: str = ""
     thread: str = ""
+    agent: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +388,7 @@ class AgentEvent:
             ``message_received``, ``message_refused`` or a ``helper_...`` kind.
         message: Plain words fit for the end user, for ``progress``.
         tool: The tool's name, for ``tool_call`` and tool progress.
+        agent: The agent that asked, for ``tool_call`` and ``approval``.
         arguments: The tool's arguments, for ``tool_call`` and ``approval``.
         approval: What the approver is being asked, for ``approval``.
         reply: The finished run, for ``done``.
@@ -394,9 +399,25 @@ class AgentEvent:
     progress: str = ""
     message: str = ""
     tool: str = ""
+    agent: str = ""
     arguments: dict[str, Any] | None = None
     approval: ApprovalRequest | None = None
     reply: AgentReply | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AgentTool:
+    """Another agent used as a tool; made by :meth:`Agent.as_tool`.
+
+    Attributes:
+        name: The name the model sees.
+        description: When to use it, for the model.
+        agent: The agent that does the work.
+    """
+
+    name: str
+    description: str
+    agent: Agent
 
 
 class Agent:
@@ -406,7 +427,8 @@ class Agent:
         model: A model or tier; by default ``nexalware/agent``, models that are good at
             using tools and splitting big tasks among helpers.
         instructions: How the agent should behave, e.g. its role and tone.
-        tools: Functions it may call; plain functions or :func:`tool`.
+        tools: Functions it may call, plain or made with :func:`tool`, and other agents
+            from :meth:`as_tool`.
         name: Names the agent in logs and usage records.
         helpers: How many helpers the agent may run at once for big tasks, at most 16;
             0 turns them off and hides the advice about models that cannot lead them.
@@ -432,7 +454,7 @@ class Agent:
         model: str | None = None,
         *,
         instructions: str = "",
-        tools: Sequence[Callable[..., Any] | Tool] = (),
+        tools: Sequence[Callable[..., Any] | Tool | AgentTool] = (),
         name: str = "agent",
         helpers: int = 4,
         max_steps: int | None = None,
@@ -466,21 +488,81 @@ class Agent:
         self.stream_to_terminal = stream
         self._engine = engine
         self.tools: dict[str, Tool] = {}
+        self.agents: dict[str, AgentTool] = {}
+        self._team: dict[str, Agent] = {name: self}
+        self._depth = 1
+        self._warned_approver = False
         for t in tools:
-            made = t if isinstance(t, Tool) else tool(t)
-            if made.name in self.tools:
+            made = t if isinstance(t, (Tool, AgentTool)) else tool(t)
+            if made.name in self.tools or made.name in self.agents:
                 raise ToolDefinitionError(
                     f"two tools are named {made.name!r}; pass name=... to one"
                 )
-            self.tools[made.name] = made
-        asking = [t.name for t in self.tools.values() if t.approval]
-        if asking and approver is None:
-            warnings.warn(
-                f"{', '.join(asking)} need approval but this agent has no approver, so their calls"
-                " will be rejected; pass Agent(approver=...)",
-                AgentAdvice,
-                stacklevel=2,
+            if isinstance(made, AgentTool):
+                self._join(made)
+            else:
+                self.tools[made.name] = made
+
+    def as_tool(self, description: str, *, name: str | None = None) -> AgentTool:
+        """Use this agent as a tool of another agent, e.g. a researcher for a writer.
+
+        It works on the task the other agent gives it, with its own instructions, model and
+        tools, and sees nothing else of the conversation. Its time and cost count towards the
+        other agent's limits, and the other agent's approver decides on its tools.
+
+        Args:
+            description: When to use it, for the other agent's model, e.g.
+                ``"Finds facts on the web."``.
+            name: The name the other agent's model sees; this agent's name by default.
+
+        Raises:
+            ToolDefinitionError: It cannot be used as a tool, with what to change.
+        """
+        if self.name == "agent":
+            raise ToolDefinitionError(
+                "give the agent its own name before using it as a tool, "
+                "e.g. Agent(name='researcher')"
             )
+        if self.memory:
+            raise ToolDefinitionError(
+                f"{self.name} starts fresh with only its task when used as a tool, so it cannot"
+                " have memory=True"
+            )
+        if not description.strip():
+            raise ToolDefinitionError("as_tool needs a description saying when to use the agent")
+        tool_name = name or self.name
+        if not _NAME.match(tool_name):
+            raise ToolDefinitionError(
+                f"tool name {tool_name!r} must be 1-64 letters, digits, - or _"
+            )
+        return AgentTool(tool_name, description, self)
+
+    def _join(self, member: AgentTool) -> None:
+        """Add an agent used as a tool and its team; names must differ, nesting is bounded."""
+        child = member.agent
+        if child is self:
+            raise ToolDefinitionError(f"{self.name} cannot use itself as a tool")
+        if child._depth + 1 > _MAX_DEPTH:
+            raise ToolDefinitionError(
+                f"agents used as tools can be nested at most {_MAX_DEPTH} levels deep"
+            )
+        for name in child._team:
+            if name in self._team:
+                raise ToolDefinitionError(
+                    f"two agents are named {name!r}; give each agent its own name"
+                )
+        self._team.update(child._team)
+        self._depth = max(self._depth, child._depth + 1)
+        self.agents[member.name] = member
+
+    def _asking(self) -> list[str]:
+        """Name every tool of the team that asks for approval."""
+        return [
+            t.name if a is self else f"{a.name}.{t.name}"
+            for a in self._team.values()
+            for t in a.tools.values()
+            if t.approval
+        ]
 
     def run(
         self,
@@ -609,8 +691,17 @@ class Agent:
         outbox: queue.Queue[pb.AgentClientMessage | None] = queue.Queue()
         outbox.put(pb.AgentClientMessage(start=start))
         engine = self._engine or default_engine()
+        asking = self._asking()
+        if asking and self.approver is None and not self._warned_approver:
+            self._warned_approver = True
+            warnings.warn(
+                f"{', '.join(asking)} need approval but this agent has no approver, so their calls"
+                " will be rejected; pass Agent(approver=...)",
+                AgentAdvice,
+                stacklevel=3,
+            )
         timeout = None if self.timeout is None else self.timeout + 60
-        if timeout is not None and any(t.approval for t in self.tools.values()):
+        if timeout is not None and asking:
             wait = self.approval_timeout or _DEFAULT_APPROVAL_TIMEOUT
             timeout += _MAX_APPROVALS * wait
         call = engine.bidi("RunAgent", _outgoing(outbox), pb.AgentEvent, timeout)
@@ -674,6 +765,12 @@ class Agent:
                 if t.max_total is not None:
                     ts.limits.max_total = t.max_total
             spec.tools.append(ts)
+        for member in self.agents.values():
+            spec.tools.append(
+                pb.ToolSpec(
+                    name=member.name, description=member.description, agent=member.agent._spec()
+                )
+            )
         return spec
 
 
@@ -800,7 +897,7 @@ class AgentRun(Generic[T]):
             if not self._want_events:
                 return None
             arguments = json.loads(call.arguments_json or "{}")
-            return AgentEvent("tool_call", tool=call.tool, arguments=arguments)
+            return AgentEvent("tool_call", tool=call.tool, agent=call.agent, arguments=arguments)
         if kind == "approval":
             request = _approval_request(event.approval, self._labels)
             if request.id in self._seen:
@@ -814,6 +911,7 @@ class AgentRun(Generic[T]):
             return AgentEvent(
                 "approval",
                 tool=request.tool,
+                agent=request.agent,
                 arguments=request.arguments,
                 message=request.summary,
                 approval=request,
@@ -904,9 +1002,10 @@ class AgentRun(Generic[T]):
 
     def _call_function(self, call: pb.ToolCallRequested) -> Any:
         """Call the tool's function with converted arguments, on the caller's loop if async."""
-        t = self._agent.tools.get(call.tool)
+        owner = self._agent._team.get(call.agent or self._agent.name)
+        t = owner.tools.get(call.tool) if owner is not None else None
         if t is None:
-            raise LookupError(f"this program has no tool named {call.tool!r}")
+            raise LookupError(f"this program has no tool named {call.tool!r} for {call.agent!r}")
         arguments = json.loads(call.arguments_json or "{}")
         hints = get_type_hints(t.function)
         kwargs = {key: convert(value, hints.get(key, Any)) for key, value in arguments.items()}
@@ -1042,6 +1141,7 @@ def _approval_request(a: pb.ApprovalRequired, labels: Labels) -> ApprovalRequest
         timeout_seconds=a.timeout_seconds,
         user=labels.user,
         thread=labels.thread,
+        agent=a.agent,
     )
 
 
