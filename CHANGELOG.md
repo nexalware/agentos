@@ -5,10 +5,13 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Security
+- A no from the approver is remembered for the whole run, helpers and agents used as tools included: the same call is refused without asking again, and the model is told to stop and tell the user. `Approval(False, for_run=True)` refuses the whole tool for the run. Calls are compared with their arguments in a canonical form, so spacing or key order cannot get around a no or the repeat check.
 - The engine and the Python wheels are built with Go 1.27.4, which fixes known flaws in the standard library's HTTP, HTTP/2 and certificate code that Go 1.27.1 had (GO-2026-6859, GO-2026-6809, GO-2026-6617 and others). `nexalware agentos driver new` writes drivers that need Go 1.27.4 too.
 
 ### Added
-- Built-in tools, run by the engine the same from every SDK: `files` (only the folders you name; `..` and links cannot leave them; files holding keys stay closed; writes ask first and are never half written), `web_fetch` (public pages only, private addresses refused at connect time and on every redirect) and `clock`. Python: `tools.files("~/notes", write=True)`, `tools.web_fetch`, `tools.clock`.
+- `nexalware agentos init` also writes `AGENTOS.md`, a step-by-step guide beside `.env` and `nexalware.toml`: what each file is, keys, models, a first program, agents, the toolbox, approvals, memory, permissions, engine commands and fixes for common problems. Like the other files, it is never overwritten.
+- `ask_in_terminal`, a ready-made approver: it shows the exact call and offers yes once, yes for the rest of the run, no, and no for the rest of the run; Enter or no terminal is no.
+- Built-in tools in the toolbox, run by the engine the same from every SDK: `files` (only the folders you name; `..` and links cannot leave them; files holding keys stay closed; writes ask first and are never half written), `web_fetch` (public pages only, private addresses refused at connect time and on every redirect) and `clock`. Python: `toolbox.files("~/notes", write=True)`, `toolbox.web_fetch`, `toolbox.clock`.
 - `[tools.permissions]` in `nexalware.toml`: the owner's last word over every tool. `never` refuses tools that touch what it lists before a run starts; `ask_first` (default commands, screen, money and messages) makes them ask the approver first. A developer tool with the `messages` effect now asks first by default. `[tools.files]` limits agents to folders inside the owner's and can stop writes from asking.
 - Engine kernel with hot-reloaded settings from `.env` and `nexalware.toml`.
 - Models module: OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint, quality tiers, automatic fallback, circuit breakers, rate-limit pauses, streaming and images.

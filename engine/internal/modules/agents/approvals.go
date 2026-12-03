@@ -81,7 +81,7 @@ func (r *run) decide(d *agentosv1.ApprovalDecision) {
 func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, arguments string) models.Message {
 	r.sensitive.turn.Lock()
 	defer r.sensitive.turn.Unlock()
-	sum := sha256.Sum256([]byte(arguments))
+	sum := sha256.Sum256([]byte(canonical(arguments)))
 	hash := hex.EncodeToString(sum[:])
 	repeatKey := t.def.Name + "/" + hash
 	a := actions.Action{
@@ -94,6 +94,9 @@ func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, argu
 	a.Amount = amount
 	if why == "" {
 		why = r.overLimit(t, amount)
+	}
+	if why == "" {
+		why = r.declinedBefore(t.def.Name, repeatKey)
 	}
 	approvedBy, preApproved := r.sensitive.forRun[t.def.Name]
 	needsAsking := t.approval && !(preApproved && !a.Repeat)
@@ -169,7 +172,8 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action) string {
 	case d = <-answer:
 	case <-timer.C:
 		r.move(a, actions.AwaitingApproval, actions.Change{Status: actions.Expired, Reason: "no answer in time"})
-		return "the approver did not answer in time, so it was rejected."
+		r.decline(t.def.Name, a.ArgumentsHash, false)
+		return "the approver did not answer in time, so it was rejected. Do not try it again; tell the user."
 	case <-r.clientDone:
 		r.move(a, actions.AwaitingApproval, actions.Change{Status: actions.Expired, Reason: "the program that asks the approver stopped"})
 		return "the program that asks the approver stopped, so it was rejected."
@@ -182,10 +186,15 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action) string {
 	switch {
 	case !d.GetApproved():
 		r.move(a, actions.AwaitingApproval, actions.Change{Status: actions.Rejected, Approver: approver, Reason: "rejected: " + reason})
-		if reason == "" {
-			return "the approver rejected it."
+		r.decline(t.def.Name, a.ArgumentsHash, d.GetForRun())
+		said := "it was declined"
+		if d.GetForRun() {
+			said = "every " + t.def.Name + " call was declined for the rest of this run"
 		}
-		return "the approver rejected it: " + reason
+		if reason != "" {
+			said += ": " + reason
+		}
+		return said + ". Do not try it again or ask a helper to; tell the user it was declined."
 	case a.Repeat && !d.GetConfirmRepeat():
 		r.move(a, actions.AwaitingApproval, actions.Change{Status: actions.Rejected, Approver: approver,
 			Reason: "it repeats an earlier action of this run and the approver did not confirm the repeat"})
@@ -198,6 +207,47 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action) string {
 		r.sensitive.forRun[t.def.Name] = approver + " (for the rest of the run)"
 	}
 	return ""
+}
+
+// decline remembers a call the approver said no to, for every agent and helper of the run, and with
+// forRun the whole tool.
+func (r *run) decline(tool, hash string, forRun bool) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.declined[tool+"/"+hash] = true
+	if forRun {
+		r.s.blocked[tool] = true
+	}
+}
+
+// declinedBefore says why a call is refused without asking, because the approver already said no to
+// it, or to its tool for the rest of the run; "" when it may be asked about.
+func (r *run) declinedBefore(tool, key string) string {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	switch {
+	case r.s.blocked[tool]:
+		return "every " + tool + " call was declined for the rest of this run, so it was not asked again. Tell the user it was declined"
+	case r.s.declined[key]:
+		return "this exact call was already declined in this run, so it was not asked again. Do not try it again; tell the user it was declined"
+	}
+	return ""
+}
+
+// canonical writes JSON arguments with sorted keys and no spaces, keeping numbers exactly, so the same
+// call is recognised however the model spaced or ordered it.
+func canonical(arguments string) string {
+	d := json.NewDecoder(strings.NewReader(arguments))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil {
+		return arguments
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return arguments
+	}
+	return string(out)
 }
 
 // reserveApproval counts one more approval for the whole run, or reports that the cap is reached.

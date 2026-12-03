@@ -91,12 +91,16 @@ type run struct {
 //	usage, cost, costKnown: Totals of every agent of the run.
 //	maxCost: The run's max_cost_usd; 0 means none.
 //	base: The engine's logger, before run attributes.
+//	declined: Calls the approver said no to, by tool and arguments; they are never asked about again.
+//	blocked: Tools the approver said no to for the rest of the run.
 type shared struct {
 	mu        sync.Mutex
 	pending   map[string]chan toolAnswer
 	calls     int
 	approvals map[string]chan *agentosv1.ApprovalDecision
 	asked     int
+	declined  map[string]bool
+	blocked   map[string]bool
 	usage     models.Usage
 	cost      float64
 	costKnown bool
@@ -136,6 +140,8 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 		s: &shared{
 			pending:   map[string]chan toolAnswer{},
 			approvals: map[string]chan *agentosv1.ApprovalDecision{},
+			declined:  map[string]bool{},
+			blocked:   map[string]bool{},
 			costKnown: true,
 			maxCost:   sp.maxCost,
 			base:      log,

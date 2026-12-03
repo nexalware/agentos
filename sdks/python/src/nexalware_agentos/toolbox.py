@@ -1,12 +1,13 @@
-"""The engine's built-in tools: add them to an agent with one line.
+"""The toolbox: the engine's built-in tools, added to an agent with one line.
 
 They run inside the engine, the same from every SDK, with their safety checks built in. The owner
 of the engine has the last word on what they may do, in the ``[tools]`` section of
 ``nexalware.toml``.
 
 Example:
-    >>> from nexalware_agentos import Agent, tools
-    >>> agent = Agent(tools=[tools.files("~/notes", write=True), tools.web_fetch, tools.clock])
+    >>> from nexalware_agentos import Agent, toolbox
+    >>> notes = toolbox.files("~/notes", write=True)
+    >>> agent = Agent(tools=[notes, toolbox.web_fetch, toolbox.clock])
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ def files(
         ValueError: When no folder is named.
     """
     if not folders:
-        raise ValueError("name at least one folder, e.g. tools.files('~/notes')")
+        raise ValueError("name at least one folder, e.g. toolbox.files('~/notes')")
     return BuiltinTool(
         "files",
         MappingProxyType(

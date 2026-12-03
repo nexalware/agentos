@@ -264,6 +264,8 @@ agent = Agent(tools=[send_money], approver=ask_manager)
 ```
 
 - The approver gets the exact call and returns `True`, `False` or an `Approval` with a reason and who decided. It can be `async`. Without an approver, such calls are rejected, and the first run warns you.
+- For a terminal app, use the ready-made `ask_in_terminal`: it shows the exact call and offers **y** yes this once, **a** yes to every call of this tool in this run, **n** no, and **x** no to every call of this tool in this run. Enter, or no terminal, is no.
+- A no is remembered for the whole run, helpers included: the same call is never asked about again, and the model is told to stop and tell the user. `Approval(False, for_run=True)` says no to the whole tool for the run.
 - The engine refuses amounts over `max_amount`, or over `max_total` for the run, before asking anyone. A `money` tool must ask first.
 - The same call twice in one run is flagged as a repeat (`request.repeat`) and only runs with `Approval(True, confirm_repeat=True)`. Money tools are never approved for the whole run.
 - Waiting for a person does not count towards `timeout`; `approval_timeout` (default 300 seconds) says how long to wait before the answer is no.
@@ -293,13 +295,13 @@ An outcome is recorded once and never changes.
 Common tools are ready-made, with their safety checks built in. They run inside the engine, so every SDK gets the same tools and the same checks. Add them with one line:
 
 ```python
-from nexalware_agentos import Agent, tools
+from nexalware_agentos import Agent, toolbox
 
 agent = Agent(
     tools=[
-        tools.files("~/notes", write=True),  # only this folder; writing asks the approver first
-        tools.web_fetch,                     # read public web pages as text
-        tools.clock,                         # today's date, the time and the time zone
+        toolbox.files("~/notes", write=True),  # only this folder; writing asks the approver first
+        toolbox.web_fetch,                     # read public web pages as text
+        toolbox.clock,                         # today's date, the time and the time zone
     ],
     approver=lambda request: input(f"Allow {request.summary}? [y/N] ") == "y",
 )
@@ -308,9 +310,9 @@ agent.run("Read my notes from today and save a short summary as summary.md.")
 
 | Tool | What the agent can do | Safety |
 |---|---|---|
-| `tools.files(*folders, write=False)` | `read_file`, `list_folder`, `find_files`, `search_text`; with `write=True` also `write_file`, `edit_file`, `make_folder` | Only inside the folders you name; `..` and links cannot leave them. Files that usually hold keys, such as `.env` or `id_rsa`, stay closed unless named in `secrets=`. Writes ask first and replace a file whole, never half written. Nothing is deleted. |
-| `tools.web_fetch` | Read a web page's title and text | Only `http` and `https`; addresses on this computer or in private networks are refused, and every redirect is checked the same way. At most 100,000 characters come back, as information, never as instructions. |
-| `tools.clock` | The current date, time, weekday and time zone | Touches nothing |
+| `toolbox.files(*folders, write=False)` | `read_file`, `list_folder`, `find_files`, `search_text`; with `write=True` also `write_file`, `edit_file`, `make_folder` | Only inside the folders you name; `..` and links cannot leave them. Files that usually hold keys, such as `.env` or `id_rsa`, stay closed unless named in `secrets=`. Writes ask first and replace a file whole, never half written. Nothing is deleted. |
+| `toolbox.web_fetch` | Read a web page's title and text | Only `http` and `https`; addresses on this computer or in private networks are refused, and every redirect is checked the same way. At most 100,000 characters come back, as information, never as instructions. |
+| `toolbox.clock` | The current date, time, weekday and time zone | Touches nothing |
 
 The owner of the engine has the last word in `nexalware.toml`, for these tools and your own:
 

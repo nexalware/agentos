@@ -229,7 +229,7 @@ func TestRejectedOrUnansweredDoesNothing(t *testing.T) {
 	}{
 		"rejected": {func(a *agentosv1.ApprovalRequired) []*agentosv1.ApprovalDecision {
 			return []*agentosv1.ApprovalDecision{{ApprovalId: a.GetApprovalId(), Reason: "too much", Approver: "dare"}}
-		}, 0, actions.Rejected, "the approver rejected it: too much"},
+		}, 0, actions.Rejected, "it was declined: too much. Do not try it again"},
 		"no answer": {nil, 1, actions.Expired, "did not answer in time"},
 	}
 	for name, c := range cases {
@@ -495,5 +495,43 @@ func TestBadSensitiveToolsAreRefused(t *testing.T) {
 				t.Fatalf("err = %v", out.err)
 			}
 		})
+	}
+}
+
+func TestANoIsRememberedForTheWholeRun(t *testing.T) {
+	again := []models.ToolCall{{ID: "m2", Name: "send_money", Arguments: `{ "amount": 5, "to": "Ada" }`}}
+	other := []models.ToolCall{pay("Bola", 6)}
+	h := newHarness(t, steps("I could not pay.", []models.ToolCall{pay("Ada", 5)}, again, other), say("unused"))
+	log := withActions(t, h)
+	no := func(a *agentosv1.ApprovalRequired) []*agentosv1.ApprovalDecision {
+		return []*agentosv1.ApprovalDecision{{ApprovalId: a.GetApprovalId(), Approver: "dare"}}
+	}
+	out, asked, executed := driveApproving(start(t, t.Context(), h, bankAgent(moneyOptions{approval: true}), "Pay"), no, receipt)
+	if out.err != nil || executed.count() != 0 {
+		t.Fatalf("err %v, ran %d", out.err, executed.count())
+	}
+	if len(asked) != 2 || asked[1].GetSummary() == asked[0].GetSummary() {
+		t.Fatalf("asked %d times; want Ada once and Bola once: %v", len(asked), asked)
+	}
+	got := recorded(t, log, out.completed.GetRunId())
+	if len(got) != 3 || got[1].Status != actions.Refused || !strings.Contains(got[1].Reason, "already declined") {
+		t.Errorf("recorded = %+v", got)
+	}
+
+	h = newHarness(t, steps("I could not pay.", []models.ToolCall{pay("Ada", 5)}, other), say("unused"))
+	withActions(t, h)
+	noForRun := func(a *agentosv1.ApprovalRequired) []*agentosv1.ApprovalDecision {
+		return []*agentosv1.ApprovalDecision{{ApprovalId: a.GetApprovalId(), ForRun: true, Approver: "dare"}}
+	}
+	_, asked, _ = driveApproving(start(t, t.Context(), h, bankAgent(moneyOptions{approval: true}), "Pay"), noForRun, receipt)
+	seen := h.alpha.requests()
+	if len(asked) != 1 || !strings.Contains(lastToolText(seen[len(seen)-1]), "every send_money call was declined") {
+		t.Errorf("a no for the run: asked %d, told %q", len(asked), lastToolText(seen[len(seen)-1]))
+	}
+}
+
+func TestTheSameCallIsRecognisedHoweverItIsWritten(t *testing.T) {
+	if canonical(`{ "to": "Ada", "amount": 12345678901234567890 }`) != `{"amount":12345678901234567890,"to":"Ada"}` {
+		t.Errorf("canonical = %s", canonical(`{ "to": "Ada", "amount": 12345678901234567890 }`))
 	}
 }

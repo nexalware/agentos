@@ -40,7 +40,8 @@ const envHeader = `# Nexalware AgentOS settings. Keep this file secret: nexalwar
 
 var ignoredPaths = []string{".env", ".nexalware/"}
 
-// initProject creates .env, protects it and the engine's files in .gitignore,
+// initProject creates .env, nexalware.toml and the AGENTOS.md guide, protects .env and the engine's
+// files in .gitignore,
 // starts the engine and shows next steps for the project's language.
 func initProject(args []string) error {
 	flags := flag.NewFlagSet("init", flag.ExitOnError)
@@ -83,6 +84,14 @@ func setUp(ui *termui.UI, start func(string) (*agentosv1.StatusResponse, bool, e
 		ui.Done("Created nexalware.toml", "your settings, safe to share; every line starts at its default")
 	} else {
 		ui.Done("Kept your nexalware.toml", "nothing in it was changed")
+	}
+	guideCreated, err := writeGuide(guidePath)
+	if err != nil {
+		ui.Fail("Could not write " + guidePath)
+		return err
+	}
+	if guideCreated {
+		ui.Done("Created "+guidePath, "your guide: every step and command, in plain words")
 	}
 	ignored, err := protect(".gitignore")
 	if err != nil {
@@ -141,6 +150,7 @@ func showNextSteps(ui *termui.UI, configured bool) {
 	ui.Step(step+1, "Say hello:  "+ui.Accent(`nexalware agentos chat "Hello"`))
 	ui.Step(step+2, "Then from your code:")
 	ui.Code(firstProgram(detectLanguage()))
+	ui.Note("The full guide is in " + guidePath + ", next to your .env and nexalware.toml.")
 	ui.Note("Manage the engine:  nexalware agentos engine status | restart | stop | logs")
 	ui.Note("Learn more:  https://nexalware.com/agentos")
 }

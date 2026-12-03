@@ -166,6 +166,8 @@ func TestInitExplainsEachStepInPlainWords(t *testing.T) {
 		"Let's set up AgentOS in this folder",
 		"✓  Created .env  your API keys",
 		"✓  Created nexalware.toml",
+		"✓  Created AGENTOS.md  your guide",
+		"The full guide is in AGENTOS.md",
 		"✓  Updated .gitignore  .env and .nexalware/ will never be committed",
 		"✓  Engine started  running in the background, using Groq",
 		"What you can build",
@@ -189,7 +191,7 @@ func TestInitExplainsEachStepInPlainWords(t *testing.T) {
 			t.Errorf("the second run does not say %q:\n%s", want, again)
 		}
 	}
-	if strings.Contains(again, "Engine started") || strings.Contains(again, ".gitignore") {
+	if strings.Contains(again, "Engine started") || strings.Contains(again, ".gitignore") || strings.Contains(again, "Created AGENTOS.md") {
 		t.Errorf("the second run repeated finished work:\n%s", again)
 	}
 
@@ -198,5 +200,28 @@ func TestInitExplainsEachStepInPlainWords(t *testing.T) {
 	if err := setUp(termui.NewPlain(&screen), broken); err == nil || !strings.Contains(screen.String(), "x  The engine did not start") ||
 		!strings.Contains(screen.String(), "nexalware agentos engine logs") {
 		t.Errorf("err = %v, screen:\n%s", err, screen.String())
+	}
+}
+
+func TestTheGuideIsWrittenOnceAndNeverOverwritten(t *testing.T) {
+	t.Chdir(t.TempDir())
+	created, err := writeGuide(guidePath)
+	if err != nil || !created {
+		t.Fatalf("created = %v, %v", created, err)
+	}
+	content, _ := os.ReadFile(guidePath)
+	for _, want := range []string{"nexalware agentos models check", "toolbox.files", "ask_in_terminal", "[tools.permissions]", "Never."} {
+		if !strings.Contains(string(content), want) {
+			t.Errorf("the guide does not mention %q", want)
+		}
+	}
+	if err := os.WriteFile(guidePath, []byte("my own notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if created, err := writeGuide(guidePath); err != nil || created {
+		t.Fatalf("second write: %v, %v", created, err)
+	}
+	if kept, _ := os.ReadFile(guidePath); string(kept) != "my own notes" {
+		t.Error("the guide overwrote the user's file")
 	}
 }

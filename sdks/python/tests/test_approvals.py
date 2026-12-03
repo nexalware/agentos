@@ -23,6 +23,7 @@ from nexalware_agentos import (
     ToolContext,
     ToolDefinitionError,
     actions,
+    ask_in_terminal,
     tool,
 )
 from nexalware_agentos._proto import engine_pb2 as pb
@@ -134,7 +135,7 @@ def test_no_approver_means_no(engine: Engine) -> None:
     agent = Agent(MODEL, tools=[money(bank)], engine=engine)
     reply = agent.run(calls(("send_money", {"to": "Ada", "amount": 5})))
     assert bank.sent == []
-    assert "rejected" in reply.text
+    assert "declined" in reply.text
     found = actions.list(run_id=reply.run_id, engine=engine)
     assert [a.status for a in found] == ["rejected"]
     assert "no approver" in found[0].reason
@@ -293,3 +294,68 @@ def test_a_call_is_never_run_twice() -> None:
         run._handle(pb.AgentEvent(tool_call=request))
     run._pool.shutdown(wait=True)
     assert ran == ["hi"]
+
+
+def _weather_tool(seen: list[str]) -> Tool:
+    """A weather tool that asks first and records the cities it was run for."""
+
+    @tool(approval=True)
+    def weather(city: str) -> str:
+        """Get today's weather in a city.
+
+        Args:
+            city: The city's name.
+        """
+        seen.append(city)
+        return f"{city} is hot"
+
+    return weather
+
+
+@pytest.mark.parametrize(
+    ("typed", "prompts", "ran"),
+    [("a", 1, ["Lagos", "Kano"]), ("y", 2, ["Lagos", "Kano"]), ("x", 1, []), ("", 2, [])],
+)
+def test_the_terminal_approver_offers_once_or_for_the_run(
+    engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    typed: str,
+    prompts: int,
+    ran: list[str],
+) -> None:
+    questions: list[str] = []
+
+    def answer(prompt: str) -> str:
+        questions.append(prompt)
+        return typed
+
+    monkeypatch.setattr("builtins.input", answer)
+    seen: list[str] = []
+    both = calls(("weather", {"city": "Lagos"}), ("weather", {"city": "Kano"}))
+    Agent(MODEL, tools=[_weather_tool(seen)], approver=ask_in_terminal, engine=engine).run(both)
+    assert len(questions) == prompts
+    assert sorted(seen) == sorted(ran)
+    shown = capsys.readouterr().out
+    assert "The agent wants to use weather" in shown and "Lagos" in shown
+
+
+def test_the_terminal_approver_says_no_without_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    def closed(prompt: str) -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed)
+    request = ApprovalRequest(
+        id="act_1",
+        run_id="run_1",
+        tool="weather",
+        arguments={"city": "Lagos"},
+        summary='weather(city="Lagos")',
+        effects=(),
+        amount=None,
+        repeat=False,
+        can_approve_for_run=True,
+        timeout_seconds=300,
+    )
+    decision = ask_in_terminal(request)
+    assert not decision.approved and decision.approver == "terminal"

@@ -24,7 +24,7 @@ from nexalware_agentos._engine import Engine, StreamCall, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
 from nexalware_agentos._schema import ToolDefinitionError, convert, describe, parameters
 from nexalware_agentos.models import ImageInput, Labels, Message, Usage, _labels, _message, _usage
-from nexalware_agentos.tools import BuiltinTool
+from nexalware_agentos.toolbox import BuiltinTool
 
 __all__ = [
     "Agent",
@@ -350,6 +350,48 @@ class Approval:
 
 Approver = Callable[[ApprovalRequest], "bool | Approval | Awaitable[bool | Approval]"]
 
+_terminal_lock = threading.Lock()
+
+
+def ask_in_terminal(request: ApprovalRequest) -> Approval:
+    """Ask the person at the terminal whether a tool may run: an approver ready to use.
+
+    It shows the exact call and offers yes once, yes for the rest of the run, no, and no for the
+    rest of the run. Pressing Enter, or having no terminal, is no. Questions from helpers working
+    at the same time are asked one after another.
+
+    Args:
+        request: The call waiting for a decision.
+
+    Returns:
+        The person's answer, recorded in the action log as ``terminal``.
+
+    Example:
+        >>> agent = Agent(tools=[send_email], approver=ask_in_terminal)
+    """
+    choices = [("y", "yes, this once")]
+    if request.can_approve_for_run:
+        choices.append(("a", f"yes, and to every {request.tool} call in this run"))
+    choices += [("n", "no"), ("x", f"no, and to every {request.tool} call in this run")]
+    lines = [f"\nThe agent wants to use {request.tool}:", f"  {request.summary}"]
+    if request.repeat:
+        lines.append("  It already did exactly this in this run; yes does it again.")
+    if request.amount is not None:
+        lines.append(f"  Amount: {request.amount:g}")
+    lines += [f"  {key}  {words}" for key, words in choices]
+    keys = "/".join(key for key, _ in choices)
+    with _terminal_lock:
+        print("\n".join(lines), flush=True)
+        try:
+            answer = input(f"Your answer [{keys}, Enter = no]: ").strip().lower()
+        except EOFError:
+            answer = ""
+    if answer in ("y", "yes"):
+        return Approval(True, approver="terminal", confirm_repeat=request.repeat)
+    if answer == "a" and request.can_approve_for_run:
+        return Approval(True, for_run=True, approver="terminal")
+    return Approval(False, for_run=answer == "x", reason="the person said no", approver="terminal")
+
 
 @dataclass(frozen=True, slots=True)
 class HelperSummary:
@@ -458,8 +500,8 @@ class Agent:
             using tools and splitting big tasks among helpers.
         instructions: How the agent should behave, e.g. its role and tone.
         tools: Functions it may call, plain or made with :func:`tool`, other agents from
-            :meth:`as_tool`, and built-in tools from :mod:`nexalware_agentos.tools`, such as
-            ``tools.files("~/notes")``.
+            :meth:`as_tool`, and built-in tools from :mod:`nexalware_agentos.toolbox`, such as
+            ``toolbox.files("~/notes")``.
         name: Names the agent in logs and usage records.
         helpers: How many helpers the agent may run at once for big tasks, at most 16;
             0 turns them off and hides the advice about models that cannot lead them.

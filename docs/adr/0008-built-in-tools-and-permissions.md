@@ -24,15 +24,15 @@ ADR 0004 runs the developer's own tools in the developer's process. That is righ
 They are written once, in Go, so every SDK gets the same tools with the same checks. The SDK only names them:
 
 ```python
-from nexalware_agentos import Agent, tools
+from nexalware_agentos import Agent, toolbox
 
 agent = Agent(
     model="nexalware/standard",
     tools=[
-        tools.web_search,
-        tools.web_fetch,
-        tools.files(folders=["~/notes"], write=True),
-        tools.screenshot,
+        toolbox.web_search,
+        toolbox.web_fetch,
+        toolbox.files("~/notes", write=True),
+        toolbox.screenshot,
         check_order,
     ],
 )
