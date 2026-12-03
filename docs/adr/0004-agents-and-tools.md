@@ -143,6 +143,7 @@ writer.run("Write a short brief on soil sensors.")
 |---|---|
 | One agent with tools | One job that takes minutes and whose steps the model can choose |
 | Agents as tools | Several specialists, each with its own tools and instructions, and the model decides who works when |
+| A remote agent ([ADR 0007](0007-agent-to-agent.md)) | The specialist is an agent that runs somewhere else, built with AgentOS or anything that speaks A2A |
 | A workflow ([ADR 0006](0006-workflows.md)) | You decide the order of steps, the work may take hours or days, or it must survive restarts and wait for people |
 
 ### Out of v0
