@@ -26,8 +26,13 @@ const finalNote = "You have reached the limit of this task. Do not call any more
 // unfinished is the answer when the model gave no text on the last step.
 const unfinished = "I couldn't finish this task within its limits."
 
-// errCancelled is the cause when the client asked to stop the run.
-var errCancelled = errors.New("the run was cancelled")
+// maxWaiting is how many of the user's messages may wait for the agent's next step.
+const maxWaiting = 16
+
+var (
+	errCancelled   = errors.New("the run was cancelled")
+	errInterrupted = errors.New("the user sent a message that interrupts the reply")
+)
 
 // run is one agent run; it shares nothing with other runs except the models service.
 type run struct {
@@ -40,9 +45,11 @@ type run struct {
 	clientDone chan struct{}
 	deadline   time.Time
 
-	mu      sync.Mutex
-	pending map[string]chan toolAnswer
-	calls   int
+	mu        sync.Mutex
+	pending   map[string]chan toolAnswer
+	calls     int
+	inbox     []models.Message
+	interrupt context.CancelCauseFunc
 
 	started   bool
 	usage     models.Usage
@@ -77,25 +84,42 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 	}
 }
 
-// execute runs the loop until the model answers or a limit is reached.
+// execute runs the loop until the model answers or a limit is reached; the user's new messages join
+// before each step, and each gives the agent a fresh max_steps.
 func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.RunCompleted, error) {
 	messages := []models.Message{system(r.spec.instructions), input}
 	reserve := r.spec.timeout * 15 / 100
+	base := 0
 	for step := 1; ; step++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if added := r.takeMessages(ctx); len(added) > 0 {
+			messages = append(messages, added...)
+			base = step - 1
+		}
+		local := step - base
 		if r.spec.maxCost > 0 && r.cost >= r.spec.maxCost {
 			return nil, models.Fail(models.CodeLimitExceeded, "the run reached max_cost_usd ($%.4f)", r.spec.maxCost)
 		}
-		forced := step > 1 && (step == r.spec.maxSteps || time.Until(r.deadline) < reserve)
-		final := forced || step == r.spec.maxSteps
+		forced := local > 1 && (local == r.spec.maxSteps || time.Until(r.deadline) < reserve)
+		final := forced || local == r.spec.maxSteps
 		if forced {
 			messages = append(messages, models.Message{Role: models.RoleUser, Parts: []models.Part{{Text: finalNote}}})
 		}
 		completion, err := r.step(ctx, messages)
+		if errors.Is(err, errInterrupted) {
+			continue
+		}
 		if err != nil {
 			return nil, err
+		}
+		if (len(completion.ToolCalls) == 0 || final) && r.waiting() {
+			if text := strings.TrimSpace(completion.Text); text != "" {
+				r.updates = append(r.updates, text)
+				messages = append(messages, models.Message{Role: models.RoleAssistant, Parts: []models.Part{{Text: completion.Text}}})
+			}
+			continue
 		}
 		if len(completion.ToolCalls) == 0 || final {
 			return r.completed(completion, final && len(completion.ToolCalls) > 0), nil
@@ -140,9 +164,19 @@ func (r *run) step(ctx context.Context, messages []models.Message) (models.Compl
 		Labels:       r.labels,
 		RequirePrice: r.spec.maxCost > 0,
 	}
-	stream, err := r.service.Stream(ctx, in)
+	stepCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	r.mu.Lock()
+	r.interrupt = cancel
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.interrupt = nil
+		r.mu.Unlock()
+	}()
+	stream, err := r.service.Stream(stepCtx, in)
 	if err != nil {
-		return models.Completion{}, err
+		return models.Completion{}, interrupted(stepCtx, err)
 	}
 	defer stream.Close()
 	if !r.started {
@@ -157,6 +191,12 @@ func (r *run) step(ctx context.Context, messages []models.Message) (models.Compl
 	var pieces utf8Joiner
 	for event, err := range stream.Events() {
 		if err != nil {
+			if errors.Is(context.Cause(stepCtx), errInterrupted) {
+				if text.Len() > 0 {
+					_ = r.text(ctx, "\n\n")
+				}
+				return models.Completion{}, errInterrupted
+			}
 			if ctx.Err() != nil {
 				return models.Completion{}, ctx.Err()
 			}
@@ -201,6 +241,54 @@ func (r *run) retry(ctx context.Context, in models.ChatInput, streamed bool, cau
 		}
 	}
 	return res.Completion, nil
+}
+
+// interrupted reports errInterrupted when the step was stopped for the user's new message.
+func interrupted(stepCtx context.Context, err error) error {
+	if errors.Is(context.Cause(stepCtx), errInterrupted) {
+		return errInterrupted
+	}
+	return err
+}
+
+// receive queues one of the user's messages for the next step, or refuses it in plain words.
+func (r *run) receive(ctx context.Context, add *agentosv1.AddMessage) {
+	message, err := userInput(add.GetMessage())
+	r.mu.Lock()
+	full := len(r.inbox) >= maxWaiting
+	if err == nil && !full {
+		r.inbox = append(r.inbox, message)
+		if add.GetInterrupt() && r.interrupt != nil {
+			r.interrupt(errInterrupted)
+		}
+	}
+	r.mu.Unlock()
+	switch {
+	case err != nil:
+		r.log.Info("a message sent during the run was refused", "reason", err.Error())
+		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_MESSAGE_REFUSED, "", "That message could not be read.")
+	case full:
+		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_MESSAGE_REFUSED, "", "Too many messages are waiting; send it again in a moment.")
+	}
+}
+
+// takeMessages returns the user's waiting messages, confirming each one.
+func (r *run) takeMessages(ctx context.Context) []models.Message {
+	r.mu.Lock()
+	taken := r.inbox
+	r.inbox = nil
+	r.mu.Unlock()
+	for range taken {
+		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_MESSAGE_RECEIVED, "", "Got your message.")
+	}
+	return taken
+}
+
+// waiting reports whether the user has sent messages the agent has not read yet.
+func (r *run) waiting() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.inbox) > 0
 }
 
 // utf8Joiner holds back a character split across stream pieces until the rest arrives.

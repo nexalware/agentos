@@ -41,6 +41,8 @@ class ProgressKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     PROGRESS_KIND_HELPER_CANCELLED: _ClassVar[ProgressKind]
     PROGRESS_KIND_TOOL_STARTED: _ClassVar[ProgressKind]
     PROGRESS_KIND_TOOL_FINISHED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_MESSAGE_RECEIVED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_MESSAGE_REFUSED: _ClassVar[ProgressKind]
 
 class HelperOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -71,6 +73,8 @@ PROGRESS_KIND_HELPER_FAILED: ProgressKind
 PROGRESS_KIND_HELPER_CANCELLED: ProgressKind
 PROGRESS_KIND_TOOL_STARTED: ProgressKind
 PROGRESS_KIND_TOOL_FINISHED: ProgressKind
+PROGRESS_KIND_MESSAGE_RECEIVED: ProgressKind
+PROGRESS_KIND_MESSAGE_REFUSED: ProgressKind
 HELPER_OUTCOME_UNSPECIFIED: HelperOutcome
 HELPER_OUTCOME_COMPLETED: HelperOutcome
 HELPER_OUTCOME_FAILED: HelperOutcome
@@ -399,16 +403,26 @@ class DriverStatus(_message.Message):
     def __init__(self, name: _Optional[str] = ..., kind: _Optional[str] = ..., state: _Optional[str] = ..., reason: _Optional[str] = ..., version: _Optional[str] = ..., restarts: _Optional[int] = ...) -> None: ...
 
 class AgentClientMessage(_message.Message):
-    __slots__ = ("start", "tool_result", "approval", "cancel")
+    __slots__ = ("start", "tool_result", "approval", "cancel", "add_message")
     START_FIELD_NUMBER: _ClassVar[int]
     TOOL_RESULT_FIELD_NUMBER: _ClassVar[int]
     APPROVAL_FIELD_NUMBER: _ClassVar[int]
     CANCEL_FIELD_NUMBER: _ClassVar[int]
+    ADD_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     start: StartRun
     tool_result: ToolResult
     approval: ApprovalDecision
     cancel: CancelRun
-    def __init__(self, start: _Optional[_Union[StartRun, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResult, _Mapping]] = ..., approval: _Optional[_Union[ApprovalDecision, _Mapping]] = ..., cancel: _Optional[_Union[CancelRun, _Mapping]] = ...) -> None: ...
+    add_message: AddMessage
+    def __init__(self, start: _Optional[_Union[StartRun, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResult, _Mapping]] = ..., approval: _Optional[_Union[ApprovalDecision, _Mapping]] = ..., cancel: _Optional[_Union[CancelRun, _Mapping]] = ..., add_message: _Optional[_Union[AddMessage, _Mapping]] = ...) -> None: ...
+
+class AddMessage(_message.Message):
+    __slots__ = ("message", "interrupt")
+    MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    INTERRUPT_FIELD_NUMBER: _ClassVar[int]
+    message: Message
+    interrupt: bool
+    def __init__(self, message: _Optional[_Union[Message, _Mapping]] = ..., interrupt: _Optional[bool] = ...) -> None: ...
 
 class StartRun(_message.Message):
     __slots__ = ("agent", "input", "labels")

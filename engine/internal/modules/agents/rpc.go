@@ -55,7 +55,7 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	ctx, stop := context.WithTimeout(base, sp.timeout)
 	defer stop()
 	r := newRun(sp, labelsOf(start.GetLabels()), service, s.module.log.Load())
-	go r.read(stream, cancel)
+	go r.read(ctx, stream, cancel)
 	sent := make(chan error, 1)
 	go func() { sent <- send(stream, r.events, cancel) }()
 
@@ -102,8 +102,8 @@ func send(stream grpc.BidiStreamingServer[agentosv1.AgentClientMessage, agentosv
 	return nil
 }
 
-// read takes the client's messages until it stops sending: tool results and cancel.
-func (r *run) read(stream grpc.BidiStreamingServer[agentosv1.AgentClientMessage, agentosv1.AgentEvent], cancel context.CancelCauseFunc) {
+// read takes the client's messages until it stops sending: tool results, new messages and cancel.
+func (r *run) read(ctx context.Context, stream grpc.BidiStreamingServer[agentosv1.AgentClientMessage, agentosv1.AgentEvent], cancel context.CancelCauseFunc) {
 	defer close(r.clientDone)
 	for {
 		msg, err := stream.Recv()
@@ -116,6 +116,8 @@ func (r *run) read(stream grpc.BidiStreamingServer[agentosv1.AgentClientMessage,
 		case *agentosv1.AgentClientMessage_Cancel:
 			cancel(errCancelled)
 			return
+		case *agentosv1.AgentClientMessage_AddMessage:
+			r.receive(ctx, m.AddMessage)
 		default:
 			r.log.Info("unexpected message in an agent run was ignored")
 		}

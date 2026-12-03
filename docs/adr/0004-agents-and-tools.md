@@ -47,6 +47,14 @@ The agent spec is sent with every run, not registered in advance:
 
 This keeps the engine stateless about code. It also means any language's SDK only needs to produce this spec.
 
+**Messages while the agent works.** The user may send more while a run is going, e.g. "also check Kano" or "stop, use Celsius". The SDK sends `AddMessage`:
+- The agent reads it before its next step. Tools already running finish first, so nothing is left half done.
+- If the agent was about to give its final answer, it continues and answers the new message too.
+- With `interrupt`, the model's current reply stops at once and the agent reads the message straight away; running tools still finish.
+- Each new message gets a fresh `max_steps`; `timeout_seconds` and `max_cost_usd` stay for the whole run.
+- At most 16 messages may wait; more are refused with a `Progress` event, never silently dropped.
+- `Progress` confirms each message as it joins the conversation.
+
 ### 2. Tools run in the SDK's process
 
 **The engine:**

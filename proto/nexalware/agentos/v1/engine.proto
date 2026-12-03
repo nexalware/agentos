@@ -345,7 +345,18 @@ message AgentClientMessage {
     ToolResult tool_result = 2;
     ApprovalDecision approval = 3;
     CancelRun cancel = 4;
+    AddMessage add_message = 5;
   }
+}
+
+// AddMessage is another message from the user while the run is going; the agent reads it before its
+// next step, and tools already running finish first.
+//
+// Fields:
+//   interrupt: Stop the model's current reply and read this message at once.
+message AddMessage {
+  Message message = 1;
+  bool interrupt = 2;
 }
 
 // StartRun starts an agent on one message from the user.
@@ -498,6 +509,8 @@ enum ProgressKind {
   PROGRESS_KIND_HELPER_CANCELLED = 4;
   PROGRESS_KIND_TOOL_STARTED = 5;
   PROGRESS_KIND_TOOL_FINISHED = 6;
+  PROGRESS_KIND_MESSAGE_RECEIVED = 7;
+  PROGRESS_KIND_MESSAGE_REFUSED = 8;
 }
 
 // Progress says what is happening, in plain words fit for the end user.

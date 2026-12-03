@@ -42,11 +42,13 @@ price = { input = 1, output = 2 }
 type reply func(req models.Request) (models.Completion, error)
 
 type fakeProvider struct {
-	name  string
-	delay time.Duration
-	mu    sync.Mutex
-	reply reply
-	seen  []models.Request
+	name     string
+	delay    time.Duration
+	between  time.Duration
+	slowText string
+	mu       sync.Mutex
+	reply    reply
+	seen     []models.Request
 }
 
 func (p *fakeProvider) Name() string { return p.name }
@@ -79,7 +81,20 @@ func (p *fakeProvider) Stream(ctx context.Context, req models.Request) iter.Seq2
 		}
 		if c.Text != "" {
 			half := len(c.Text) / 2
-			if !yield(models.Event{Text: c.Text[:half]}, nil) || !yield(models.Event{Text: c.Text[half:]}, nil) {
+			if !yield(models.Event{Text: c.Text[:half]}, nil) {
+				return
+			}
+			pause := p.between
+			if p.slowText != "" && c.Text != p.slowText {
+				pause = 0
+			}
+			select {
+			case <-time.After(pause):
+			case <-ctx.Done():
+				yield(models.Event{}, ctx.Err())
+				return
+			}
+			if !yield(models.Event{Text: c.Text[half:]}, nil) {
 				return
 			}
 		}
@@ -193,6 +208,32 @@ type outcome struct {
 }
 
 type toolFunc func(arguments string) (string, error)
+
+func addMessage(text string, interrupt bool) *agentosv1.AgentClientMessage {
+	return &agentosv1.AgentClientMessage{Message: &agentosv1.AgentClientMessage_AddMessage{AddMessage: &agentosv1.AddMessage{
+		Message:   &agentosv1.Message{Role: agentosv1.Role_ROLE_USER, Content: []*agentosv1.ContentPart{{Part: &agentosv1.ContentPart_Text{Text: text}}}},
+		Interrupt: interrupt,
+	}}}
+}
+
+func lastUserText(req models.Request) string {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role == models.RoleUser {
+			return req.Messages[i].Text()
+		}
+	}
+	return ""
+}
+
+func progressKinds(events []*agentosv1.AgentEvent, kind agentosv1.ProgressKind) int {
+	n := 0
+	for _, e := range events {
+		if e.GetProgress().GetKind() == kind {
+			n++
+		}
+	}
+	return n
+}
 
 func start(t *testing.T, ctx context.Context, h *harness, a *agentosv1.AgentSpec, question string) grpc.BidiStreamingClient[agentosv1.AgentClientMessage, agentosv1.AgentEvent] {
 	t.Helper()
@@ -593,5 +634,147 @@ func TestSplitCharactersAreJoinedBeforeSending(t *testing.T) {
 	}
 	if got := j.add("cut " + degree[:1]); got != "cut " || j.flush() != "�" {
 		t.Fatalf("unfinished character = %q", got)
+	}
+}
+
+func TestMessageDuringAToolJoinsTheNextStep(t *testing.T) {
+	h := newHarness(t, func(req models.Request) (models.Completion, error) {
+		if toolResults(req) == 0 {
+			return models.Completion{Usage: usage(), ToolCalls: []models.ToolCall{{ID: "m1", Name: "weather", Arguments: `{"city":"Lagos"}`}}}, nil
+		}
+		return models.Completion{Text: "Lagos 31°C; Kano noted.", Usage: usage()}, nil
+	}, say("unused"))
+	stream := start(t, t.Context(), h, agentSpec("helper", "weather"), "Weather in Lagos?")
+	tools := map[string]toolFunc{"weather": func(string) (string, error) {
+		_ = stream.Send(addMessage("Also Kano, please.", false))
+		time.Sleep(50 * time.Millisecond)
+		return `{"temp_c":31}`, nil
+	}}
+
+	out := drive(stream, tools)
+
+	if out.err != nil || out.completed.GetText() != "Lagos 31°C; Kano noted." {
+		t.Fatalf("out = %+v", out)
+	}
+	second := h.alpha.requests()[1].Messages
+	n := len(second)
+	if second[n-2].Role != models.RoleTool || second[n-1].Role != models.RoleUser || second[n-1].Text() != "Also Kano, please." {
+		t.Fatalf("history = %+v", second[n-2:])
+	}
+	if progressKinds(out.events, agentosv1.ProgressKind_PROGRESS_KIND_MESSAGE_RECEIVED) != 1 {
+		t.Fatal("the message was not confirmed")
+	}
+}
+
+func TestMessageDuringTheAnswerIsAnsweredToo(t *testing.T) {
+	h := newHarness(t, func(req models.Request) (models.Completion, error) {
+		if lastUserText(req) == "And Kano?" {
+			return models.Completion{Text: "Kano is 35°C.", Usage: usage()}, nil
+		}
+		return models.Completion{Text: "Lagos is 31°C.", Usage: usage()}, nil
+	}, say("unused"))
+	h.alpha.between = 200 * time.Millisecond
+	stream := start(t, t.Context(), h, agentSpec("helper"), "Weather in Lagos?")
+	var out outcome
+	for {
+		event, err := stream.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.GetText() != nil {
+			if err := stream.Send(addMessage("And Kano?", false)); err != nil {
+				t.Fatal(err)
+			}
+			out = drive(stream, nil)
+			break
+		}
+	}
+
+	c := out.completed
+	if out.err != nil || c.GetText() != "Kano is 35°C." || len(c.GetUpdates()) != 1 || c.GetUpdates()[0] != "Lagos is 31°C." {
+		t.Fatalf("out = %+v, completed %v", out, c)
+	}
+	second := h.alpha.requests()[1].Messages
+	n := len(second)
+	if second[n-2].Role != models.RoleAssistant || second[n-2].Text() != "Lagos is 31°C." || second[n-1].Text() != "And Kano?" {
+		t.Fatalf("history = %+v", second)
+	}
+}
+
+func TestInterruptStopsTheReplyAtOnce(t *testing.T) {
+	h := newHarness(t, func(req models.Request) (models.Completion, error) {
+		if lastUserText(req) == "Stop. Use Fahrenheit." {
+			return models.Completion{Text: "88°F.", Usage: usage()}, nil
+		}
+		return models.Completion{Text: "A very long answer in Celsius...", Usage: usage()}, nil
+	}, say("unused"))
+	h.alpha.between, h.alpha.slowText = 10*time.Second, "A very long answer in Celsius..."
+	stream := start(t, t.Context(), h, agentSpec("helper"), "Weather in Lagos?")
+	began := time.Now()
+	for {
+		event, err := stream.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.GetText() != nil {
+			break
+		}
+	}
+
+	if err := stream.Send(addMessage("Stop. Use Fahrenheit.", true)); err != nil {
+		t.Fatal(err)
+	}
+	out := drive(stream, nil)
+
+	if out.err != nil || out.completed.GetText() != "88°F." || time.Since(began) > 3*time.Second {
+		t.Fatalf("out = %+v after %s", out, time.Since(began))
+	}
+}
+
+func TestTooManyWaitingMessagesAreRefusedNotDropped(t *testing.T) {
+	h := newHarness(t, callThenSay("weather", `{"city":"Lagos"}`, "Done."), say("unused"))
+	stream := start(t, t.Context(), h, agentSpec("helper", "weather"), "Weather?")
+	tools := map[string]toolFunc{"weather": func(string) (string, error) {
+		for i := range maxWaiting + 4 {
+			_ = stream.Send(addMessage(fmt.Sprintf("note %d", i), false))
+		}
+		time.Sleep(100 * time.Millisecond)
+		return `{"temp_c":31}`, nil
+	}}
+
+	out := drive(stream, tools)
+
+	if out.err != nil {
+		t.Fatal(out.err)
+	}
+	received := progressKinds(out.events, agentosv1.ProgressKind_PROGRESS_KIND_MESSAGE_RECEIVED)
+	refused := progressKinds(out.events, agentosv1.ProgressKind_PROGRESS_KIND_MESSAGE_REFUSED)
+	if received != maxWaiting || refused != 4 {
+		t.Fatalf("received %d, refused %d", received, refused)
+	}
+}
+
+func TestANewMessageGetsFreshSteps(t *testing.T) {
+	h := newHarness(t, func(req models.Request) (models.Completion, error) {
+		if strings.Contains(lastUserText(req), "Do not call any more tools") {
+			return models.Completion{Text: "Out of steps.", Usage: usage()}, nil
+		}
+		return models.Completion{Usage: usage(), ToolCalls: []models.ToolCall{{ID: fmt.Sprint(toolResults(req)), Name: "weather", Arguments: `{"city":"Kano"}`}}}, nil
+	}, say("unused"))
+	a := agentSpec("helper", "weather")
+	steps := int32(2)
+	a.Limits = &agentosv1.AgentLimits{MaxSteps: &steps}
+	stream := start(t, t.Context(), h, a, "Weather?")
+	var once sync.Once
+	tools := map[string]toolFunc{"weather": func(string) (string, error) {
+		once.Do(func() { _ = stream.Send(addMessage("Also Abuja.", false)) })
+		time.Sleep(50 * time.Millisecond)
+		return `{"temp_c":31}`, nil
+	}}
+
+	out := drive(stream, tools)
+
+	if out.err != nil || out.completed.GetText() != "Out of steps." || len(h.alpha.requests()) != 3 {
+		t.Fatalf("out = %+v, requests %d", out, len(h.alpha.requests()))
 	}
 }
