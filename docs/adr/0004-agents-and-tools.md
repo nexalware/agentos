@@ -234,16 +234,25 @@ for event in agent.stream("Compare the solar market in Nigeria, Kenya and Ghana 
         show_status(event.helpers)        # e.g. "2 of 3 done"
 ```
 
-**Without streaming.** `agent.run()` waits and returns the final answer, written to stand on its own, so a developer who shows only that loses nothing. The updates are still kept:
+**Streaming, simple wherever the words go.** Most agents run in web apps, APIs, phone apps, chat channels and voice apps, not in a terminal. So the engine always streams, and the SDK lets the developer send the words wherever their app needs them:
 
 ```python
-reply = agent.run("Compare the solar market in Nigeria, Kenya and Ghana and recommend one.")
-print(reply.text)          # the complete answer
-reply.updates              # the updates the agent gave along the way
-reply.helpers              # each helper's task, outcome, time and cost
+reply = agent.run(question)                          # waits; returns the complete answer
+for text in agent.stream(question):                  # plain text as it is written, updates included
+    print(text, end="")
 
-agent.run(question, on_update=print)    # or receive updates as they come, without a loop
+return StreamingResponse(agent.stream(question))     # e.g. straight to a browser with FastAPI
+agent.run(question, on_text=send_to_websocket)       # or to any function: a socket, a channel, a speaker
+
+async for text in agent.astream(question):           # the same in async apps
+    await websocket.send_text(text)
+
+for event in agent.stream(question, events=True):    # detailed events: progress, helpers, tool calls
+    ...
 ```
+
+- `run()` returns an answer written to stand on its own, so a developer who shows only that loses nothing. `reply.updates` keeps the updates given along the way, and `reply.helpers` each helper's task, outcome, time and cost.
+- **Nothing is printed by default.** Printing to the terminal would put users' private conversations in server logs and show answers twice. For scripts and demos, `Agent(..., stream=True)` makes `run()` show the answer live in the terminal as well as return it.
 
 **Staying reliable with many helpers.** A team must not break because one part did:
 - **Each helper is isolated.** It has its own deadline, its own fallback across providers, and retries for passing errors. A failure becomes an answer the agent can use, never a crash of the run.
