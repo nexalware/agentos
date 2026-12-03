@@ -71,7 +71,11 @@ Messages gain two kinds of part:
 
 Because the history is provider-neutral, **any tool-capable model can take over mid-run**. Each model call in the loop routes and falls back independently.
 
-The catalog gets a `features` list. `features = ["tools"]` marks models that call tools reliably (tested, like `min_image_side` was). A run with tools only routes to those models.
+The catalog gets a `features` list, each tested before it is set, like `min_image_side` was:
+- `tools`: the model calls tools reliably. A run with tools only routes to these models.
+- `helpers`: the model also splits work and leads helpers well (section 9).
+
+A new alias, `nexalware/agent`, picks the best usable model with both features, with fallback among them. It is the default model of `Agent`, so an agent can lead helpers without the developer choosing a model.
 
 ### 4. Limits, enforced by the engine
 
@@ -197,7 +201,8 @@ The developer writes no workers and no team. Helpers are on by default (`helpers
 - **A helper never has more than its agent.** Only the agent's own tools, the same or a cheaper tier, and a share of the same limits. The agent cannot give a helper anything the developer did not give the agent.
 - **Helpers do not start helpers.** One level only, so the number of agents is always bounded by `helpers`.
 - **Shared budget.** Every helper's cost counts against the agent's `max_cost_usd`, and all share its `timeout_seconds`. Starting a helper is refused once the budget left is too small.
-- **Only capable models.** The helper tools are offered only to models marked reliable at tool calling; small and local models do the work themselves.
+- **Only capable models lead.** The helper tools are offered only to models with the `helpers` feature. Helpers themselves may use a cheaper tier, which keeps cost down: a strong model plans, cheaper ones do the parts.
+- **A clear warning for small models.** An agent whose model cannot lead helpers still works, doing everything itself. The developer, never the end user, gets one warning when the agent is created, e.g.: "llama-3.1-8b is fast and cheap but not reliable at splitting big tasks, so this agent will do all the work itself. For better results on big tasks, use the default model (nexalware/agent)." `helpers=0` silences it. If a run falls back mid-way to a model without the feature, it stops starting helpers and finishes with what it has.
 - **The owner decides too.** `[agents] helpers = 0` in `nexalware.toml` turns helpers off for every agent, or caps the number.
 - **Fresh context.** Each helper sees only its task, never the conversation or memory.
 - **Failures stay contained.** A failed helper returns an error answer; the agent can retry, try another way, or continue without it.
@@ -228,6 +233,25 @@ for event in agent.stream("Compare the solar market in Nigeria, Kenya and Ghana 
     elif event.kind == "progress":
         show_status(event.helpers)        # e.g. "2 of 3 done"
 ```
+
+**Without streaming.** `agent.run()` waits and returns the final answer, written to stand on its own, so a developer who shows only that loses nothing. The updates are still kept:
+
+```python
+reply = agent.run("Compare the solar market in Nigeria, Kenya and Ghana and recommend one.")
+print(reply.text)          # the complete answer
+reply.updates              # the updates the agent gave along the way
+reply.helpers              # each helper's task, outcome, time and cost
+
+agent.run(question, on_update=print)    # or receive updates as they come, without a loop
+```
+
+**Staying reliable with many helpers.** A team must not break because one part did:
+- **Each helper is isolated.** It has its own deadline, its own fallback across providers, and retries for passing errors. A failure becomes an answer the agent can use, never a crash of the run.
+- **Time and money are kept for the end.** The last part of the run's time and budget is reserved for the agent to combine the answers. When time runs short, unfinished helpers are cancelled and the agent answers with what it has, saying which parts are missing, instead of failing.
+- **Bursts are smoothed.** Helpers queue for `helpers` slots and for each provider's limits, and share rate-limit pauses and circuit breakers, so many helpers do not get a key blocked or all fail together.
+- **Clean stops.** Cancelling the agent, or the developer's program closing the stream, stops every helper and every waiting tool call.
+- **Every event is labelled** with its helper's run id, so updates, tool calls and approvals from helpers running at once never mix up.
+- **Tested for it.** Conformance scenarios with fake providers cover: a slow helper, a failing helper, every helper failing, a rate-limit burst, a fallback mid-helper, the budget running out, cancel mid-team, and many helpers at once. The engine's tests run with Go's race detector, and live tests run a real team on each provider.
 
 **Named specialists stay possible.** A developer who wants fixed specialists, each with its own instructions and model, passes them as tools (section 8): `tools=[researcher.as_tool("Finds facts.")]`. The agent can start several of them at once in the same way.
 
