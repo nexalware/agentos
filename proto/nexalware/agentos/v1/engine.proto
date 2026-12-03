@@ -494,10 +494,13 @@ message AgentEvent {
 // Fields:
 //   model: The model that leads the run; it may change on fallback.
 //   helpers: Helpers allowed at once; 0 when off or the model cannot lead them.
+//   advice: Plain words for the developer, never the end user, e.g. that the model cannot
+//     lead helpers and what to use instead; empty when there is nothing to say.
 message RunStarted {
   string run_id = 1;
   string model = 2;
   int32 helpers = 3;
+  string advice = 4;
 }
 
 // ProgressKind is what happened.

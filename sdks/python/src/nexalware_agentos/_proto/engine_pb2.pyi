@@ -539,14 +539,16 @@ class AgentEvent(_message.Message):
     def __init__(self, started: _Optional[_Union[RunStarted, _Mapping]] = ..., text: _Optional[_Union[TextDelta, _Mapping]] = ..., progress: _Optional[_Union[Progress, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallRequested, _Mapping]] = ..., approval: _Optional[_Union[ApprovalRequired, _Mapping]] = ..., completed: _Optional[_Union[RunCompleted, _Mapping]] = ...) -> None: ...
 
 class RunStarted(_message.Message):
-    __slots__ = ("run_id", "model", "helpers")
+    __slots__ = ("run_id", "model", "helpers", "advice")
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     MODEL_FIELD_NUMBER: _ClassVar[int]
     HELPERS_FIELD_NUMBER: _ClassVar[int]
+    ADVICE_FIELD_NUMBER: _ClassVar[int]
     run_id: str
     model: str
     helpers: int
-    def __init__(self, run_id: _Optional[str] = ..., model: _Optional[str] = ..., helpers: _Optional[int] = ...) -> None: ...
+    advice: str
+    def __init__(self, run_id: _Optional[str] = ..., model: _Optional[str] = ..., helpers: _Optional[int] = ..., advice: _Optional[str] = ...) -> None: ...
 
 class Progress(_message.Message):
     __slots__ = ("kind", "run_id", "parent_run_id", "task", "tool", "message")

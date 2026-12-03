@@ -146,10 +146,12 @@ func (r *Router) Plan(model string, needs Needs, fallbacks []string, allowDowngr
 	var requested ChatModel
 	var known bool
 	rank := 0
-	if prefix == AliasProvider {
+	if model == AgentAlias {
+		chosen = append(r.forAgents(needs), r.explicit(fallbacks, 0, needs)...)
+	} else if prefix == AliasProvider {
 		tier := Tier(rest)
 		if tier.rank() == 0 {
-			return nil, modelNotFound("unknown alias %q; use nexalware/frontier, nexalware/standard or nexalware/small", model)
+			return nil, modelNotFound("unknown alias %q; use nexalware/agent, nexalware/frontier, nexalware/standard or nexalware/small", model)
 		}
 		rank = tier.rank()
 		chosen = append(r.fromCatalog(rank, needs, allowDowngrade), r.explicit(fallbacks, rank, needs)...)
@@ -234,6 +236,23 @@ func (r *Router) fromCatalog(rank int, needs Needs, allowDowngrade bool) []candi
 	return chosen
 }
 
+// forAgents lists the models behind nexalware/agent: those that lead helpers well, then any that call
+// tools, each group by tier from standard up to frontier and then small.
+func (r *Router) forAgents(needs Needs) []candidate {
+	var chosen []candidate
+	for _, helpers := range []bool{true, false} {
+		for _, tier := range []Tier{TierStandard, TierFrontier, TierSmall} {
+			for _, m := range r.catalog.Chat {
+				if m.Tier == tier && m.Has(FeatureTools) && m.Has(FeatureHelpers) == helpers &&
+					r.Usable(m) && needs.unmetBy(m) == "" {
+					chosen = append(chosen, candidate{model: m.Model})
+				}
+			}
+		}
+	}
+	return chosen
+}
+
 // explicit filters a caller's or operator's list.
 func (r *Router) explicit(names []string, rank int, needs Needs) []candidate {
 	var chosen []candidate
@@ -277,6 +296,9 @@ func (r *Router) whyAlone(model string, known bool, requested ChatModel, needs N
 	}
 	if !known && prefix != AliasProvider {
 		return "the model is not in the catalog; add it there or send fallback models"
+	}
+	if model == AgentAlias {
+		return "only one configured model in the catalog calls tools; add a key for another provider"
 	}
 	tier := Tier(rest)
 	if known {

@@ -3359,11 +3359,14 @@ func (*AgentEvent_Completed) isAgentEvent_Event() {}
 //
 //	model: The model that leads the run; it may change on fallback.
 //	helpers: Helpers allowed at once; 0 when off or the model cannot lead them.
+//	advice: Plain words for the developer, never the end user, e.g. that the model cannot
+//	  lead helpers and what to use instead; empty when there is nothing to say.
 type RunStarted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	Helpers       int32                  `protobuf:"varint,3,opt,name=helpers,proto3" json:"helpers,omitempty"`
+	Advice        string                 `protobuf:"bytes,4,opt,name=advice,proto3" json:"advice,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3417,6 +3420,13 @@ func (x *RunStarted) GetHelpers() int32 {
 		return x.Helpers
 	}
 	return 0
+}
+
+func (x *RunStarted) GetAdvice() string {
+	if x != nil {
+		return x.Advice
+	}
+	return ""
 }
 
 // Progress says what is happening, in plain words fit for the end user.
@@ -4152,12 +4162,13 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\ttool_call\x18\x04 \x01(\v2'.nexalware.agentos.v1.ToolCallRequestedH\x00R\btoolCall\x12D\n" +
 	"\bapproval\x18\x05 \x01(\v2&.nexalware.agentos.v1.ApprovalRequiredH\x00R\bapproval\x12B\n" +
 	"\tcompleted\x18\x06 \x01(\v2\".nexalware.agentos.v1.RunCompletedH\x00R\tcompletedB\a\n" +
-	"\x05event\"S\n" +
+	"\x05event\"k\n" +
 	"\n" +
 	"RunStarted\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x18\n" +
-	"\ahelpers\x18\x03 \x01(\x05R\ahelpers\"\xbf\x01\n" +
+	"\ahelpers\x18\x03 \x01(\x05R\ahelpers\x12\x16\n" +
+	"\x06advice\x18\x04 \x01(\tR\x06advice\"\xbf\x01\n" +
 	"\bProgress\x126\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\".nexalware.agentos.v1.ProgressKindR\x04kind\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\"\n" +

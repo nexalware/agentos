@@ -11,6 +11,7 @@ import queue
 import re
 import sys
 import threading
+import warnings
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from nexalware_agentos.models import ImageInput, Labels, Message, Usage, _labels
 
 __all__ = [
     "Agent",
+    "AgentAdvice",
     "AgentEvent",
     "AgentReply",
     "AgentRun",
@@ -35,6 +37,7 @@ __all__ = [
 ]
 
 T = TypeVar("T")
+_MAX_HELPERS = 16
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _TOOL_WORKERS = 8
 _MAX_ERROR = 2000
@@ -48,6 +51,14 @@ _PROGRESS = {
     pb.PROGRESS_KIND_MESSAGE_RECEIVED: "message_received",
     pb.PROGRESS_KIND_MESSAGE_REFUSED: "message_refused",
 }
+
+
+class AgentAdvice(UserWarning):
+    """Advice for the developer about an agent, e.g. that its model cannot lead helpers.
+
+    It is shown once per agent and never reaches the people using your app. Hide it with
+    ``warnings.filterwarnings("ignore", category=AgentAdvice)``, or follow the advice.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,10 +192,13 @@ class Agent:
     """An agent: a model that calls your tools in a loop until it can answer.
 
     Args:
-        model: A model or tier; ``nexalware/standard`` by default.
+        model: A model or tier; by default ``nexalware/agent``, models that are good at
+            using tools and splitting big tasks among helpers.
         instructions: How the agent should behave, e.g. its role and tone.
         tools: Functions it may call; plain functions or :func:`tool`.
         name: Names the agent in logs and usage records.
+        helpers: How many helpers the agent may run at once for big tasks, at most 16;
+            0 turns them off and hides the advice about models that cannot lead them.
         max_steps: Model calls per message; the engine's default is 8.
         timeout: Seconds for the whole run; the engine's default is 120.
         max_cost_usd: Stop the run before it costs more; models without a price are skipped.
@@ -202,6 +216,7 @@ class Agent:
         instructions: str = "",
         tools: Sequence[Callable[..., Any] | Tool] = (),
         name: str = "agent",
+        helpers: int = 4,
         max_steps: int | None = None,
         timeout: float | None = None,
         max_cost_usd: float | None = None,
@@ -210,7 +225,11 @@ class Agent:
     ) -> None:
         if not _NAME.match(name):
             raise ValueError("name must be 1-64 letters, digits, - or _")
+        if not 0 <= helpers <= _MAX_HELPERS:
+            raise ValueError(f"helpers must be between 0 and {_MAX_HELPERS}")
         self.name = name
+        self.helpers = helpers
+        self._advised = False
         self.model = model
         self.instructions = instructions
         self.max_steps = max_steps
@@ -347,9 +366,20 @@ class Agent:
         call = engine.bidi("RunAgent", _outgoing(outbox), pb.AgentEvent, timeout)
         return AgentRun(self, call, outbox, want_events, labels or Labels(), loop)
 
+    def _advise(self, advice: str) -> None:
+        """Show the engine's advice to the developer once per agent."""
+        if advice and not self._advised:
+            self._advised = True
+            warnings.warn(advice, AgentAdvice, stacklevel=2)
+
     def _spec(self) -> pb.AgentSpec:
         """Describe the agent for the engine."""
-        spec = pb.AgentSpec(name=self.name, model=self.model or "", instructions=self.instructions)
+        spec = pb.AgentSpec(
+            name=self.name,
+            model=self.model or "",
+            instructions=self.instructions,
+            helpers=self.helpers,
+        )
         limits = pb.AgentLimits()
         if self.max_steps is not None:
             limits.max_steps = self.max_steps
@@ -464,6 +494,7 @@ class AgentRun(Generic[T]):
         kind = event.WhichOneof("event")
         if kind == "started":
             self.run_id, self.model = event.started.run_id, event.started.model
+            self._agent._advise(event.started.advice)
             return AgentEvent("started") if self._want_events else None
         if kind == "text":
             self.text += event.text.text

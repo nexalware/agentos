@@ -5,12 +5,14 @@ import dataclasses
 import enum
 import json
 import threading
+import warnings
 from typing import Literal
 
 import pytest
 
 from nexalware_agentos import (
     Agent,
+    AgentAdvice,
     Engine,
     Labels,
     NexalwareError,
@@ -21,6 +23,7 @@ from nexalware_agentos import (
 from nexalware_agentos._schema import parameters
 
 MODEL = "fake/echo-2026"
+pytestmark = pytest.mark.filterwarnings("ignore::nexalware_agentos.AgentAdvice")
 
 
 def calls(*pairs: tuple[str, dict[str, object]]) -> str:
@@ -273,3 +276,20 @@ def test_async_run_with_async_tool(engine: Engine) -> None:
     text, pieces = asyncio.run(main())
     assert text == "You said: hi" or text == "Hello from the fake"
     assert "".join(pieces) == 'Let me check.Got: "KANO"'
+
+
+def test_advice_reaches_the_developer_once(engine: Engine) -> None:
+    agent = Agent(MODEL, engine=engine)
+    with pytest.warns(AgentAdvice, match="not yet tested at splitting big tasks") as caught:
+        agent.run("hi")
+        agent.run("hi again")
+    assert len(caught) == 1
+    assert "nexalware/agent" in str(caught[0].message)
+
+
+def test_helpers_off_hides_the_advice(engine: Engine) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AgentAdvice)
+        Agent(MODEL, helpers=0, engine=engine).run("hi")
+    with pytest.raises(ValueError, match="between 0 and 16"):
+        Agent(MODEL, helpers=17)

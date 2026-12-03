@@ -44,6 +44,7 @@ type run struct {
 	events     chan *agentosv1.AgentEvent
 	clientDone chan struct{}
 	deadline   time.Time
+	advice     string
 
 	mu        sync.Mutex
 	pending   map[string]chan toolAnswer
@@ -81,6 +82,7 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 		deadline:   time.Now().Add(sp.timeout),
 		pending:    map[string]chan toolAnswer{},
 		costKnown:  true,
+		advice:     advice(sp, service.Router()),
 	}
 }
 
@@ -182,7 +184,7 @@ func (r *run) step(ctx context.Context, messages []models.Message) (models.Compl
 	if !r.started {
 		r.started = true
 		if err := r.emit(ctx, &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Started{
-			Started: &agentosv1.RunStarted{RunId: r.id, Model: stream.Model},
+			Started: &agentosv1.RunStarted{RunId: r.id, Model: stream.Model, Advice: r.advice},
 		}}); err != nil {
 			return models.Completion{}, err
 		}

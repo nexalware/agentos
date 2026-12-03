@@ -17,7 +17,9 @@ import (
 
 // Defaults and bounds of a run, from ADR 0004.
 const (
-	defaultModel        = "nexalware/standard"
+	defaultModel        = models.AgentAlias
+	defaultHelpers      = 4
+	maxHelpers          = 16
 	defaultMaxSteps     = 8
 	maxMaxSteps         = 100
 	defaultTimeout      = 120 * time.Second
@@ -47,6 +49,7 @@ type spec struct {
 	maxSteps     int
 	timeout      time.Duration
 	maxCost      float64
+	helpers      int
 	tools        map[string]tool
 	defs         []models.ToolDef
 }
@@ -68,6 +71,7 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 		instructions: a.GetInstructions(),
 		maxSteps:     defaultMaxSteps,
 		timeout:      defaultTimeout,
+		helpers:      defaultHelpers,
 		tools:        map[string]tool{},
 	}
 	if !namePattern.MatchString(s.name) {
@@ -78,6 +82,12 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 	}
 	if len(s.instructions) > maxInstructions {
 		return spec{}, bad("instructions must be at most %d bytes", maxInstructions)
+	}
+	if a.Helpers != nil {
+		if a.GetHelpers() < 0 || a.GetHelpers() > maxHelpers {
+			return spec{}, bad("helpers must be between 0 and %d", maxHelpers)
+		}
+		s.helpers = int(a.GetHelpers())
 	}
 	if a.GetMemory() {
 		return spec{}, bad("memory is not available yet")

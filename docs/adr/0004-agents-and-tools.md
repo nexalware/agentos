@@ -84,7 +84,7 @@ The catalog gets a `features` list, each tested before it is set, like `min_imag
 - `tools`: the model calls tools reliably. A run with tools only routes to these models.
 - `helpers`: the model also splits work and leads helpers well (section 9).
 
-A new alias, `nexalware/agent`, picks the best usable model with both features, with fallback among them. It is the default model of `Agent`, so an agent can lead helpers without the developer choosing a model.
+A new alias, `nexalware/agent`, picks a usable model with both features, with fallback among them: standard tier first, because these models are proven to lead well at a lower cost, then frontier, then small. After them come models with only `tools`, so the alias works on any setup with a tool-capable model; such a run simply does its work without helpers. It is the default model of `Agent`, so an agent can lead helpers without the developer choosing a model.
 
 ### 4. Limits, enforced by the engine
 
@@ -211,7 +211,7 @@ The developer writes no workers and no team. Helpers are on by default (`helpers
 - **Helpers do not start helpers.** One level only, so the number of agents is always bounded by `helpers`.
 - **Shared budget.** Every helper's cost counts against the agent's `max_cost_usd`, and all share its `timeout_seconds`. Starting a helper is refused once the budget left is too small.
 - **Only capable models lead.** The helper tools are offered only to models with the `helpers` feature. Helpers themselves may use a cheaper tier, which keeps cost down: a strong model plans, cheaper ones do the parts.
-- **A clear warning for small models.** An agent whose model cannot lead helpers still works, doing everything itself. The developer, never the end user, gets one warning when the agent is created, e.g.: "llama-3.1-8b is fast and cheap but not reliable at splitting big tasks, so this agent will do all the work itself. For better results on big tasks, use the default model (nexalware/agent)." `helpers=0` silences it. If a run falls back mid-way to a model without the feature, it stops starting helpers and finishes with what it has.
+- **A clear warning for small models.** An agent whose model cannot lead helpers still works, doing everything itself. The engine sends this advice in the run's first event (`RunStarted.advice`), and the SDK shows it to the developer, never the end user, once per agent as a warning, e.g.: "llama-3.1-8b is fast and cheap but not reliable at splitting big tasks, so this agent will do all the work itself. For better results on big tasks, use the default model (nexalware/agent)." `helpers=0` silences it. If a run falls back mid-way to a model without the feature, it stops starting helpers and finishes with what it has.
 - **The owner decides too.** `[agents] helpers = 0` in `nexalware.toml` turns helpers off for every agent, or caps the number.
 - **Fresh context.** Each helper sees only its task, never the conversation or memory.
 - **Failures stay contained.** A failed helper returns an error answer; the agent can retry, try another way, or continue without it.

@@ -5,6 +5,7 @@ from nexalware_agentos._engine import Engine
 from nexalware_agentos._status import EngineStatus, status
 from nexalware_agentos.agents import (
     Agent,
+    AgentAdvice,
     AgentEvent,
     AgentReply,
     AgentRun,
@@ -20,6 +21,7 @@ from nexalware_agentos.models import Image, Labels, Message, Reply, Usage
 
 __all__ = [
     "Agent",
+    "AgentAdvice",
     "AgentEvent",
     "AgentReply",
     "AgentRun",

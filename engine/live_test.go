@@ -45,7 +45,7 @@ func TestLiveAgentRuns(t *testing.T) {
 	if environment["ANTHROPIC_API_KEY"] != "" {
 		chosen = append(chosen, "anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5")
 	}
-	chosen = append(chosen, "nexalware/standard")
+	chosen = append(chosen, "nexalware/standard", "nexalware/agent")
 	var wg sync.WaitGroup
 	for _, model := range chosen {
 		wg.Add(1)

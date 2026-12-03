@@ -37,6 +37,13 @@ tier = "standard"
 context_window = 100_000
 features = ["tools"]
 price = { input = 1, output = 2 }
+
+[[chat]]
+model = "alpha/s"
+tier = "small"
+context_window = 100_000
+features = ["tools"]
+price = { input = 1, output = 2 }
 `
 
 type reply func(req models.Request) (models.Completion, error)
@@ -776,5 +783,65 @@ func TestANewMessageGetsFreshSteps(t *testing.T) {
 
 	if out.err != nil || out.completed.GetText() != "Out of steps." || len(h.alpha.requests()) != 3 {
 		t.Fatalf("out = %+v, requests %d", out, len(h.alpha.requests()))
+	}
+}
+
+func TestDefaultModelIsTheAgentAlias(t *testing.T) {
+	h := newHarness(t, say("Hi."), say("unused"))
+	a := agentSpec("helper")
+	a.Model = ""
+
+	out := drive(start(t, t.Context(), h, a, "Hi"), nil)
+
+	if out.err != nil || out.completed.GetText() != "Hi." {
+		t.Fatalf("out = %+v", out)
+	}
+	if started := out.events[0].GetStarted(); started.GetModel() != "alpha/m" || started.GetAdvice() != "" {
+		t.Fatalf("started = %v", started)
+	}
+}
+
+func TestAdviceWhenTheModelCannotLeadHelpers(t *testing.T) {
+	h := newHarness(t, say("Hi."), say("unused"))
+	zero := int32(0)
+	cases := []struct {
+		name    string
+		model   string
+		helpers *int32
+		want    string
+	}{
+		{"tier without leaders", "nexalware/standard", nil, "The nexalware/standard models are not yet tested at splitting big tasks"},
+		{"small catalog model", "alpha/s", nil, "alpha/s is fast and cheap but not reliable at splitting big tasks"},
+		{"unknown model", "alpha/custom", nil, "alpha/custom is not yet tested"},
+		{"helpers off", "alpha/s", &zero, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := agentSpec("helper")
+			a.Model, a.Helpers = c.model, c.helpers
+
+			out := drive(start(t, t.Context(), h, a, "Hi"), nil)
+
+			advice := out.events[0].GetStarted().GetAdvice()
+			if out.err != nil || !strings.HasPrefix(advice, c.want) || (c.want == "") != (advice == "") {
+				t.Fatalf("advice = %q, err = %v", advice, out.err)
+			}
+			if c.want != "" && !strings.Contains(advice, "nexalware/agent") {
+				t.Fatalf("advice does not name the better model: %q", advice)
+			}
+		})
+	}
+}
+
+func TestHelpersOutOfRangeAreRefused(t *testing.T) {
+	h := newHarness(t, say("Hi."), say("unused"))
+	many := int32(17)
+	a := agentSpec("helper")
+	a.Helpers = &many
+
+	out := drive(start(t, t.Context(), h, a, "Hi"), nil)
+
+	if status.Code(out.err) != codes.InvalidArgument || !strings.Contains(out.err.Error(), "helpers must be between 0 and 16") {
+		t.Fatalf("err = %v", out.err)
 	}
 }

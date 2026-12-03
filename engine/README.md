@@ -123,7 +123,7 @@ The kit passes on only the messages of its own errors (`driverkit.Rejected`, `Ra
 
 How the models module behaves:
 
-- **Tiers and catalog:** `nexalware/frontier`, `nexalware/standard`, `nexalware/small`; the built-in catalog is `internal/modules/models/catalog.toml`. Each chat model lists its `features`, set only after live tests (`tools`: it calls tools reliably), and its `price` in USD per million tokens, from the provider's pricing page. `make live` runs the live tests with the keys in your environment; it costs a little.
+- **Tiers and catalog:** `nexalware/frontier`, `nexalware/standard`, `nexalware/small`, and `nexalware/agent` for agents (models that lead helpers well, then any that call tools); the built-in catalog is `internal/modules/models/catalog.toml`. Each chat model lists its `features`, set only after live tests (`tools`: it calls tools reliably), and its `price` in USD per million tokens, from the provider's pricing page. `make live` runs the live tests with the keys in your environment; it costs a little.
 - **Fallback:** same tier only unless `allow_downgrade`; skips models that cannot take the request (images, image size, stop sequences, output length, context).
 - **Limits:** one deadline per request, a cap per attempt, circuit breakers per provider, rate-limit pauses per model with Retry-After.
 - **Streaming:** fallback only before the first text; afterwards a failure ends the stream. Cancelling the call closes the provider connection.

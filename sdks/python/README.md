@@ -5,7 +5,7 @@ Nexalware AgentOS is an open-source agent OS. A small engine runs on your own ma
 This preview (0.1) contains the **models** module:
 
 - one API for OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint
-- quality tiers: `nexalware/frontier`, `nexalware/standard` and `nexalware/small`
+- quality tiers: `nexalware/frontier`, `nexalware/standard` and `nexalware/small`, plus `nexalware/agent` for agents
 - automatic fallback to another model of the same quality, so the conversation continues
 - circuit breakers and rate-limit pauses for each provider
 - streaming that stops billing when you stop reading
@@ -182,6 +182,8 @@ for text in run:
 ```
 
 `run.cancel()` stops a run you no longer need. `stream(..., events=True)` gives every step of the run, such as tool calls and progress messages, for apps that show them.
+
+With no model given, an agent uses `nexalware/agent`: models that are good with tools and at splitting big tasks among helpers. If you pick a model that cannot lead helpers, you get a one-time `AgentAdvice` warning saying so; your users never see it, and `helpers=0` hides it.
 
 Limits keep every run in check: `max_steps`, `timeout` and `max_cost_usd`. Use `tool(fn, parallel=False)` for a function that must never run twice at the same time, and give a tool a `ToolContext` parameter to know which user and conversation it is working for.
 

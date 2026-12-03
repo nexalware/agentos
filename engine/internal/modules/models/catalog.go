@@ -14,6 +14,9 @@ import (
 // AliasProvider is the reserved prefix of tier aliases such as "nexalware/standard".
 const AliasProvider = "nexalware"
 
+// AgentAlias picks models that call tools and lead helpers well; it is the default model of agents.
+const AgentAlias = AliasProvider + "/agent"
+
 //go:embed catalog.toml
 var builtinCatalog []byte
 
