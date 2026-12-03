@@ -5,11 +5,11 @@
 [![PyPI](https://img.shields.io/pypi/v/nexalware-agentos?label=pypi)](https://pypi.org/project/nexalware-agentos/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-AgentOS is a small engine that runs on your machine, server or board. You install the SDK for your language and call it from your code; the engine does the heavy lifting in the background.
+AgentOS is a small engine that runs on your machine, server or board. You use it by installing the SDK in the language of your choice and calling it from your code. With it, you build agents that think, use tools, remember and run long workflows.
 
-**Build agents that think, use tools, remember and run long workflows.** AgentOS gives them a solid base: every major AI model (OpenAI, Anthropic, Groq, or free local models with Ollama) behind one simple API, automatic switching to another model when one fails, and text, images and voice built in.
+The engine does the heavy lifting in the background. It connects to every major AI model (OpenAI, Anthropic, Groq, or free local models with Ollama), switches to another model when one fails, and handles text, images and voice through one simple API.
 
-**Your keys, prompts and data stay with you.** The engine runs on your own hardware and talks to AI providers directly. Nothing passes through Nexalware: no account, no hosted service, no middleman.
+**Your keys, prompts and data stay with you and never pass through Nexalware.**
 
 ```bash
 pip install nexalware-agentos
@@ -19,7 +19,7 @@ pip install nexalware-agentos
 
 *Meet Alisa: you talk to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)*
 
-> **Early preview.** Models, images, voice and custom drivers are ready today, with the Python SDK. Agents, tools, memory and workflows are being added now, followed by the TypeScript and Go SDKs.
+> **Early preview.** Models, images, voice and drivers work today with the Python SDK. Agents, tools, memory and workflows are coming next, followed by the TypeScript and Go SDKs.
 
 ## What you get
 
