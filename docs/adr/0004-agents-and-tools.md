@@ -35,6 +35,8 @@ rpc RunAgent(stream AgentClientMessage) returns (stream AgentServerMessage);
 - `RunStarted`
 - `ToolCallRequested`: a call id, the tool name, JSON arguments and an idempotency key
 - `ApprovalRequired`
+- `TextDelta`: the agent's words as they are written, both its updates along the way and its final answer
+- `Progress`: what is happening, in plain words: a helper started, finished or failed; a tool is running
 - `RunCompleted`: the text, steps, usage and cost
 - `RunFailed`: a stable error code
 
@@ -205,6 +207,28 @@ The developer writes no workers and no team. Helpers are on by default (`helpers
 - **Tools run in parallel in the SDK too.** The SDK runs tool calls from different helpers at the same time (threads, or `async` functions). A tool that must not run twice at once is marked `parallel=False`.
 - **Seeing what happened.** Each helper has its own `run_id` and its agent's as `parent_run_id`, so the owner sees a tree with a timeline and the cost of each helper.
 
+**Keeping the user informed.** While helpers work, the agent talks to the user the way a person leading a team would:
+
+```
+I've split this into three parts and started a helper for each: Nigeria, Kenya and Ghana.
+Kenya is done: the market grew about 30% last year, mostly home systems. Still waiting for Nigeria and Ghana.
+Nigeria is done: the biggest market, but import costs are high. Still waiting for Ghana.
+All three are back. My recommendation is Kenya, because...
+```
+
+- **Updates as answers arrive.** After each `next_result`, the agent tells the user what that helper found and who it is still waiting for, then waits for the next. Its words stream as `TextDelta`; the engine's instructions ask for this and keep each update short.
+- **Status beside the words.** `Progress` events say which helpers started, finished or failed, so an app can show a list or progress bar, and Alisa can say "one moment" or read updates aloud.
+- **Plain words only.** A failed helper shows as "I couldn't finish the Ghana part"; the technical reason goes to the owner's log, never to the user.
+- **The final answer streams too,** word by word, after the last update.
+
+```python
+for event in agent.stream("Compare the solar market in Nigeria, Kenya and Ghana and recommend one."):
+    if event.kind == "text":
+        print(event.text, end="", flush=True)
+    elif event.kind == "progress":
+        show_status(event.helpers)        # e.g. "2 of 3 done"
+```
+
 **Named specialists stay possible.** A developer who wants fixed specialists, each with its own instructions and model, passes them as tools (section 8): `tools=[researcher.as_tool("Finds facts.")]`. The agent can start several of them at once in the same way.
 
 **Workflows or helpers:** helpers are decided at run time and last minutes. A fixed split that must survive restarts is a workflow with `ctx.parallel` ([ADR 0006](0006-workflows.md)), whose steps can be agents with helpers.
@@ -214,7 +238,6 @@ The developer writes no workers and no team. Helpers are on by default (`helpers
 - `knowledge=` (RAG)
 - `handover=`
 - structured output (`output=`)
-- streaming the final text word by word
 - durable runs and approvals
 - workflows ([ADR 0006](0006-workflows.md))
 - tools as out-of-process drivers (the extensibility ADR)
