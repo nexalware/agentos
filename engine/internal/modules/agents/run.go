@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
+	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
 
@@ -43,7 +44,9 @@ type run struct {
 	log        *slog.Logger
 	events     chan *agentosv1.AgentEvent
 	clientDone chan struct{}
-	deadline   time.Time
+	clock      *clock
+	actionLog  *actions.Log
+	sensitive  sensitiveState
 	advice     string
 	history    []models.Message
 	transcript []models.Message
@@ -82,7 +85,7 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 		log:        log.With("run", id, "agent", sp.name),
 		events:     make(chan *agentosv1.AgentEvent, 64),
 		clientDone: make(chan struct{}),
-		deadline:   time.Now().Add(sp.timeout),
+		clock:      newClock(sp.timeout),
 		pending:    map[string]chan toolAnswer{},
 		costKnown:  true,
 		advice:     advice(sp, service.Router()),
@@ -108,7 +111,7 @@ func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.Run
 		if r.spec.maxCost > 0 && r.cost >= r.spec.maxCost {
 			return nil, models.Fail(models.CodeLimitExceeded, "the run reached max_cost_usd ($%.4f)", r.spec.maxCost)
 		}
-		forced := local > 1 && (local == r.spec.maxSteps || time.Until(r.deadline) < reserve)
+		forced := local > 1 && (local == r.spec.maxSteps || r.clock.left() < reserve)
 		final := forced || local == r.spec.maxSteps
 		if forced {
 			messages = append(messages, models.Message{Role: models.RoleUser, Parts: []models.Part{{Text: finalNote}}})
@@ -354,9 +357,19 @@ func (r *run) account(model string, c models.Completion) {
 	r.cost += entry.Price.Cost(c.Usage)
 }
 
-// runTools checks every call, runs the valid ones at the same time, and returns their results in order.
+// pendingCall is a checked call of a sensitive tool, waiting its turn.
+type pendingCall struct {
+	index     int
+	call      models.ToolCall
+	tool      tool
+	arguments string
+}
+
+// runTools checks every call, runs the valid ones at the same time, except sensitive ones, which run
+// one after another in order, and returns the results in order.
 func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Message {
 	results := make([]models.Message, len(calls))
+	var sensitive []pendingCall
 	var wg sync.WaitGroup
 	for i, c := range calls {
 		t, known := r.spec.tools[c.Name]
@@ -374,32 +387,70 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 			continue
 		}
 		r.toolCalls++
+		if t.sensitive() {
+			sensitive = append(sensitive, pendingCall{i, c, t, arguments})
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			results[i] = r.callTool(ctx, c, arguments)
 		}()
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for _, p := range sensitive {
+			results[p.index] = r.sensitiveCall(ctx, p.call, p.tool, p.arguments)
+		}
+	}()
 	wg.Wait()
 	return results
 }
 
-// callTool asks the SDK to run one tool and waits for its answer, its deadline, or the end of the run.
+// ending is how a call to the SDK ended.
+type ending int
+
+// Outcomes of a call.
+const (
+	answered ending = iota
+	reportedError
+	noAnswer
+)
+
+// callTool asks the SDK to run one tool and returns its result for the model.
 func (r *run) callTool(ctx context.Context, c models.ToolCall, arguments string) models.Message {
+	a, how, why := r.dispatch(ctx, c, arguments, "", "")
+	switch how {
+	case answered:
+		return toolOutput(c, a.output)
+	case reportedError:
+		return toolError(c, a.err)
+	}
+	return toolError(c, why)
+}
+
+// dispatch asks the SDK to run one tool and waits for its answer, its deadline, or the end of the run;
+// an empty key is derived from the call.
+func (r *run) dispatch(ctx context.Context, c models.ToolCall, arguments, actionID, key string) (toolAnswer, ending, string) {
 	callID, answer := r.register()
 	defer r.unregister(callID)
-	wait := min(toolTimeout, time.Until(r.deadline))
+	if key == "" {
+		key = idempotencyKey(r.id, callID)
+	}
+	wait := min(toolTimeout, r.clock.left())
 	request := &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_ToolCall{ToolCall: &agentosv1.ToolCallRequested{
 		CallId:         callID,
 		RunId:          r.id,
 		Tool:           c.Name,
 		ArgumentsJson:  arguments,
-		IdempotencyKey: idempotencyKey(r.id, callID),
+		IdempotencyKey: key,
 		TimeoutSeconds: wait.Seconds(),
+		ActionId:       actionID,
 	}}}
 	r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_STARTED, c.Name, "Using "+c.Name)
 	if err := r.emit(ctx, request); err != nil {
-		return toolError(c, "the run ended before the tool could run")
+		return toolAnswer{}, noAnswer, "the run ended before the tool could be asked to run"
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
@@ -407,16 +458,16 @@ func (r *run) callTool(ctx context.Context, c models.ToolCall, arguments string)
 	case a := <-answer:
 		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, "Finished "+c.Name)
 		if a.err != "" {
-			return toolError(c, a.err)
+			return a, reportedError, ""
 		}
-		return toolOutput(c, a.output)
+		return a, answered, ""
 	case <-timer.C:
 		r.log.Warn("tool did not answer in time", "tool", c.Name, "timeout_seconds", wait.Seconds())
-		return toolError(c, "the tool did not answer in time")
+		return toolAnswer{}, noAnswer, "the tool did not answer in time"
 	case <-r.clientDone:
-		return toolError(c, "the tool could not run because the program that runs it stopped")
+		return toolAnswer{}, noAnswer, "the program that runs the tool stopped before it answered"
 	case <-ctx.Done():
-		return toolError(c, "the run ended before the tool answered")
+		return toolAnswer{}, noAnswer, "the run ended before the tool answered"
 	}
 }
 

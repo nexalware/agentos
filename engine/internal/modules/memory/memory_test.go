@@ -12,6 +12,7 @@ import (
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/storage"
 )
 
 func user(text string) models.Message {
@@ -31,14 +32,22 @@ func turnWithTool(question string) []models.Message {
 	}
 }
 
-func sqliteStore(t *testing.T, keep int) *Store {
+func openStore(t *testing.T, cfg storage.Config, keep int) *Store {
 	t.Helper()
-	s, err := openSQLite(t.Context(), filepath.Join(t.TempDir(), "sub", "agentos.db"), keep)
+	db, err := storage.Open(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
-	return s
+	if err := prepare(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return &Store{db: db, keep: keep}
+}
+
+func sqliteStore(t *testing.T, keep int) *Store {
+	t.Helper()
+	return openStore(t, storage.Config{Kind: storage.SQLite, Path: filepath.Join(t.TempDir(), "sub", "agentos.db")}, keep)
 }
 
 // stores returns SQLite always, and Postgres when NEXALWARE_TEST_POSTGRES_URL is set.
@@ -46,14 +55,10 @@ func stores(t *testing.T, keep int) map[string]*Store {
 	t.Helper()
 	all := map[string]*Store{"sqlite": sqliteStore(t, keep)}
 	if url := os.Getenv("NEXALWARE_TEST_POSTGRES_URL"); url != "" {
-		s, err := openPostgres(t.Context(), url, keep)
-		if err != nil {
+		s := openStore(t, storage.Config{Kind: storage.Postgres, URL: url}, keep)
+		if _, err := s.db.SQL.Exec(`DELETE FROM agentos_memory`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.db.Exec(`DELETE FROM agentos_memory`); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { s.Close() })
 		all["postgres"] = s
 	}
 	return all
@@ -157,11 +162,11 @@ func TestRunsOnOneThreadSaveTogether(t *testing.T) {
 
 func TestSQLiteFileIsPrivate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x", "agentos.db")
-	s, err := openSQLite(t.Context(), path, 10)
+	db, err := storage.Open(t.Context(), storage.Config{Kind: storage.SQLite, Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer db.Close()
 	for _, p := range []string{path, filepath.Dir(path)} {
 		info, err := os.Stat(p)
 		if err != nil {

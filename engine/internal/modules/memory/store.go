@@ -3,27 +3,20 @@ package memory
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
-	_ "modernc.org/sqlite"
-
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/storage"
 )
 
 // Store kinds.
 const (
-	StoreSQLite   = "sqlite"
-	StorePostgres = "postgres"
-	StoreNone     = "none"
+	StoreSQLite   = storage.SQLite
+	StorePostgres = storage.Postgres
+	StoreNone     = storage.None
 )
 
 // loadLimit is how many of a thread's newest messages are read for one run.
@@ -32,15 +25,14 @@ const loadLimit = 2_000
 // imageNote stands in for an image, which memory does not keep.
 const imageNote = "[An image was shared here; images are not kept in memory.]"
 
-// Store saves and loads thread histories in a SQL database.
+// Store saves and loads thread histories in the owner's database.
 //
 // Fields:
 //
 //	keep: The newest messages kept per thread; older ones are deleted when new ones are saved.
 type Store struct {
-	db       *sql.DB
-	postgres bool
-	keep     int
+	db   *storage.DB
+	keep int
 }
 
 // record is one message as stored: text only, never image bytes.
@@ -73,71 +65,17 @@ const schema = `CREATE TABLE IF NOT EXISTS agentos_memory (
 	PRIMARY KEY (agent, thread, seq)
 )`
 
-// openSQLite opens or creates a SQLite file that only the engine's user can read.
-func openSQLite(ctx context.Context, path string, keep int) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("memory: create the folder for %s: %w", path, err)
+// prepare creates the memory table when it is missing.
+func prepare(ctx context.Context, db *storage.DB) error {
+	if _, err := db.SQL.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("prepare the memory table: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("memory: open %s: %w", path, err)
-	}
-	f.Close()
-	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate"
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, fmt.Errorf("memory: open %s: %w", path, err)
-	}
-	return prepare(ctx, db, false, keep)
-}
-
-// openPostgres connects to Postgres; the address comes from .env, never nexalware.toml.
-func openPostgres(ctx context.Context, url string, keep int) (*Store, error) {
-	db, err := sql.Open("pgx", url)
-	if err != nil {
-		return nil, errors.New("memory: the Postgres address is not valid")
-	}
-	db.SetMaxOpenConns(16)
-	return prepare(ctx, db, true, keep)
-}
-
-// prepare checks the connection and creates the table when it is missing.
-func prepare(ctx context.Context, db *sql.DB, postgres bool, keep int) (*Store, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	if _, err := db.ExecContext(ctx, schema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("memory: prepare the store: %w", err)
-	}
-	return &Store{db: db, postgres: postgres, keep: keep}, nil
-}
-
-// Close releases the database.
-func (s *Store) Close() error {
-	return s.db.Close()
-}
-
-// query rewrites ? placeholders as $1, $2, ... for Postgres.
-func (s *Store) query(q string) string {
-	if !s.postgres {
-		return q
-	}
-	var b strings.Builder
-	n := 0
-	for _, r := range q {
-		if r == '?' {
-			n++
-			b.WriteString("$" + strconv.Itoa(n))
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
+	return nil
 }
 
 // Load returns a thread's newest messages, oldest first, starting at a message from the user.
 func (s *Store) Load(ctx context.Context, agent, thread string) ([]models.Message, error) {
-	rows, err := s.db.QueryContext(ctx, s.query(
+	rows, err := s.db.SQL.QueryContext(ctx, s.db.Q(
 		`SELECT message FROM agentos_memory WHERE agent = ? AND thread = ? ORDER BY seq DESC LIMIT ?`),
 		agent, thread, loadLimit)
 	if err != nil {
@@ -171,23 +109,23 @@ func (s *Store) Append(ctx context.Context, agent, thread string, messages []mod
 	if len(messages) == 0 {
 		return nil
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.SQL.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("memory: save: %w", err)
 	}
 	defer tx.Rollback()
-	if s.postgres {
+	if s.db.Postgres {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || '/' || $2, 0))`, agent, thread); err != nil {
 			return fmt.Errorf("memory: save: %w", err)
 		}
 	}
 	var last int64
-	if err := tx.QueryRowContext(ctx, s.query(
+	if err := tx.QueryRowContext(ctx, s.db.Q(
 		`SELECT COALESCE(MAX(seq), 0) FROM agentos_memory WHERE agent = ? AND thread = ?`), agent, thread).Scan(&last); err != nil {
 		return fmt.Errorf("memory: save: %w", err)
 	}
 	now := time.Now().UnixMilli()
-	insert := s.query(`INSERT INTO agentos_memory (agent, thread, seq, message, created_ms) VALUES (?, ?, ?, ?, ?)`)
+	insert := s.db.Q(`INSERT INTO agentos_memory (agent, thread, seq, message, created_ms) VALUES (?, ?, ?, ?, ?)`)
 	for i, m := range messages {
 		raw, err := json.Marshal(recordOf(m))
 		if err != nil {
@@ -198,7 +136,7 @@ func (s *Store) Append(ctx context.Context, agent, thread string, messages []mod
 		}
 	}
 	newest := last + int64(len(messages))
-	if _, err := tx.ExecContext(ctx, s.query(
+	if _, err := tx.ExecContext(ctx, s.db.Q(
 		`DELETE FROM agentos_memory WHERE agent = ? AND thread = ? AND seq <= ?`), agent, thread, newest-int64(s.keep)); err != nil {
 		return fmt.Errorf("memory: save: %w", err)
 	}
@@ -214,7 +152,7 @@ func (s *Store) Forget(ctx context.Context, agent, thread string) (int64, error)
 	if agent != "" {
 		q, args = q+` AND agent = ?`, append(args, agent)
 	}
-	res, err := s.db.ExecContext(ctx, s.query(q), args...)
+	res, err := s.db.SQL.ExecContext(ctx, s.db.Q(q), args...)
 	if err != nil {
 		return 0, fmt.Errorf("memory: forget: %w", err)
 	}

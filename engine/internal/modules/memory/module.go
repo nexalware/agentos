@@ -6,13 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-	"sync"
 	"sync/atomic"
-	"time"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/storage"
 )
 
 // Defaults and bounds of the [memory] section.
@@ -24,13 +23,12 @@ const (
 	minKeep        = 10
 	maxKeep        = 100_000
 	maxThreadBytes = 256
-	retryAfter     = 30 * time.Second
 )
 
 var agentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // ErrOff is returned by Use when the owner turned memory off.
-var ErrOff = errors.New("memory is turned off on this engine")
+var ErrOff = storage.ErrOff
 
 // Settings is the [memory] section of nexalware.toml.
 //
@@ -47,35 +45,19 @@ type Settings struct {
 	MaxMessagesPerThread int    `toml:"max_messages_per_thread"`
 }
 
-// config is the resolved settings; two equal configs need no reconnect.
-type config struct {
-	store string
-	path  string
-	url   string
-	keep  int
-}
-
-// handle is an open store with the runs using it, so a replaced store closes only once they finish.
-type handle struct {
-	store   *Store
-	users   int
-	retired bool
-}
-
 // Module is the memory feature of the engine: it opens the owner's store and serves ForgetThread.
 type Module struct {
-	mu      sync.Mutex
-	cfg     config
-	current *handle
-	lastErr error
-	lastTry time.Time
-	log     atomic.Pointer[slog.Logger]
+	holder *storage.Holder
+	keep   atomic.Int64
+	log    atomic.Pointer[slog.Logger]
 }
 
 // NewModule creates the memory module.
 func NewModule() *Module {
 	m := &Module{}
 	m.log.Store(slog.New(slog.DiscardHandler))
+	m.holder = storage.NewHolder(moduleName, prepare, m.log.Load)
+	m.keep.Store(defaultKeep)
 	return m
 }
 
@@ -97,120 +79,36 @@ func (m *Module) Start(_ context.Context, env kernel.Env) error {
 
 // Reload applies new settings; runs already using the old store finish with it.
 func (m *Module) Reload(env kernel.Env) error {
-	cfg, err := resolve(env)
+	s, _ := env.Settings.(*Settings)
+	if s == nil {
+		s = &Settings{}
+	}
+	keep := s.MaxMessagesPerThread
+	if keep == 0 {
+		keep = defaultKeep
+	}
+	if keep < minKeep || keep > maxKeep {
+		return fmt.Errorf("memory.max_messages_per_thread must be between %d and %d", minKeep, maxKeep)
+	}
+	cfg, err := storage.Resolve(moduleName, s.Store, s.Path, s.URLEnv, defaultPath, defaultURLEnv, env.Getenv, true)
 	if err != nil {
 		return err
 	}
 	if env.Log != nil {
 		m.log.Store(env.Log)
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if cfg == m.cfg {
-		return nil
-	}
-	m.retire()
-	m.cfg, m.lastErr, m.lastTry = cfg, nil, time.Time{}
+	m.keep.Store(int64(keep))
+	m.holder.Configure(cfg)
 	return nil
-}
-
-// resolve checks the [memory] section and reads the Postgres address from the environment.
-func resolve(env kernel.Env) (config, error) {
-	s, _ := env.Settings.(*Settings)
-	if s == nil {
-		s = &Settings{}
-	}
-	cfg := config{store: s.Store, path: s.Path, keep: s.MaxMessagesPerThread}
-	if cfg.store == "" {
-		cfg.store = StoreSQLite
-	}
-	if cfg.keep == 0 {
-		cfg.keep = defaultKeep
-	}
-	if cfg.keep < minKeep || cfg.keep > maxKeep {
-		return config{}, fmt.Errorf("memory.max_messages_per_thread must be between %d and %d", minKeep, maxKeep)
-	}
-	switch cfg.store {
-	case StoreSQLite:
-		if cfg.path == "" {
-			cfg.path = defaultPath
-		}
-	case StorePostgres:
-		if cfg.path != "" {
-			return config{}, errors.New("memory.path is for sqlite only; postgres reads its address from url_env")
-		}
-		name := s.URLEnv
-		if name == "" {
-			name = defaultURLEnv
-		}
-		if env.Getenv != nil {
-			cfg.url = env.Getenv(name)
-		}
-		if cfg.url == "" {
-			return config{}, fmt.Errorf("memory.store is postgres, but %s is not set in .env", name)
-		}
-	case StoreNone:
-	default:
-		return config{}, fmt.Errorf("memory.store must be sqlite, postgres or none, not %q", cfg.store)
-	}
-	return cfg, nil
-}
-
-// retire stops handing out the current store and closes it once no run uses it; m.mu is held.
-func (m *Module) retire() {
-	if m.current == nil {
-		return
-	}
-	m.current.retired = true
-	if m.current.users == 0 {
-		m.current.store.Close()
-	}
-	m.current = nil
 }
 
 // Use returns the store for one run and a release to call when the run is done with it.
 func (m *Module) Use(ctx context.Context) (*Store, func(), error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.cfg.store == StoreNone || m.cfg.store == "" {
-		return nil, nil, ErrOff
+	db, release, err := m.holder.Use(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-	if m.current == nil {
-		if m.lastErr != nil && time.Since(m.lastTry) < retryAfter {
-			return nil, nil, m.lastErr
-		}
-		m.lastTry = time.Now()
-		store, err := m.open(ctx)
-		if err != nil {
-			m.lastErr = err
-			m.log.Load().Warn("memory store unavailable", "store", m.cfg.store, "error", err)
-			return nil, nil, err
-		}
-		m.lastErr = nil
-		m.current = &handle{store: store}
-	}
-	h := m.current
-	h.users++
-	var once sync.Once
-	return h.store, func() { once.Do(func() { m.release(h) }) }, nil
-}
-
-// open connects to the configured store.
-func (m *Module) open(ctx context.Context) (*Store, error) {
-	if m.cfg.store == StorePostgres {
-		return openPostgres(ctx, m.cfg.url, m.cfg.keep)
-	}
-	return openSQLite(ctx, m.cfg.path, m.cfg.keep)
-}
-
-// release ends one run's use of a store.
-func (m *Module) release(h *handle) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	h.users--
-	if h.retired && h.users == 0 {
-		h.store.Close()
-	}
+	return &Store{db: db, keep: int(m.keep.Load())}, release, nil
 }
 
 // Register serves ForgetThread.
@@ -220,19 +118,12 @@ func (m *Module) Register(r *kernel.Registrar) {
 
 // Health is degraded while the store cannot be reached.
 func (m *Module) Health() kernel.Health {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.lastErr != nil {
-		return kernel.Health{State: kernel.Degraded, Reason: m.lastErr.Error()}
-	}
-	return kernel.Health{State: kernel.Ready}
+	return m.holder.Health()
 }
 
 // Stop closes the store once open runs are done with it.
 func (m *Module) Stop(context.Context) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.retire()
+	m.holder.Close()
 	return nil
 }
 

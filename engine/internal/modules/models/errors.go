@@ -24,6 +24,7 @@ const (
 	CodeBusy             Code = "engine_busy"
 	CodeMemoryDown       Code = "memory_unavailable"
 	CodeMemoryOff        Code = "memory_off"
+	CodeActionsDown      Code = "actions_unavailable"
 )
 
 // Error is a failure the caller can act on.

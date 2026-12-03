@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/agents"
 	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
@@ -89,12 +90,19 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 
 # The newest messages kept per conversation; older ones are deleted.
 # max_messages_per_thread = 1000
+
+[actions]
+# The permanent record of every sensitive action agents take, such as payments.
+# It cannot be turned off. Review it with: nexalware agentos actions
+# store = "sqlite"
+# path = ".nexalware/agentos.db"
+# url_env = "ACTIONS_DATABASE_URL"
 `
 
 // otherModules are the engine's modules besides models, so reading nexalware.toml accepts their sections.
 func otherModules() []kernel.Module {
-	mem := memory.NewModule()
-	return []kernel.Module{mem, agents.NewModule(models.NewModule(), mem)}
+	mem, log := memory.NewModule(), actions.NewModule()
+	return []kernel.Module{mem, log, agents.NewModule(models.NewModule(), mem, log)}
 }
 
 // writeSettings creates nexalware.toml with every setting at its default, and reports

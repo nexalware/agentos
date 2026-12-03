@@ -52,9 +52,15 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 
 	base, cancel := context.WithCancelCause(stream.Context())
 	defer cancel(nil)
-	ctx, stop := context.WithTimeout(base, sp.timeout)
-	defer stop()
 	r := newRun(sp, labelsOf(start.GetLabels()), service, s.module.log.Load())
+	ctx, stop := context.WithCancelCause(base)
+	defer stop(nil)
+	go r.clock.watch(ctx, stop)
+	closeLog, err := s.module.openLog(ctx, r)
+	if err != nil {
+		return models.ToStatus(err)
+	}
+	defer closeLog()
 	store, release, err := s.module.recall(ctx, r, service)
 	if err != nil {
 		return models.ToStatus(err)
@@ -126,6 +132,8 @@ func (r *run) read(ctx context.Context, stream grpc.BidiStreamingServer[agentosv
 			return
 		case *agentosv1.AgentClientMessage_AddMessage:
 			r.receive(ctx, m.AddMessage)
+		case *agentosv1.AgentClientMessage_Approval:
+			r.decide(m.Approval)
 		default:
 			r.log.Info("unexpected message in an agent run was ignored")
 		}
@@ -137,7 +145,7 @@ func runError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(context.Cause(ctx), errCancelled):
 		return transport.Error(codes.Canceled, "cancelled", "the run was cancelled")
-	case errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(context.Cause(ctx), errTimedOut) || errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded):
 		return models.ToStatus(models.Fail(models.CodeLimitExceeded, "the run reached its timeout_seconds"))
 	}
 	return models.ToStatus(err)

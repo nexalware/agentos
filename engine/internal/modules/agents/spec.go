@@ -7,32 +7,39 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
+	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
 
 // Defaults and bounds of a run, from ADR 0004.
 const (
-	defaultModel        = models.AgentAlias
-	defaultHelpers      = 4
-	maxHelpers          = 16
-	defaultMaxSteps     = 8
-	maxMaxSteps         = 100
-	defaultTimeout      = 120 * time.Second
-	maxTimeout          = 24 * time.Hour
-	maxToolsPerAgent    = 64
-	maxToolCallsPerStep = 8
-	maxInstructions     = 64 << 10
-	maxDescription      = 2 << 10
-	maxSchemaBytes      = 64 << 10
-	maxResultBytes      = 256 << 10
+	defaultModel           = models.AgentAlias
+	defaultHelpers         = 4
+	defaultApprovalTimeout = 300 * time.Second
+	maxApprovalTimeout     = time.Hour
+	maxHelpers             = 16
+	defaultMaxSteps        = 8
+	maxMaxSteps            = 100
+	defaultTimeout         = 120 * time.Second
+	maxTimeout             = 24 * time.Hour
+	maxToolsPerAgent       = 64
+	maxToolCallsPerStep    = 8
+	maxInstructions        = 64 << 10
+	maxDescription         = 2 << 10
+	maxSchemaBytes         = 64 << 10
+	maxResultBytes         = 256 << 10
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// maxApprovalsPerRun is how many approvals one run may ask for; a variable so tests can lower it.
+var maxApprovalsPerRun = 10
 
 // toolTimeout is how long one tool call may take; a variable so tests can shorten it.
 var toolTimeout = 30 * time.Second
@@ -43,22 +50,45 @@ var toolTimeout = 30 * time.Second
 //
 //	maxCost: 0 means no cost limit.
 type spec struct {
-	name         string
-	model        string
-	instructions string
-	maxSteps     int
-	timeout      time.Duration
-	maxCost      float64
-	memory       bool
-	helpers      int
-	tools        map[string]tool
-	defs         []models.ToolDef
+	name            string
+	model           string
+	instructions    string
+	maxSteps        int
+	timeout         time.Duration
+	maxCost         float64
+	memory          bool
+	approvalTimeout time.Duration
+	helpers         int
+	tools           map[string]tool
+	defs            []models.ToolDef
 }
 
 // tool is one validated function tool.
+//
+// Fields:
+//
+//	approval: Ask the approver before every call.
+//	effects: Effect names; a tool with effects or approval is sensitive.
+//	amount: The argument holding the amount; "" when the tool has none.
+//	maxAmount, maxTotal: Limits per call and per run; nil means none.
 type tool struct {
-	def    models.ToolDef
-	schema *jsonschema.Schema
+	def       models.ToolDef
+	schema    *jsonschema.Schema
+	approval  bool
+	effects   []string
+	amount    string
+	maxAmount *float64
+	maxTotal  *float64
+}
+
+// sensitive reports whether each call is recorded in the action log.
+func (t tool) sensitive() bool {
+	return t.approval || len(t.effects) > 0
+}
+
+// money reports whether the tool can move money.
+func (t tool) money() bool {
+	return slices.Contains(t.effects, "money")
 }
 
 // parseSpec validates an agent spec from the protocol.
@@ -67,14 +97,15 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 		return spec{}, bad("agent is required")
 	}
 	s := spec{
-		name:         a.GetName(),
-		model:        a.GetModel(),
-		instructions: a.GetInstructions(),
-		memory:       a.GetMemory(),
-		maxSteps:     defaultMaxSteps,
-		timeout:      defaultTimeout,
-		helpers:      defaultHelpers,
-		tools:        map[string]tool{},
+		name:            a.GetName(),
+		model:           a.GetModel(),
+		instructions:    a.GetInstructions(),
+		memory:          a.GetMemory(),
+		maxSteps:        defaultMaxSteps,
+		timeout:         defaultTimeout,
+		helpers:         defaultHelpers,
+		approvalTimeout: defaultApprovalTimeout,
+		tools:           map[string]tool{},
 	}
 	if !namePattern.MatchString(s.name) {
 		return spec{}, bad("agent name must be 1-64 letters, digits, - or _")
@@ -111,6 +142,16 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 	return s, nil
 }
 
+// sensitive reports whether any of the agent's tools records actions.
+func (s spec) sensitive() bool {
+	for _, t := range s.tools {
+		if t.sensitive() {
+			return true
+		}
+	}
+	return false
+}
+
 // applyLimits checks the caller's limits and keeps the defaults for unset ones.
 func (s *spec) applyLimits(l *agentosv1.AgentLimits) error {
 	if l == nil {
@@ -136,7 +177,11 @@ func (s *spec) applyLimits(l *agentosv1.AgentLimits) error {
 		s.maxCost = l.GetMaxCostUsd()
 	}
 	if l.ApprovalTimeoutSeconds != nil {
-		return bad("approvals are not available yet")
+		wait := time.Duration(l.GetApprovalTimeoutSeconds()) * time.Second
+		if wait < time.Second || wait > maxApprovalTimeout {
+			return bad("approval_timeout_seconds must be between 1 and %d", int(maxApprovalTimeout.Seconds()))
+		}
+		s.approvalTimeout = wait
 	}
 	return nil
 }
@@ -148,8 +193,6 @@ func parseTool(t *agentosv1.ToolSpec) (tool, error) {
 		return tool{}, errors.New("name must be 1-64 letters, digits, - or _")
 	case t.GetDescription() == "" || len(t.GetDescription()) > maxDescription:
 		return tool{}, fmt.Errorf("description is required and must be at most %d bytes", maxDescription)
-	case t.GetRequiresApproval():
-		return tool{}, errors.New("approvals are not available yet")
 	case t.GetFunction() == nil:
 		return tool{}, errors.New("only function tools are available so far")
 	}
@@ -157,10 +200,63 @@ func parseTool(t *agentosv1.ToolSpec) (tool, error) {
 	if err != nil {
 		return tool{}, fmt.Errorf("parameters_json: %w", err)
 	}
-	return tool{
-		def:    models.ToolDef{Name: t.GetName(), Description: t.GetDescription(), Parameters: raw},
-		schema: schema,
-	}, nil
+	parsed := tool{
+		def:      models.ToolDef{Name: t.GetName(), Description: t.GetDescription(), Parameters: raw},
+		schema:   schema,
+		approval: t.GetRequiresApproval(),
+	}
+	for _, e := range t.GetEffects() {
+		name := actions.EffectName(e)
+		if name == "" {
+			return tool{}, fmt.Errorf("unknown effect %v", e)
+		}
+		if !slices.Contains(parsed.effects, name) {
+			parsed.effects = append(parsed.effects, name)
+		}
+	}
+	if parsed.money() && !parsed.approval {
+		return tool{}, errors.New("a tool with the money effect must require approval")
+	}
+	if err := parsed.applyLimits(t.GetLimits(), raw); err != nil {
+		return tool{}, err
+	}
+	return parsed, nil
+}
+
+// applyLimits checks a tool's amount limits; the amount must be a required number argument.
+func (t *tool) applyLimits(l *agentosv1.ToolLimits, raw json.RawMessage) error {
+	if l == nil {
+		return nil
+	}
+	if (l.MaxAmount != nil || l.MaxTotal != nil) && l.GetAmountArgument() == "" {
+		return errors.New("max_amount and max_total need amount_argument")
+	}
+	if l.GetAmountArgument() == "" {
+		return nil
+	}
+	if !t.sensitive() {
+		return errors.New("amount limits are for sensitive tools; add effects or require approval")
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Type any `json:"type"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		return errors.New("parameters_json cannot be read")
+	}
+	property, ok := schema.Properties[l.GetAmountArgument()]
+	if !ok || (property.Type != "number" && property.Type != "integer") || !slices.Contains(schema.Required, l.GetAmountArgument()) {
+		return fmt.Errorf("amount_argument %q must be a required argument of type number or integer", l.GetAmountArgument())
+	}
+	for _, limit := range []*float64{l.MaxAmount, l.MaxTotal} {
+		if limit != nil && *limit <= 0 {
+			return errors.New("max_amount and max_total must be positive")
+		}
+	}
+	t.amount, t.maxAmount, t.maxTotal = l.GetAmountArgument(), l.MaxAmount, l.MaxTotal
+	return nil
 }
 
 // compileSchema checks that a JSON Schema describes an object and compiles it, loading nothing.

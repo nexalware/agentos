@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
@@ -31,14 +32,16 @@ type Settings struct {
 type Module struct {
 	service func() *models.Service
 	memory  *memory.Module
+	actions *actions.Module
 	limit   atomic.Int64
 	running atomic.Int64
 	log     atomic.Pointer[slog.Logger]
 }
 
-// NewModule creates the agents module on top of a models module and an optional memory module.
-func NewModule(m *models.Module, mem *memory.Module) *Module {
-	a := &Module{service: m.Service, memory: mem}
+// NewModule creates the agents module on top of a models module, with optional memory and action log
+// modules; without an action log, sensitive tools are refused.
+func NewModule(m *models.Module, mem *memory.Module, log *actions.Module) *Module {
+	a := &Module{service: m.Service, memory: mem, actions: log}
 	a.limit.Store(defaultMaxRuns)
 	a.log.Store(slog.New(slog.DiscardHandler))
 	return a

@@ -540,7 +540,6 @@ func TestBadStartsAreRefused(t *testing.T) {
 		"no name":            {Name: ""},
 		"bad name":           {Name: "has space"},
 		"duplicate tool":     agentSpec("helper", "weather", "weather"),
-		"approval":           withTool(func(t *agentosv1.ToolSpec) { t.RequiresApproval = true }),
 		"no description":     withTool(func(t *agentosv1.ToolSpec) { t.Description = "" }),
 		"schema not object":  withTool(func(t *agentosv1.ToolSpec) { t.ParametersJson = `{"type":"string"}` }),
 		"schema not json":    withTool(func(t *agentosv1.ToolSpec) { t.ParametersJson = `{` }),
