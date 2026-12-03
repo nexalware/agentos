@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import queue
 import re
 import shlex
 import subprocess
@@ -40,6 +41,7 @@ VAD_MODEL = Path(__file__).parent / "models" / "silero_vad.onnx"
 VAD_URL = "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx"
 SCREEN_SIDE = 1600
 SCREEN_WORDS = re.compile(r"\b(my|the|this|your) screen\b", re.IGNORECASE)
+WAITING = "Talk, or type a message and press Enter: "
 GOODBYES = {"goodbye", "bye", "stop", "exit", "quit"}
 
 GREETING = "Hi, I'm Alisa. What can I do for you?"
@@ -130,28 +132,34 @@ class Attachments:
             return taken
 
 
-def image_paths(line: str) -> list[Path]:
-    """Return the image files named in a line the terminal pasted, or none."""
+def split_input(line: str) -> tuple[list[Path], str]:
+    """Separate dropped image files from typed text in one line."""
     try:
         words = shlex.split(line.strip())
     except ValueError:
-        return []
+        return [], line.strip()
     paths = [Path(w).expanduser() for w in words]
-    if paths and all(p.suffix.lower() in IMAGE_TYPES and p.is_file() for p in paths):
-        return paths
-    return []
+    images = [p for p in paths if p.suffix.lower() in IMAGE_TYPES and p.is_file()]
+    if not images:
+        return [], line.strip()
+    rest = [w for w, p in zip(words, paths) if p not in images]
+    return images, " ".join(rest)
 
 
-def watch_input(pressed: threading.Event, attachments: Attachments) -> None:
-    """Queue dropped image files; any other Enter means the user is done talking."""
+def watch_input(pressed: threading.Event, attachments: Attachments, typed: queue.Queue[str]) -> None:
+    """Queue dropped images and typed messages; an empty Enter means the user is done talking."""
     for line in sys.stdin:
-        paths = image_paths(line)
-        if not paths:
+        images, text = split_input(line)
+        if images:
+            attachments.add(images)
+            if not text:
+                names = ", ".join(p.name for p in images)
+                status(f"Image ready: {names}. Now ask Alisa about it.\n")
+                status(WAITING)
+        if text:
+            typed.put(text)
+        elif not images:
             pressed.set()
-            continue
-        attachments.add(paths)
-        names = ", ".join(p.name for p in paths)
-        status(f"Image ready: {names}. Now ask Alisa about it.\n")
 
 
 def screenshot() -> Path | None:
@@ -166,8 +174,8 @@ def screenshot() -> Path | None:
     return path
 
 
-def listen(detector: SpeechDetector, pressed: threading.Event) -> bytes | None:
-    """Record from when a voice starts until it stops, and return it as WAV bytes."""
+def listen(detector: SpeechDetector, pressed: threading.Event, typed: queue.Queue[str]) -> bytes | str:
+    """Wait for speech or a typed message; return WAV bytes for speech, or the text."""
     detector.reset()
     pressed.clear()
     frames: list[np.ndarray] = []
@@ -176,15 +184,17 @@ def listen(detector: SpeechDetector, pressed: threading.Event) -> bytes | None:
     quiet = 0.0
     recent: list[float] = []
     step = FRAME / RATE
+    status(WAITING)
     with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME) as stream:
         while True:
             data, _ = stream.read(FRAME)
             chance = detector.chance(data)
             if not started:
+                if not typed.empty():
+                    return typed.get()
                 frames = (frames + [data.copy()])[-10:]
                 voiced = voiced + 1 if chance > START_CHANCE else 0
                 started = voiced >= 3
-                status(f"Listening   [{meter(chance)}]")
                 pressed.clear()
                 continue
             frames.append(data.copy())
@@ -258,26 +268,32 @@ def main() -> None:
     detector = SpeechDetector(VAD_MODEL)
     pressed = threading.Event()
     attachments = Attachments()
-    threading.Thread(target=watch_input, args=(pressed, attachments), daemon=True).start()
+    typed: queue.Queue[str] = queue.Queue()
+    threading.Thread(target=watch_input, args=(pressed, attachments, typed), daemon=True).start()
     system = IDENTITY.format(today=time.strftime("%A, %d %B %Y"), greeting=GREETING)
     history: list[Message] = []
-    status(f"Alisa is ready ({mode} replies). Just talk; she answers when you pause.\n")
-    status("To show her a picture, drop the file here and press Enter, or say \"look at my screen\".\n")
-    status("Say 'goodbye' or press Ctrl+C to stop.\n\n")
+    status(f"Alisa is ready ({mode} replies).\n")
+    status("  Talk to her, or type a message and press Enter.\n")
+    status("  To show a picture, drop the file here (add a question if you like) and press Enter,\n")
+    status("  or say or type \"look at my screen\".\n")
+    status("  Say or type 'goodbye', or press Ctrl+C, to stop.\n\n")
     if mode in ("text", "both"):
         status(f"Alisa: {GREETING}\n")
     if mode in ("voice", "both"):
         say(GREETING)
     while True:
-        recording = listen(detector, pressed)
+        turn = listen(detector, pressed, typed)
         began = time.monotonic()
-        status("Got it. Turning your speech into text...")
         try:
-            heard = audio.transcribe(recording, media_type="audio/wav", language="en").text.strip()
-            if not heard:
-                status("I did not catch that, try again.\n")
-                continue
-            status(f"You: {heard}\n")
+            if isinstance(turn, str):
+                heard = turn
+            else:
+                status("Got it. Turning your speech into text...")
+                heard = audio.transcribe(turn, media_type="audio/wav", language="en").text.strip()
+                if not heard:
+                    status("I did not catch that, try again.\n")
+                    continue
+                status(f"You: {heard}\n")
             images = attachments.take()
             if SCREEN_WORDS.search(heard):
                 status("Taking a screenshot to send to the model...")

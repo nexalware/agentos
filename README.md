@@ -17,7 +17,7 @@ pip install nexalware-agentos
 
 <!-- demo video goes here -->
 
-*Meet Alisa: you talk to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)*
+*Meet Alisa: talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)*
 
 > **Early preview.** Models, images, voice and custom drivers are ready today, with the Python SDK. Agents, tools, memory and workflows are being added now, followed by the TypeScript and Go SDKs.
 
@@ -57,7 +57,7 @@ TypeScript and Go SDKs are on the way.
 
 | Example | What it shows |
 |---|---|
-| [Alisa](examples/alisa) | A voice assistant that can see: speech to text, images, chat with fallback, text to speech |
+| [Alisa](examples/alisa) | An assistant you talk or type to, that can see: speech to text, images, chat with fallback, text to speech |
 | [Embedded engine](engine/examples/embedded) | Running the engine inside a Go program |
 
 ## How it works
