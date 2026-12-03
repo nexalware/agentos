@@ -4,6 +4,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+
+	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/modules/agents"
+	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
 
 const settingsTemplate = `# Nexalware AgentOS engine settings.
@@ -66,7 +70,16 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 #   { voice = "diana", model = "groq/canopylabs/orpheus-v1-english" },
 #   { voice = "nova", model = "openai/gpt-4o-mini-tts" },
 # ]
+
+[agents]
+# How many agents may run at once; more are refused as busy, never slowed down.
+# max_runs = 256
 `
+
+// otherModules are the engine's modules besides models, so reading nexalware.toml accepts their sections.
+func otherModules() []kernel.Module {
+	return []kernel.Module{agents.NewModule(models.NewModule())}
+}
 
 // writeSettings creates nexalware.toml with every setting at its default, and reports
 // whether it did; an existing file is never changed.

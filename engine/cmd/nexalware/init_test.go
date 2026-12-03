@@ -94,7 +94,7 @@ func TestSettingsFileChangesNothingUntilEdited(t *testing.T) {
 func TestSettingsLinesWorkWhenUncommented(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nexalware.toml")
 	edited := strings.NewReplacer("# timeout_seconds = 60", "timeout_seconds = 90",
-		"# ollama_auto_pull = false", "ollama_auto_pull = true").Replace(settingsTemplate)
+		"# ollama_auto_pull = false", "ollama_auto_pull = true", "# max_runs = 256", "max_runs = 10").Replace(settingsTemplate)
 	os.WriteFile(path, []byte(edited), 0o644)
 	cfg, err := resolveModels(path, func(string) string { return "" })
 	if err != nil || cfg.Timeout.Seconds() != 90 || !cfg.OllamaAutoPull {
@@ -114,7 +114,7 @@ func TestSettingsFileIsNeverOverwritten(t *testing.T) {
 }
 
 func resolveModels(path string, getenv func(string) string) (models.Resolved, error) {
-	snap, err := kernel.ReadSettings(kernel.Files{Config: path}, []kernel.Module{models.NewModule()})
+	snap, err := kernel.ReadSettings(kernel.Files{Config: path}, append([]kernel.Module{models.NewModule()}, otherModules()...))
 	if err != nil {
 		return models.Resolved{}, err
 	}
@@ -129,6 +129,9 @@ func TestNamedVoiceExampleWorksWhenUncommented(t *testing.T) {
 	for _, line := range strings.Split(settingsTemplate, "\n") {
 		if strings.HasPrefix(line, "# [models.voices.") {
 			inVoices = true
+		}
+		if inVoices && line == "" {
+			inVoices = false
 		}
 		if inVoices {
 			line = strings.TrimPrefix(line, "# ")

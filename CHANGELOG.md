@@ -25,6 +25,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - A conversation (`labels.thread`) that had to switch voice keeps the new voice until it has been idle for an hour; the engine logs each switch.
 - `RunAgent` protocol for agents: tools, approvals, helpers, progress and results.
 - Tool calling in every provider adapter (OpenAI, Groq, Ollama and OpenAI-compatible servers, Anthropic), streamed or not, with live tests (`make live`).
+- Agents module: `RunAgent` runs a model that calls tools in a loop, with argument checks against each tool's JSON Schema, parallel tool calls, step, time, cost and per-tool limits, fallback to another model mid-run, and runs that never slow each other down (`[agents] max_runs`).
 - Catalog `features` (`tools`, proven by live tests) and `price` per model, including Anthropic's cache prices and Haiku's long-prompt prices.
 - Python SDK 0.1.0a4: `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.

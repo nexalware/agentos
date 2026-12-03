@@ -93,7 +93,8 @@ func TestInProcessEngineAnswers(t *testing.T) {
 		t.Fatalf("chat: %v, %v", res, err)
 	}
 	st, err := e.Client().Status(context.Background(), &agentosv1.StatusRequest{})
-	if err != nil || len(st.GetModules()) != 1 || st.GetModules()[0].GetState() != "ready" || st.GetEngineVersion() != "test" {
+	if err != nil || len(st.GetModules()) != 2 || st.GetModules()[0].GetName() != "models" || st.GetModules()[1].GetName() != "agents" ||
+		st.GetModules()[1].GetState() != "ready" || st.GetEngineVersion() != "test" {
 		t.Errorf("status: %v, %v", st, err)
 	}
 }

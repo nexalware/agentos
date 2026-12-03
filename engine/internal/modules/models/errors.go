@@ -20,6 +20,8 @@ const (
 	CodeUpstreamNotFound Code = "upstream_model_not_found"
 	CodeRejected         Code = "upstream_rejected"
 	CodeBadResponse      Code = "upstream_bad_response"
+	CodeLimitExceeded    Code = "limit_exceeded"
+	CodeBusy             Code = "engine_busy"
 )
 
 // Error is a failure the caller can act on.

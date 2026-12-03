@@ -213,9 +213,10 @@ func LoadCatalogFile(path string) (*Catalog, error) {
 }
 
 // ReadConfigured reads the settings files and returns the resolved models settings and catalog,
-// for commands that work without a running engine.
-func ReadConfigured(files kernel.Files) (Resolved, *Catalog, error) {
-	snap, err := kernel.ReadSettings(files, []kernel.Module{NewModule()})
+// for commands that work without a running engine; others are the engine's other modules, whose
+// sections the file may hold.
+func ReadConfigured(files kernel.Files, others ...kernel.Module) (Resolved, *Catalog, error) {
+	snap, err := kernel.ReadSettings(files, append([]kernel.Module{NewModule()}, others...))
 	if err != nil {
 		return Resolved{}, nil, err
 	}
