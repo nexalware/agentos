@@ -158,8 +158,52 @@ writer.run("Write a short brief on soil sensors.")
 |---|---|
 | One agent with tools | One job that takes minutes and whose steps the model can choose |
 | Agents as tools | Several specialists, each with its own tools and instructions, and the model decides who works when |
+| A team (section 9) | A big job split into parts that run at the same time, with a lead that combines them |
 | A remote agent ([ADR 0007](0007-agent-to-agent.md)) | The specialist is an agent that runs somewhere else, built with AgentOS or anything that speaks A2A |
 | A workflow ([ADR 0006](0006-workflows.md)) | You decide the order of steps, the work may take hours or days, or it must survive restarts and wait for people |
+
+### 9. Teams: a lead agent and workers running at the same time
+
+For a job too big for one agent, a **lead** agent splits it, gives each part to a **worker**, and combines the answers. The workers run **at the same time**. The lead handles each answer as soon as it arrives; it does not wait for the slowest one before it can act.
+
+```python
+researcher = Agent(name="researcher", model="nexalware/small", tools=[tools.web_search, tools.web_fetch])
+analyst = Agent(name="analyst", model="nexalware/standard", tools=[tools.files(folders=["~/data"])])
+
+team = Team(
+    lead=Agent(model="nexalware/frontier", instructions="Split the job, hand out the parts, combine the results."),
+    workers=[researcher, analyst],
+    max_parallel=4,
+)
+
+for event in team.stream("Compare the solar market in Nigeria, Kenya and Ghana and recommend one."):
+    print(event)          # "researcher#1 started: Nigeria", "researcher#2 finished", ...
+print(event.text)         # the lead's final answer
+```
+
+**How it runs:** the engine gives the lead four built-in tools:
+
+| Tool | What it does |
+|---|---|
+| `start_task(worker, task)` | Starts a worker on one part and returns a task id at once. The same worker can be started several times, e.g. one researcher per country. |
+| `next_result(wait_seconds)` | Waits for whichever running task finishes first and returns its answer. Called again, it returns the next one. |
+| `list_tasks()` | Shows each task: running, done, failed or cancelled. |
+| `cancel_task(id)` | Stops a task the lead no longer needs, e.g. once it has enough answers. |
+
+So the lead can start three researchers, read the first answer while the other two are still working, start a follow-up from it, and cancel what it no longer needs. A model calling several `start_task` in one step starts them together.
+
+**Rules:**
+- **Workers only have what the developer gave them.** The lead chooses who does what, but cannot give a worker tools, models or limits the developer did not allow. With `new_workers=True`, the lead may describe a new worker, made only from the team's allowed tools.
+- **Shared budget.** Every worker's cost counts against the team's `max_cost_usd`, and the whole team has one `timeout_seconds`. `max_parallel` (default 4, at most 16) limits how many run at once; the rest wait their turn.
+- **Fresh context.** Each worker sees only its task, as in section 8.
+- **Failures stay contained.** A worker that fails returns an error answer to the lead, which can retry it, give it to another worker, or continue without it.
+- **Approvals pass up.** A worker's risky tool asks the team's approver. Several requests at once are shown one by one.
+- **Nothing is left running.** When the lead finishes, fails or is cancelled, every running worker is cancelled.
+- **Providers are protected.** Parallel workers share the engine's rate-limit pauses, circuit breakers and fallback, so a burst does not get a key blocked.
+- **Tools run in parallel in the SDK too.** The SDK runs tool calls from different workers at the same time (threads, or `async` functions). A tool that must not run twice at once is marked `parallel=False`.
+- **Seeing what happened.** Every worker run has its own `run_id` and the lead's as `parent_run_id`, so the owner can see the team as a tree with a timeline.
+
+**Workflows or teams:** a team decides its split at run time and lasts minutes. A fixed, known split that must survive restarts is a workflow with `ctx.parallel` ([ADR 0006](0006-workflows.md)), whose steps can be teams.
 
 ### Out of v0
 
