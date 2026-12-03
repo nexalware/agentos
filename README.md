@@ -1,9 +1,31 @@
-# Nexalware AgentOS
+<p align="center">
+  <a href="https://nexalware.com/agentos">
+    <img src="docs/assets/agentos-banner.png" alt="Nexalware AgentOS: the open-source operating system for agents" width="100%">
+  </a>
+</p>
 
-**The open-source operating system for AI agents.**
+<h1 align="center">Nexalware AgentOS</h1>
 
-[![PyPI](https://img.shields.io/pypi/v/nexalware-agentos?label=pypi)](https://pypi.org/project/nexalware-agentos/)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+<p align="center">
+  <strong>The open-source operating system for AI agents.</strong><br>
+  Build an agent in a few lines of code. Free, and runs on your machine.
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/nexalware-agentos/"><img src="https://img.shields.io/pypi/v/nexalware-agentos?label=pypi&color=7dc3f0" alt="PyPI"></a>
+  <a href="https://pypi.org/project/nexalware-agentos/"><img src="https://img.shields.io/badge/python-3.11%2B-7dc3f0" alt="Python 3.11 or newer"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-93c9bc" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-878c99" alt="Runs on macOS, Linux and Windows">
+</p>
+
+<p align="center">
+  <a href="#quick-start-python">Quick start</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="engine">Engine</a> ·
+  <a href="sdks/python">Python SDK</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
 AgentOS is a small engine that runs on your machine, server or board. You install the SDK for your language (Python, TypeScript or Go) and use it to build agents that reason, call tools, remember past context, coordinate with other agents (A2A) and run complex workflows.
 
@@ -11,16 +33,21 @@ The engine is the core. It runs in the background, and the SDK talks to it. It c
 
 The engine runs on your own machine and you interact with it through the SDK, which gives you control over everything.
 
+**Step 1.** Install the SDK:
+
 ```bash
 pip install nexalware-agentos
+```
+
+**Step 2.** Set up your project and start the engine:
+
+```bash
 nexalware agentos init
 ```
 
 **There is nothing else to install.** The engine comes inside the SDK package. It is one small program written in Go, about 13 MB on disk, using around 10 MB of memory while it runs. There is no Docker, no database and no server to set up. `nexalware agentos init` starts it in the background, and your code talks to it from then on. It runs on macOS (Apple silicon and Intel), Linux (x86 and ARM, including a 64-bit Raspberry Pi) and Windows.
 
-<!-- demo video goes here -->
-
-*Meet Alisa: talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)*
+> **Meet Alisa,** our first example. Talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)
 
 > **Early preview.** Models, images, voice and custom drivers are ready today, with the Python SDK. Agents, tools, memory and workflows are being added now, followed by the TypeScript and Go SDKs.
 
@@ -36,12 +63,27 @@ nexalware agentos init
 
 ## Quick start (Python)
 
+**Step 1. Install the SDK.** The engine comes inside it.
+
 ```bash
-pip install nexalware-agentos   # the SDK, with the engine inside
-nexalware agentos init          # creates .env and nexalware.toml, starts the engine in the background
+pip install nexalware-agentos
 ```
 
-`init` creates two files in your project: `.env` for your keys, which stays private and is added to `.gitignore`, and `nexalware.toml` for engine settings, which is safe to share. Add at least one provider key to `.env`, then:
+**Step 2. Set up your project.** This creates `.env` and `nexalware.toml` and starts the engine in the background.
+
+```bash
+nexalware agentos init
+```
+
+`.env` holds your keys; it stays private and is added to `.gitignore`. `nexalware.toml` holds engine settings and is safe to share.
+
+**Step 3. Add a key.** Put at least one provider key in `.env`, for example:
+
+```bash
+GROQ_API_KEY=your-key
+```
+
+**Step 4. Talk to a model.**
 
 ```python
 from nexalware_agentos import models
@@ -71,6 +113,8 @@ The engine keeps running until you stop it with `nexalware agentos engine stop`.
 TypeScript and Go SDKs are on the way.
 
 ## Examples
+
+Every example is a complete project you can run. New examples are added next to the old ones, so each stays here to learn from. See [examples/](examples) for how to run them.
 
 | Example | What it shows |
 |---|---|

@@ -2,8 +2,6 @@
 
 Talk to Alisa or type to her, and she answers in voice, in text, or both. Show her a picture, or your screen, and she tells you what she sees. About 300 lines of Python on top of AgentOS.
 
-<!-- demo video goes here -->
-
 ## What it shows
 
 | AgentOS feature | Used for |
