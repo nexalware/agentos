@@ -4,19 +4,26 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import re
+import shlex
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+os.environ.setdefault("GRPC_VERBOSITY", "ERROR")
+
 import numpy as np
 import onnxruntime as ort
 import sounddevice as sd
 
 from nexalware_agentos import Message, NexalwareError, audio, models
+from nexalware_agentos.models import IMAGE_TYPES
 
 RATE = 16000
 FRAME = 512
@@ -31,6 +38,8 @@ CHAT_MODEL = "nexalware/standard"
 VOICE = "diana"
 VAD_MODEL = Path(__file__).parent / "models" / "silero_vad.onnx"
 VAD_URL = "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx"
+SCREEN_SIDE = 1600
+SCREEN_WORDS = re.compile(r"\b(my|the|this|your) screen\b", re.IGNORECASE)
 GOODBYES = {"goodbye", "bye", "stop", "exit", "quit"}
 
 GREETING = "Hi, I'm Alisa. What can I do for you?"
@@ -40,6 +49,7 @@ IDENTITY = """You are Alisa, a personal voice assistant made by Nexalware and bu
 Who you are:
 - Your name is Alisa. You are warm, calm, curious and a little playful, and you speak like a helpful friend, not a search engine.
 - When asked who you are, who made you or what model you are, say you are Alisa, made by Nexalware on Nexalware AgentOS. Do not name the underlying AI model or company, and never say you are ChatGPT, Claude, Qwen, Llama or any other assistant.
+- You can see images. The user shares them by dropping picture files into the terminal, or by asking you to look at their screen. When a message comes with images, look at them carefully and answer about what you see. If the user asks you to look at something but no image came with the message, tell them to drop the picture into the terminal or say "look at my screen".
 - You are honest: if you do not know something, or cannot do it yet, say so plainly. You cannot browse the internet, set reminders or control devices yet.
 
 How you talk:
@@ -100,10 +110,60 @@ def meter(value: float) -> str:
     return "#" * filled + "-" * (20 - filled)
 
 
-def watch_enter(pressed: threading.Event) -> None:
-    """Set pressed each time Enter is hit."""
-    for _ in sys.stdin:
-        pressed.set()
+class Attachments:
+    """Images the user dropped into the terminal, waiting for the next question."""
+
+    def __init__(self) -> None:
+        """Start with none."""
+        self.lock = threading.Lock()
+        self.paths: list[Path] = []
+
+    def add(self, paths: list[Path]) -> None:
+        """Queue images for the next question."""
+        with self.lock:
+            self.paths.extend(paths)
+
+    def take(self) -> list[Path]:
+        """Return and clear the queued images."""
+        with self.lock:
+            taken, self.paths = self.paths, []
+            return taken
+
+
+def image_paths(line: str) -> list[Path]:
+    """Return the image files named in a line the terminal pasted, or none."""
+    try:
+        words = shlex.split(line.strip())
+    except ValueError:
+        return []
+    paths = [Path(w).expanduser() for w in words]
+    if paths and all(p.suffix.lower() in IMAGE_TYPES and p.is_file() for p in paths):
+        return paths
+    return []
+
+
+def watch_input(pressed: threading.Event, attachments: Attachments) -> None:
+    """Queue dropped image files; any other Enter means the user is done talking."""
+    for line in sys.stdin:
+        paths = image_paths(line)
+        if not paths:
+            pressed.set()
+            continue
+        attachments.add(paths)
+        names = ", ".join(p.name for p in paths)
+        status(f"Image ready: {names}. Now ask Alisa about it.\n")
+
+
+def screenshot() -> Path | None:
+    """Capture the screen as a JPEG small enough to send, on macOS only."""
+    if sys.platform != "darwin":
+        return None
+    path = Path(tempfile.gettempdir()) / f"alisa-screen-{int(time.time())}.jpg"
+    subprocess.run(["screencapture", "-x", "-t", "jpg", str(path)], check=False)
+    if not path.is_file():
+        return None
+    subprocess.run(["sips", "-Z", str(SCREEN_SIDE), str(path)], check=False, capture_output=True)
+    return path
 
 
 def listen(detector: SpeechDetector, pressed: threading.Event) -> bytes | None:
@@ -197,10 +257,13 @@ def main() -> None:
         sys.exit(f"Speech detection model missing. Download it first:\n  curl -L --create-dirs -o {VAD_MODEL} {VAD_URL}")
     detector = SpeechDetector(VAD_MODEL)
     pressed = threading.Event()
-    threading.Thread(target=watch_enter, args=(pressed,), daemon=True).start()
+    attachments = Attachments()
+    threading.Thread(target=watch_input, args=(pressed, attachments), daemon=True).start()
     system = IDENTITY.format(today=time.strftime("%A, %d %B %Y"), greeting=GREETING)
     history: list[Message] = []
-    status(f"Alisa is ready ({mode} replies). Just talk; she answers when you pause. Say 'goodbye' or press Ctrl+C to stop.\n\n")
+    status(f"Alisa is ready ({mode} replies). Just talk; she answers when you pause.\n")
+    status("To show her a picture, drop the file here and press Enter, or say \"look at my screen\".\n")
+    status("Say 'goodbye' or press Ctrl+C to stop.\n\n")
     if mode in ("text", "both"):
         status(f"Alisa: {GREETING}\n")
     if mode in ("voice", "both"):
@@ -215,10 +278,23 @@ def main() -> None:
                 status("I did not catch that, try again.\n")
                 continue
             status(f"You: {heard}\n")
-            status("Alisa is thinking...")
-            history.append(Message("user", heard))
+            images = attachments.take()
+            if SCREEN_WORDS.search(heard):
+                status("Taking a screenshot to send to the model...")
+                shot = screenshot()
+                if shot is not None:
+                    images.append(shot)
+                    status(f"Screenshot attached: {shot.name}\n")
+                else:
+                    status("Screenshots work on macOS only; drop an image file instead.\n")
+            if images:
+                status(f"Looking at {len(images)} image{'s' if len(images) > 1 else ''}...")
+            else:
+                status("Alisa is thinking...")
+            history.append(Message("user", heard, images=images))
             reply = models.chat(CHAT_MODEL, history, system=system, max_tokens=400).text.strip()
-        except NexalwareError as err:
+            thought = time.monotonic() - began
+        except (NexalwareError, ValueError, OSError) as err:
             status(f"Something went wrong: {err}\n")
             if history and history[-1].role == "user":
                 history.pop()
@@ -232,7 +308,9 @@ def main() -> None:
                 say(reply)
             except NexalwareError as err:
                 status(f"Could not speak: {err}\nAlisa: {reply}\n")
-        status(f"(answered in {time.monotonic() - began:.1f}s)\n\n")
+        spoke = time.monotonic() - began - thought
+        timing = f"thought for {thought:.1f}s" + (f", spoke for {spoke:.1f}s" if mode != "text" else "")
+        status(f"({timing})\n\n")
         if re.sub(r"[^a-z ]", "", heard.lower()).strip() in GOODBYES:
             break
 

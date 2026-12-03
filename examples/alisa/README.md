@@ -1,6 +1,6 @@
-# Alisa: a voice assistant
+# Alisa: a voice assistant that can see
 
-Talk to Alisa out loud and she answers in voice, in text, or both. About 250 lines of Python on top of AgentOS.
+Talk to Alisa out loud and she answers in voice, in text, or both. Show her a picture, or your screen, and she tells you what she sees. About 300 lines of Python on top of AgentOS.
 
 <!-- demo video goes here -->
 
@@ -11,6 +11,7 @@ Talk to Alisa out loud and she answers in voice, in text, or both. About 250 lin
 | `audio.transcribe` | Turning what you said into text (Whisper on Groq) |
 | `models.chat` with `nexalware/standard` | The answer, with automatic fallback to another model if one fails |
 | `audio.speak` | Alisa's voice (Orpheus on Groq) |
+| `Message(..., images=[...])` | Pictures you drop into the terminal, and screenshots |
 | Conversation history | Follow-up questions keep their context |
 
 On top of that, the example adds:
@@ -41,6 +42,10 @@ python agent.py --reply voice
 ```
 
 Just talk; Alisa answers when you pause. Say "goodbye" or press Ctrl+C to stop.
+
+**Show her a picture:** drag one or more image files (PNG, JPEG, GIF or WebP) into the terminal and press Enter, then ask about them: "What's in this photo?" or "Which of these two looks better?"
+
+**Show her your screen:** say "look at my screen". On macOS she takes a screenshot and sends it with your question. The screenshot goes to the AI provider like any other image, so close anything private first. The first time, macOS asks to allow screen recording for your terminal or editor.
 
 The first time, your system may ask for permission to use the microphone. On macOS, allow it for your terminal or editor.
 

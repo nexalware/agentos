@@ -1,23 +1,29 @@
 # Nexalware AgentOS
 
-**Build AI agents that run on your own machines, with your own keys.**
+**The open-source engine for AI apps and agents. It runs on your own machines, with your own keys.**
 
 [![PyPI](https://img.shields.io/pypi/v/nexalware-agentos?label=pypi)](https://pypi.org/project/nexalware-agentos/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-AgentOS is an open-source engine for AI applications. Install it with `pip`, and your code gets one simple API for every major AI model, with voice included. If a model fails, another one answers. It runs on a laptop, a server or a Raspberry Pi, and your keys, prompts and data stay with you. Nothing is sent to Nexalware.
+Write your app once and use any AI model: OpenAI, Anthropic, Groq, or free models running locally with Ollama. Text, images and voice all go through the same simple API.
+
+AgentOS takes care of the hard parts. When a model is down, slow or out of quota, another one answers, and your users never notice. It runs wherever you choose, from a laptop to a server to a Raspberry Pi, and your keys, prompts and data stay under your control.
+
+```bash
+pip install nexalware-agentos
+```
 
 <!-- demo video goes here -->
 
-*Alisa, a voice assistant built with AgentOS in about 250 lines of Python. [See the code.](examples/alisa)*
+*Meet Alisa: you talk to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)*
 
-> **Early preview (0.1).** Models, voice and drivers work today. Agents, tools, memory and workflows are next. Expect changes before 1.0.
+> **Early preview.** Text, images, voice and custom model drivers work today. Agents with tools, memory and workflows are coming next.
 
 ## What you get
 
 - **Every model, one API.** OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible server. Switch models by changing one string.
 - **Answers that keep coming.** Ask for a quality level (`nexalware/frontier`, `standard` or `small`). If a provider is down or rate-limited, another model of the same level answers, and the conversation carries on.
-- **Voice built in.** Speech to text and text to speech through the same API, with the same fallback.
+- **Images and voice built in.** Send pictures with any message, and turn speech into text and text into speech, all with the same fallback.
 - **Add any model with a driver.** A driver is a small program, in any language, that plugs a new model into the engine. The engine runs it in a clean environment with only the secrets it needs, and restarts it if it crashes. `nexalware agentos driver new` creates one and `driver test` checks it.
 - **Embed it in Go.** Run the whole engine inside your own Go program, with no separate process.
 - **Runs anywhere.** One small binary with no other dependencies: macOS, Linux, Windows and boards like the Raspberry Pi.
@@ -49,7 +55,7 @@ TypeScript and Go SDKs are on the way.
 
 | Example | What it shows |
 |---|---|
-| [Alisa](examples/alisa) | A voice assistant you talk to out loud: speech to text, chat with fallback, text to speech |
+| [Alisa](examples/alisa) | A voice assistant that can see: speech to text, images, chat with fallback, text to speech |
 | [Embedded engine](engine/examples/embedded) | Running the engine inside a Go program |
 
 ## How it works
