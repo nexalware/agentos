@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - The engine and the Python wheels are built with Go 1.27.4, which fixes known flaws in the standard library's HTTP, HTTP/2 and certificate code that Go 1.27.1 had (GO-2026-6859, GO-2026-6809, GO-2026-6617 and others). `nexalware agentos driver new` writes drivers that need Go 1.27.4 too.
 
 ### Added
+- Built-in tools, run by the engine the same from every SDK: `files` (only the folders you name; `..` and links cannot leave them; files holding keys stay closed; writes ask first and are never half written), `web_fetch` (public pages only, private addresses refused at connect time and on every redirect) and `clock`. Python: `tools.files("~/notes", write=True)`, `tools.web_fetch`, `tools.clock`.
+- `[tools.permissions]` in `nexalware.toml`: the owner's last word over every tool. `never` refuses tools that touch what it lists before a run starts; `ask_first` (default commands, screen, money and messages) makes them ask the approver first. A developer tool with the `messages` effect now asks first by default. `[tools.files]` limits agents to folders inside the owner's and can stop writes from asking.
 - Engine kernel with hot-reloaded settings from `.env` and `nexalware.toml`.
 - Models module: OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint, quality tiers, automatic fallback, circuit breakers, rate-limit pauses, streaming and images.
 - Voice: speech to text and text to speech, with fallback that keeps the same voice.

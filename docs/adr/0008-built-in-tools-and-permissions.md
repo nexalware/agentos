@@ -1,6 +1,6 @@
 # ADR 0008: Built-in tools, MCP and permissions
 
-**Status:** Proposed
+**Status:** Accepted; T1 built
 **Date:** 2026-12-03
 
 ## In plain words
@@ -115,6 +115,8 @@ Nothing changes in the agent loop: built-in and MCP tools are tool calls like an
 | T4 | Tool drivers with the driver kit |
 
 T1 comes right after Agent v0.
+
+**As built (T1).** The `tools` module owns `[tools]` and builds built-ins in `internal/modules/tools`. Each folder of `files` is opened with `os.Root`, so the operating system refuses any path, `..` or link that leaves it, even if a file is swapped between check and use; writes go to a temporary file that is renamed over the target. `web_fetch` checks the address at connect time in the dialer, after the name is resolved, so a name that points at a private address, or a redirect to one, is refused; the environment's proxy is not used. The owner's `never` and `ask_first` apply to every tool by what it touches: a built-in's `touches`, or a developer tool's `effects`. A built-in tool that changes something is written to the action log like any sensitive tool. The SDK names built-ins as `{"builtin": {"name", "settings_json"}}`; relative folders are made absolute from where the program runs.
 
 ## Consequences
 

@@ -33,7 +33,7 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	if start == nil {
 		return models.ToStatus(bad("the first message must be start"))
 	}
-	sp, err := parseSpec(start.GetAgent())
+	sp, err := parseSpec(start.GetAgent(), s.module.toolbox)
 	if err != nil {
 		return models.ToStatus(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -499,7 +500,7 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 				results[i] = r.callAgent(ctx, c, *t.agent, arguments)
 				return
 			}
-			results[i] = r.callTool(ctx, c, arguments)
+			results[i] = r.callTool(ctx, c, t, arguments)
 		}()
 	}
 	wg.Add(1)
@@ -523,9 +524,10 @@ const (
 	noAnswer
 )
 
-// callTool asks the SDK to run one tool and returns its result for the model.
-func (r *run) callTool(ctx context.Context, c models.ToolCall, arguments string) models.Message {
-	a, how, why := r.dispatch(ctx, c, arguments, "", "")
+// callTool runs one tool, in the engine for a built-in or in the SDK otherwise, and returns its result
+// for the model.
+func (r *run) callTool(ctx context.Context, c models.ToolCall, t tool, arguments string) models.Message {
+	a, how, why := r.perform(ctx, c, t, arguments, "", "")
 	switch how {
 	case answered:
 		return toolOutput(c, a.output)
@@ -533,6 +535,28 @@ func (r *run) callTool(ctx context.Context, c models.ToolCall, arguments string)
 		return toolError(c, a.err)
 	}
 	return toolError(c, why)
+}
+
+// perform runs a built-in tool in the engine, within the tool timeout and the run's time, or asks the
+// SDK to run any other tool.
+func (r *run) perform(ctx context.Context, c models.ToolCall, t tool, arguments, actionID, key string) (toolAnswer, ending, string) {
+	if t.run == nil {
+		return r.dispatch(ctx, c, arguments, actionID, key)
+	}
+	r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_STARTED, c.Name, "Using "+c.Name)
+	defer r.progress(context.WithoutCancel(ctx), agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, "Finished "+c.Name)
+	callCtx, cancel := context.WithTimeout(ctx, min(toolTimeout, r.clock.left()))
+	defer cancel()
+	output, err := t.run(callCtx, json.RawMessage(arguments))
+	switch {
+	case err == nil:
+		return toolAnswer{output: output}, answered, ""
+	case ctx.Err() != nil:
+		return toolAnswer{}, noAnswer, "the run ended before the tool finished"
+	case callCtx.Err() != nil:
+		return toolAnswer{}, noAnswer, "the tool did not finish in time"
+	}
+	return toolAnswer{err: err.Error()}, reportedError, ""
 }
 
 // dispatch asks the SDK to run one tool and waits for its answer, its deadline, or the end of the run;

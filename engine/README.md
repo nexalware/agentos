@@ -87,6 +87,18 @@ api_key_env = "ACME_VLLM_KEY"
 
 Keys are read only from the environment, or from the file named by `<NAME>_FILE`, never from `nexalware.toml`. A key is never sent over plain HTTP except to this machine.
 
+The `[tools]` section is the owner's last word over every tool agents use, built-in or the developer's own ([ADR 0008](../docs/adr/0008-built-in-tools-and-permissions.md)):
+
+```toml
+[tools.permissions]
+ask_first = ["commands", "screen", "money", "messages"]   # tools touching these ask the approver first
+never = []                                                # tools touching these are refused before a run
+
+[tools.files]
+folders = ["~/notes"]                    # agents may use only folders inside these; unset lets each agent name its own
+ask_before_writing = true
+```
+
 ## Drivers
 
 A driver is a separate program, in any language, that adds models the engine has no built-in provider for, such as a company's own model server. The engine starts it, talks to it over gRPC on a private Unix socket, and restarts it if it crashes. Drivers are declared in `nexalware.toml`:
@@ -182,6 +194,7 @@ The engine is a small kernel running modules ([ADR 0005](../docs/adr/0005-kernel
 | `cmd/nexalware` | Command-line client: `init`, `engine`, `chat`, `run`, `transcribe`, `speak`, `models`, `models check`, `ollama`, `conformance`, `driver` |
 | `internal/kernel` | Starts drivers, then modules in order, and stops them in reverse; settings, the `[drivers]` manifest and hot reload; assembles the protocol from module methods; `Hello` and `Status` |
 | `internal/modules/models` | The models module: providers, model drivers, catalog, images and audio, health, router, runner, Ollama supervisor, its `[models]` settings and protocol methods |
+| `internal/modules/tools` | The toolbox: built-in tools (`files`, `web_fetch`, `clock`) and the owner's `[tools]` rules |
 | `internal/driverhost` | Starts drivers in a clean environment, handshakes, health checks and restarts; a test driver in `testdriver/` |
 | `driverkit` | The public Go driver kit, versioned with the driver protocol |
 | `internal/drivercheck` | The checks behind `nexalware agentos driver test` |

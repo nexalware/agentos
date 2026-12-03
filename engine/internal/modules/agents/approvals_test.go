@@ -427,12 +427,12 @@ func TestApprovalForTheRunIsNeverForMoney(t *testing.T) {
 func TestToolsWithEffectsAreRecordedWithoutAsking(t *testing.T) {
 	h := newHarness(t, steps("Posted.", []models.ToolCall{{ID: "m1", Name: "send_money", Arguments: `{"to":"team","amount":0}`}}), say("unused"))
 	log := withActions(t, h)
-	a := bankAgent(moneyOptions{effects: []agentosv1.Effect{agentosv1.Effect_EFFECT_MESSAGES}})
+	a := bankAgent(moneyOptions{effects: []agentosv1.Effect{agentosv1.Effect_EFFECT_NETWORK}})
 
 	out, asked, executed := driveApproving(start(t, t.Context(), h, a, "Post"), nil, receipt)
 
 	got := recorded(t, log, out.completed.GetRunId())
-	if len(asked) != 0 || executed.count() != 1 || len(got) != 1 || got[0].Status != actions.Done || got[0].Effects[0] != "messages" {
+	if len(asked) != 0 || executed.count() != 1 || len(got) != 1 || got[0].Status != actions.Done || got[0].Effects[0] != "network" {
 		t.Fatalf("asked %d, ran %d, recorded %+v", len(asked), executed.count(), got)
 	}
 }

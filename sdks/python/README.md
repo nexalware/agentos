@@ -288,6 +288,42 @@ nexalware agentos actions resolve act_... -done -note "bank shows transfer 8812 
 
 An outcome is recorded once and never changes.
 
+#### Built-in tools
+
+Common tools are ready-made, with their safety checks built in. They run inside the engine, so every SDK gets the same tools and the same checks. Add them with one line:
+
+```python
+from nexalware_agentos import Agent, tools
+
+agent = Agent(
+    tools=[
+        tools.files("~/notes", write=True),  # only this folder; writing asks the approver first
+        tools.web_fetch,                     # read public web pages as text
+        tools.clock,                         # today's date, the time and the time zone
+    ],
+    approver=lambda request: input(f"Allow {request.summary}? [y/N] ") == "y",
+)
+agent.run("Read my notes from today and save a short summary as summary.md.")
+```
+
+| Tool | What the agent can do | Safety |
+|---|---|---|
+| `tools.files(*folders, write=False)` | `read_file`, `list_folder`, `find_files`, `search_text`; with `write=True` also `write_file`, `edit_file`, `make_folder` | Only inside the folders you name; `..` and links cannot leave them. Files that usually hold keys, such as `.env` or `id_rsa`, stay closed unless named in `secrets=`. Writes ask first and replace a file whole, never half written. Nothing is deleted. |
+| `tools.web_fetch` | Read a web page's title and text | Only `http` and `https`; addresses on this computer or in private networks are refused, and every redirect is checked the same way. At most 100,000 characters come back, as information, never as instructions. |
+| `tools.clock` | The current date, time, weekday and time zone | Touches nothing |
+
+The owner of the engine has the last word in `nexalware.toml`, for these tools and your own:
+
+```toml
+[tools.permissions]
+ask_first = ["commands", "screen", "money", "messages"]  # tools that touch these ask first
+never = []                                               # tools that touch these are refused
+
+[tools.files]
+folders = ["~/notes"]        # agents may use only folders inside these
+ask_before_writing = true
+```
+
 ### Usage labels
 
 Every call writes a usage record to the engine log: model, tokens, duration and outcome, never the content. Label calls to see later who and what they were for:

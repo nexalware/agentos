@@ -24,6 +24,7 @@ from nexalware_agentos._engine import Engine, StreamCall, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
 from nexalware_agentos._schema import ToolDefinitionError, convert, describe, parameters
 from nexalware_agentos.models import ImageInput, Labels, Message, Usage, _labels, _message, _usage
+from nexalware_agentos.tools import BuiltinTool
 
 __all__ = [
     "Agent",
@@ -456,8 +457,9 @@ class Agent:
         model: A model or tier; by default ``nexalware/agent``, models that are good at
             using tools and splitting big tasks among helpers.
         instructions: How the agent should behave, e.g. its role and tone.
-        tools: Functions it may call, plain or made with :func:`tool`, and other agents
-            from :meth:`as_tool`.
+        tools: Functions it may call, plain or made with :func:`tool`, other agents from
+            :meth:`as_tool`, and built-in tools from :mod:`nexalware_agentos.tools`, such as
+            ``tools.files("~/notes")``.
         name: Names the agent in logs and usage records.
         helpers: How many helpers the agent may run at once for big tasks, at most 16;
             0 turns them off and hides the advice about models that cannot lead them.
@@ -483,7 +485,7 @@ class Agent:
         model: str | None = None,
         *,
         instructions: str = "",
-        tools: Sequence[Callable[..., Any] | Tool | AgentTool] = (),
+        tools: Sequence[Callable[..., Any] | Tool | AgentTool | BuiltinTool] = (),
         name: str = "agent",
         helpers: int = 4,
         max_steps: int | None = None,
@@ -518,10 +520,16 @@ class Agent:
         self._engine = engine
         self.tools: dict[str, Tool] = {}
         self.agents: dict[str, AgentTool] = {}
+        self.builtins: dict[str, BuiltinTool] = {}
         self._team: dict[str, Agent] = {name: self}
         self._depth = 1
         self._warned_approver = False
         for t in tools:
+            if isinstance(t, BuiltinTool):
+                if t.name in self.builtins:
+                    raise ToolDefinitionError(f"the built-in tool {t.name!r} is added twice")
+                self.builtins[t.name] = t
+                continue
             made = t if isinstance(t, (Tool, AgentTool)) else tool(t)
             if made.name in self.tools or made.name in self.agents:
                 raise ToolDefinitionError(
@@ -794,6 +802,14 @@ class Agent:
                 if t.max_total is not None:
                     ts.limits.max_total = t.max_total
             spec.tools.append(ts)
+        for b in self.builtins.values():
+            spec.tools.append(
+                pb.ToolSpec(
+                    name=b.name,
+                    requires_approval=b.approval,
+                    builtin=pb.BuiltinTool(name=b.name, settings_json=json.dumps(dict(b.settings))),
+                )
+            )
         for member in self.agents.values():
             spec.tools.append(
                 pb.ToolSpec(

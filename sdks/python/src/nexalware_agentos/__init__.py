@@ -1,6 +1,6 @@
 """Nexalware AgentOS: the open-source agent OS. This is its Python SDK."""
 
-from nexalware_agentos import actions, agents, audio, models
+from nexalware_agentos import actions, agents, audio, models, tools
 from nexalware_agentos._engine import Engine
 from nexalware_agentos._status import EngineStatus, status
 from nexalware_agentos.agents import (
@@ -53,4 +53,5 @@ __all__ = [
     "models",
     "status",
     "tool",
+    "tools",
 ]

@@ -123,7 +123,7 @@ func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, argu
 	if amount != nil {
 		r.sensitive.spent[t.def.Name] += *amount
 	}
-	answer, how, reason := r.dispatch(ctx, c, arguments, a.ID, a.IdempotencyKey)
+	answer, how, reason := r.perform(ctx, c, t, arguments, a.ID, a.IdempotencyKey)
 	switch how {
 	case answered:
 		r.move(a, actions.Running, actions.Change{Status: actions.Done, Output: answer.output})

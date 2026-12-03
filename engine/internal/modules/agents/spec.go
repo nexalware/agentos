@@ -3,6 +3,7 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 )
 
 // Defaults and bounds of a run, from ADR 0004.
@@ -85,6 +87,8 @@ type tool struct {
 	maxAmount *float64
 	maxTotal  *float64
 	agent     *spec
+	touches   []string
+	run       func(ctx context.Context, arguments json.RawMessage) (string, error)
 }
 
 // sensitive reports whether each call is recorded in the action log.
@@ -99,8 +103,11 @@ func (t tool) money() bool {
 
 // parseSpec validates an agent spec from the protocol, with the agents it uses as tools; every agent
 // in the tree needs its own name, so each tool call can be traced to the agent that made it.
-func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
-	s, err := parseSpecAt(a, 1)
+func parseSpec(a *agentosv1.AgentSpec, box *tools.Module) (spec, error) {
+	if box == nil {
+		box = tools.NewModule()
+	}
+	s, err := parseSpecAt(a, 1, box, box.Policy())
 	if err != nil {
 		return spec{}, err
 	}
@@ -126,8 +133,8 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 	return s, nil
 }
 
-// parseSpecAt validates one agent of the tree; depth 1 is the run's own agent.
-func parseSpecAt(a *agentosv1.AgentSpec, depth int) (spec, error) {
+// parseSpecAt validates one agent of the tree under the owner's rules; depth 1 is the run's own agent.
+func parseSpecAt(a *agentosv1.AgentSpec, depth int, box *tools.Module, policy tools.Policy) (spec, error) {
 	if a == nil {
 		return spec{}, bad("agent is required")
 	}
@@ -164,17 +171,79 @@ func parseSpecAt(a *agentosv1.AgentSpec, depth int) (spec, error) {
 		return spec{}, bad("an agent may have at most %d tools", maxToolsPerAgent)
 	}
 	for i, t := range a.GetTools() {
-		parsed, err := parseTool(t, depth)
+		var parsed []tool
+		var err error
+		if t.GetBuiltin() != nil {
+			parsed, err = parseBuiltin(t, box)
+		} else {
+			var one tool
+			one, err = parseTool(t, depth, box, policy)
+			parsed = []tool{one}
+		}
 		if err != nil {
 			return spec{}, bad("tools[%d]: %s", i, err.Error())
 		}
-		if _, taken := s.tools[parsed.def.Name]; taken {
-			return spec{}, bad("tools[%d]: another tool is already named %q", i, parsed.def.Name)
+		for _, p := range parsed {
+			if err := p.obey(policy); err != nil {
+				return spec{}, bad("tools[%d]: %s", i, err.Error())
+			}
+			if _, taken := s.tools[p.def.Name]; taken {
+				return spec{}, bad("tools[%d]: another tool is already named %q", i, p.def.Name)
+			}
+			s.tools[p.def.Name] = p
+			s.defs = append(s.defs, p.def)
 		}
-		s.tools[parsed.def.Name] = parsed
-		s.defs = append(s.defs, parsed.def)
 	}
 	return s, nil
+}
+
+// parseBuiltin makes the tools of one built-in, such as files, from the engine's toolbox.
+func parseBuiltin(t *agentosv1.ToolSpec, box *tools.Module) ([]tool, error) {
+	b := t.GetBuiltin()
+	if len(t.GetEffects()) > 0 || t.GetLimits() != nil {
+		return nil, fmt.Errorf("built-in %q already knows what it touches; effects and limits cannot be set on it", b.GetName())
+	}
+	made, err := box.Build(b.GetName(), b.GetSettingsJson())
+	if err != nil {
+		return nil, err
+	}
+	parsed := make([]tool, 0, len(made))
+	for _, bt := range made {
+		schema, raw, err := compileSchema(bt.Parameters)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", bt.Name, err)
+		}
+		p := tool{
+			def:      models.ToolDef{Name: bt.Name, Description: bt.Description, Parameters: raw},
+			schema:   schema,
+			approval: bt.AsksFirst || t.GetRequiresApproval(),
+			run:      bt.Run,
+		}
+		if bt.Touches != "" {
+			p.touches = []string{bt.Touches}
+			if bt.Changes {
+				p.effects = []string{bt.Touches}
+			}
+		}
+		parsed = append(parsed, p)
+	}
+	return parsed, nil
+}
+
+// obey applies the owner's rules: a tool touching what the owner never allows is refused, and one
+// touching what the owner wants asked about asks first.
+func (t *tool) obey(policy tools.Policy) error {
+	touches := t.touches
+	if touches == nil {
+		touches = t.effects
+	}
+	if what := policy.Refused(touches); what != "" {
+		return fmt.Errorf("%q touches %s, which the owner does not allow (tools.permissions.never in nexalware.toml)", t.def.Name, what)
+	}
+	if policy.AsksFirst(touches) {
+		t.approval = true
+	}
+	return nil
 }
 
 // sensitive reports whether any of the agent's tools, or of the agents it uses, records actions.
@@ -222,7 +291,7 @@ func (s *spec) applyLimits(l *agentosv1.AgentLimits) error {
 }
 
 // parseTool validates one tool: a function in the SDK, or another agent.
-func parseTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
+func parseTool(t *agentosv1.ToolSpec, depth int, box *tools.Module, policy tools.Policy) (tool, error) {
 	switch {
 	case !namePattern.MatchString(t.GetName()):
 		return tool{}, errors.New("name must be 1-64 letters, digits, - or _")
@@ -231,9 +300,9 @@ func parseTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
 	case t.GetDescription() == "" || len(t.GetDescription()) > maxDescription:
 		return tool{}, fmt.Errorf("description is required and must be at most %d bytes", maxDescription)
 	case t.GetAgent() != nil:
-		return parseAgentTool(t, depth)
+		return parseAgentTool(t, depth, box, policy)
 	case t.GetFunction() == nil:
-		return tool{}, errors.New("only function tools and agents are available so far")
+		return tool{}, errors.New("a tool must be a function, an agent or a built-in")
 	}
 	schema, raw, err := compileSchema(t.GetParametersJson())
 	if err != nil {
@@ -264,7 +333,7 @@ func parseTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
 
 // parseAgentTool validates an agent used as a tool: it starts fresh with only its task, so it has no
 // memory, and approvals and limits belong on its own tools.
-func parseAgentTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
+func parseAgentTool(t *agentosv1.ToolSpec, depth int, box *tools.Module, policy tools.Policy) (tool, error) {
 	switch {
 	case depth >= maxDepth:
 		return tool{}, fmt.Errorf("agents used as tools can be nested at most %d levels deep", maxDepth)
@@ -273,7 +342,7 @@ func parseAgentTool(t *agentosv1.ToolSpec, depth int) (tool, error) {
 	case t.GetAgent().GetMemory():
 		return tool{}, errors.New("an agent used as a tool starts fresh with only its task, so it cannot have memory")
 	}
-	child, err := parseSpecAt(t.GetAgent(), depth+1)
+	child, err := parseSpecAt(t.GetAgent(), depth+1, box, policy)
 	if err != nil {
 		return tool{}, fmt.Errorf("agent %q: %w", t.GetAgent().GetName(), err)
 	}

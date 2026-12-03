@@ -10,6 +10,7 @@ import (
 	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 )
 
 const (
@@ -35,16 +36,18 @@ type Module struct {
 	service func() *models.Service
 	memory  *memory.Module
 	actions *actions.Module
+	toolbox *tools.Module
 	limit   atomic.Int64
 	helpers atomic.Int64
 	running atomic.Int64
 	log     atomic.Pointer[slog.Logger]
 }
 
-// NewModule creates the agents module on top of a models module, with optional memory and action log
-// modules; without an action log, sensitive tools are refused.
-func NewModule(m *models.Module, mem *memory.Module, log *actions.Module) *Module {
-	a := &Module{service: m.Service, memory: mem, actions: log}
+// NewModule creates the agents module on top of a models module, with optional memory, action log and
+// toolbox modules; without an action log, sensitive tools are refused, and without a toolbox the
+// owner's rules are the defaults.
+func NewModule(m *models.Module, mem *memory.Module, log *actions.Module, box *tools.Module) *Module {
+	a := &Module{service: m.Service, memory: mem, actions: log, toolbox: box}
 	a.limit.Store(defaultMaxRuns)
 	a.helpers.Store(-1)
 	a.log.Store(slog.New(slog.DiscardHandler))

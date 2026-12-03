@@ -10,6 +10,7 @@ import (
 	"github.com/nexalware/agentos/engine/internal/modules/agents"
 	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 )
 
 const settingsTemplate = `# Nexalware AgentOS engine settings.
@@ -112,12 +113,28 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 # store = "sqlite"
 # path = ".nexalware/agentos.db"
 # url_env = "ACTIONS_DATABASE_URL"
+
+[tools.permissions]
+# You have the last word over every tool your agents use: built-in tools and your own functions.
+# Tools that touch any of these ask the approver before every call. Choose from:
+# files, network, screen, commands, money, messages.
+# ask_first = ["commands", "screen", "money", "messages"]
+
+# Tools that touch any of these are never allowed; a run that asks for one is refused.
+# never = []
+
+[tools.files]
+# When set, agents may only use folders inside these, whatever the code asks for.
+# folders = ["~/notes"]
+
+# Writing files asks the approver first. Set to false to let agents write without asking.
+# ask_before_writing = true
 `
 
 // otherModules are the engine's modules besides models, so reading nexalware.toml accepts their sections.
 func otherModules() []kernel.Module {
-	mem, log := memory.NewModule(), actions.NewModule()
-	return []kernel.Module{mem, log, agents.NewModule(models.NewModule(), mem, log)}
+	mem, log, box := memory.NewModule(), actions.NewModule(), tools.NewModule()
+	return []kernel.Module{mem, log, box, agents.NewModule(models.NewModule(), mem, log, box)}
 }
 
 // writeSettings creates nexalware.toml with every setting at its default, and reports
