@@ -1,13 +1,13 @@
 # Nexalware AgentOS
 
-**The open-source engine for AI apps and agents. It runs on your own machines, with your own keys.**
+**The open-source operating system for AI agents.**
 
 [![PyPI](https://img.shields.io/pypi/v/nexalware-agentos?label=pypi)](https://pypi.org/project/nexalware-agentos/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-Write your app once and use any AI model: OpenAI, Anthropic, Groq, or free models running locally with Ollama. Text, images and voice all go through the same simple API.
+AgentOS is a small engine that runs on your machine, server or board. You use it by installing the SDK in the language of your choice (Python today, with TypeScript and Go coming soon) and calling it from your code.
 
-AgentOS takes care of the hard parts. When a model is down, slow or out of quota, another one answers, and your users never notice. It runs wherever you choose, from a laptop to a server to a Raspberry Pi, and your keys, prompts and data stay under your control.
+The engine does the heavy lifting in the background. It connects to every major AI model (OpenAI, Anthropic, Groq, or free local models with Ollama), switches to another model when one fails, and handles text, images and voice through one simple API. Your keys, prompts and data stay with you and never pass through Nexalware.
 
 ```bash
 pip install nexalware-agentos
@@ -33,7 +33,7 @@ pip install nexalware-agentos
 
 ```bash
 pip install nexalware-agentos
-nexalware agentos init        # creates .env, protects it in .gitignore, starts the engine
+nexalware agentos init        # creates .env and nexalware.toml, starts the engine
 ```
 
 Add at least one provider key to `.env`, then:
