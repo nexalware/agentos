@@ -213,6 +213,38 @@ func (u *UI) Fail(text string) {
 	u.println(u.paint(red, u.symbol("■", "x")) + "  " + text)
 }
 
+// Section starts a block of lines under a heading: "◆  title".
+func (u *UI) Section(title string) {
+	u.Gap()
+	u.println(u.paint(sky, u.symbol("◆", "*")) + "  " + u.bold(title))
+}
+
+// Step writes a numbered step after the Outro, with more lines indented under it.
+func (u *UI) Step(n int, text string, more ...string) {
+	u.println(fmt.Sprintf("   %s  %s", u.Accent(fmt.Sprint(n)), text))
+	for _, line := range more {
+		u.println("      " + line)
+	}
+}
+
+// Code writes a block of code indented under a step, in the AgentOS blue.
+func (u *UI) Code(text string) {
+	u.println("")
+	for _, line := range strings.Split(text, "\n") {
+		if line == "" {
+			u.println("")
+			continue
+		}
+		u.println("      " + u.Accent(line))
+	}
+	u.println("")
+}
+
+// Note writes a dim line after the Outro, e.g. where to find more.
+func (u *UI) Note(text string) {
+	u.println("   " + u.Dim(text))
+}
+
 // Outro closes a screen: "└  text".
 func (u *UI) Outro(text string) {
 	u.Gap()

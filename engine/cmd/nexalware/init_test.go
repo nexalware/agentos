@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/termui"
 )
 
 func TestWriteEnvCreatesEveryOptionalSetting(t *testing.T) {
@@ -142,5 +146,57 @@ func TestNamedVoiceExampleWorksWhenUncommented(t *testing.T) {
 	cfg, err := resolveModels(path, func(string) string { return "" })
 	if err != nil || len(cfg.Voices["alisa"]) != 2 || cfg.Voices["alisa"][0].Voice != "diana" {
 		t.Fatalf("voices=%+v err=%v", cfg.Voices, err)
+	}
+}
+
+func TestInitExplainsEachStepInPlainWords(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, v := range providerVars {
+		t.Setenv(v.name, "")
+	}
+	started := func(string) (*agentosv1.StatusResponse, bool, error) {
+		return &agentosv1.StatusResponse{Providers: []string{"groq"}}, false, nil
+	}
+	var screen bytes.Buffer
+	if err := setUp(termui.NewPlain(&screen), started); err != nil {
+		t.Fatal(err)
+	}
+	first := screen.String()
+	for _, want := range []string{
+		"Let's set up AgentOS in this folder",
+		"✓  Created .env  your API keys",
+		"✓  Created nexalware.toml",
+		"✓  Updated .gitignore  .env and .nexalware/ will never be committed",
+		"✓  Engine started  running in the background, using Groq",
+		"What you can build",
+		"1  Add a key to .env",
+		"2  Choose your models:  nexalware agentos models check",
+		"from nexalware_agentos import models",
+	} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first run does not say %q:\n%s", want, first)
+		}
+	}
+
+	t.Setenv("GROQ_API_KEY", "set")
+	screen.Reset()
+	if err := setUp(termui.NewPlain(&screen), nil); err != nil {
+		t.Fatal(err)
+	}
+	again := screen.String()
+	for _, want := range []string{".env is ready", "Kept your nexalware.toml", "1  Choose your models"} {
+		if !strings.Contains(again, want) {
+			t.Errorf("the second run does not say %q:\n%s", want, again)
+		}
+	}
+	if strings.Contains(again, "Engine started") || strings.Contains(again, ".gitignore") {
+		t.Errorf("the second run repeated finished work:\n%s", again)
+	}
+
+	screen.Reset()
+	broken := func(string) (*agentosv1.StatusResponse, bool, error) { return nil, false, errors.New("port in use") }
+	if err := setUp(termui.NewPlain(&screen), broken); err == nil || !strings.Contains(screen.String(), "x  The engine did not start") ||
+		!strings.Contains(screen.String(), "nexalware agentos engine logs") {
+		t.Errorf("err = %v, screen:\n%s", err, screen.String())
 	}
 }
