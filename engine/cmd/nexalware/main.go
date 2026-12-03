@@ -21,7 +21,7 @@ import (
 
 const productsText = `usage: nexalware <product> <command>
 
-  agentos   the open-source agent OS: init, engine, chat, transcribe, speak, voices, models, ollama, conformance, driver
+  agentos   the open-source agent OS: init, engine, chat, transcribe, speak, voices, models, actions, ollama, conformance, driver
 
 Run nexalware agentos help for its commands.`
 
@@ -34,6 +34,7 @@ const usageText = `usage: nexalware agentos <command>
   speak [-model m] [-voice v[,v2...]] [-format wav] [-o file] "text"
   voices                   list every voice and whether it can be used now
   models                   list catalog models and which are usable
+  actions list|show|resolve   review sensitive tool calls and record what really happened
   ollama status|install|pull   set up local models; nothing downloads unless you ask
   conformance -- <runner>  check that an SDK behaves as every SDK must
   driver new|test          create a driver, or check that one follows the driver protocol`
@@ -76,6 +77,8 @@ func agentos(args []string) {
 		err = listModels(args[1:])
 	case "voices":
 		err = listVoices(args[1:])
+	case "actions":
+		err = actionsCommand(args[1:])
 	case "ollama":
 		err = ollamaCommand(args[1:])
 	case "conformance":

@@ -200,6 +200,50 @@ The engine keeps conversations where its owner chose in `nexalware.toml` (a priv
 
 Limits keep every run in check: `max_steps`, `timeout` and `max_cost_usd`. Use `tool(fn, parallel=False)` for a function that must never run twice at the same time, and give a tool a `ToolContext` parameter to know which user and conversation it is working for.
 
+#### Actions that need a yes first
+
+Some tools change the real world: they send money, messages or commands. Mark them, and the agent asks before every call:
+
+```python
+from nexalware_agentos import Agent, Approval, ApprovalRequest, ToolContext, tool
+
+@tool(approval=True, effects=["money"], amount="amount", max_amount=500, max_total=1000)
+def send_money(to: str, amount: float, context: ToolContext) -> str:
+    """Send money to a saved payee."""
+    return bank.transfer(to, amount, idempotency_key=context.idempotency_key)
+
+def ask_manager(request: ApprovalRequest) -> bool | Approval:
+    print(request.summary)               # built from the exact arguments, never the model's words
+    return input("Approve? [y/N] ") == "y"
+
+agent = Agent(tools=[send_money], approver=ask_manager)
+```
+
+- The approver gets the exact call and returns `True`, `False` or an `Approval` with a reason and who decided. It can be `async`. Without an approver, such calls are rejected.
+- The engine refuses amounts over `max_amount`, or over `max_total` for the run, before asking anyone. A `money` tool must ask first.
+- The same call twice in one run is flagged as a repeat (`request.repeat`) and only runs with `Approval(True, confirm_repeat=True)`. Money tools are never approved for the whole run.
+- Waiting for a person does not count towards `timeout`; `approval_timeout` (default 300 seconds) says how long to wait before the answer is no.
+- Pass `context.idempotency_key` to the bank or service, so a retry is never charged twice.
+
+Every call to such a tool is written to the **action log** before it happens, with its arguments, amount, who approved it and how it ended. If the network fails mid-transfer and the result never arrives, the action is kept as `unknown`: it may or may not have happened. When the tool does finish after the run's connection closed, the SDK records its real result in the log. Review and settle actions in code or from the terminal:
+
+```python
+from nexalware_agentos import actions
+
+for action in actions.list(status="unknown"):
+    print(action.tool, action.arguments, action.idempotency_key)
+
+actions.resolve(action.id, "done", note="bank shows transfer 8812 went through", by="ops@acme.com")
+```
+
+```bash
+nexalware agentos actions list -status unknown
+nexalware agentos actions show act_...
+nexalware agentos actions resolve act_... -done -note "bank shows transfer 8812 went through"
+```
+
+An outcome is recorded once and never changes.
+
 ### Usage labels
 
 Every call writes a usage record to the engine log: model, tokens, duration and outcome, never the content. Label calls to see later who and what they were for:

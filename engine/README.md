@@ -30,6 +30,9 @@ nexalware agentos transcribe hello.wav
 | `nexalware agentos engine stop` | Stop gracefully, forcing after 10 s |
 | `nexalware agentos engine logs [-n 100] [-f]` | Show or follow `.nexalware/engine.log` |
 | `nexalware agentos models` | Catalog models (chat, speech-to-text, text-to-speech) and which are usable |
+| `nexalware agentos actions list [-status unknown] [-agent a] [-user u] [-thread t] [-run id]` | Sensitive tool calls from the action log, `unknown` ones first |
+| `nexalware agentos actions show <id>` | Everything recorded about one action, and what to check if its outcome is open |
+| `nexalware agentos actions resolve <id> -done\|-failed -note "..." [-by name]` | Record what really happened to a `running` or `unknown` action, once |
 | `nexalware agentos ollama status` | Is Ollama running, and which catalog Ollama models are installed |
 | `nexalware agentos ollama install [-yes]` | Install Ollama with its official installer, after you confirm |
 | `nexalware agentos ollama pull [model ...]` | Download models with progress; without names, the catalog's missing ones |
