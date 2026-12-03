@@ -30,6 +30,9 @@ service Engine {
   // RunAgent runs one agent: the client starts it and answers tool calls and approvals,
   // the engine streams text, progress and the result. A failed run ends with an error status.
   rpc RunAgent(stream AgentClientMessage) returns (stream AgentEvent);
+
+  // ForgetThread deletes a thread's history from the owner's memory store.
+  rpc ForgetThread(ForgetThreadRequest) returns (ForgetThreadResponse);
 }
 
 // HelloRequest identifies the SDK.
@@ -336,6 +339,21 @@ message DriverStatus {
   string reason = 4;
   string version = 5;
   int64 restarts = 6;
+}
+
+// ForgetThreadRequest names the history to delete.
+//
+// Fields:
+//   agent: The agent whose history to delete; empty deletes the thread for every agent.
+//   thread: The thread, as sent in labels.thread.
+message ForgetThreadRequest {
+  string agent = 1;
+  string thread = 2;
+}
+
+// ForgetThreadResponse says how many stored messages were deleted.
+message ForgetThreadResponse {
+  int64 messages_deleted = 1;
 }
 
 // AgentClientMessage is one message from the SDK in a RunAgent stream; start comes first.

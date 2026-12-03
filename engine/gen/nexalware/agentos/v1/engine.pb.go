@@ -2322,6 +2322,109 @@ func (x *DriverStatus) GetRestarts() int64 {
 	return 0
 }
 
+// ForgetThreadRequest names the history to delete.
+//
+// Fields:
+//
+//	agent: The agent whose history to delete; empty deletes the thread for every agent.
+//	thread: The thread, as sent in labels.thread.
+type ForgetThreadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Agent         string                 `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
+	Thread        string                 `protobuf:"bytes,2,opt,name=thread,proto3" json:"thread,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgetThreadRequest) Reset() {
+	*x = ForgetThreadRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgetThreadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgetThreadRequest) ProtoMessage() {}
+
+func (x *ForgetThreadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgetThreadRequest.ProtoReflect.Descriptor instead.
+func (*ForgetThreadRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ForgetThreadRequest) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *ForgetThreadRequest) GetThread() string {
+	if x != nil {
+		return x.Thread
+	}
+	return ""
+}
+
+// ForgetThreadResponse says how many stored messages were deleted.
+type ForgetThreadResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	MessagesDeleted int64                  `protobuf:"varint,1,opt,name=messages_deleted,json=messagesDeleted,proto3" json:"messages_deleted,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ForgetThreadResponse) Reset() {
+	*x = ForgetThreadResponse{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgetThreadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgetThreadResponse) ProtoMessage() {}
+
+func (x *ForgetThreadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgetThreadResponse.ProtoReflect.Descriptor instead.
+func (*ForgetThreadResponse) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ForgetThreadResponse) GetMessagesDeleted() int64 {
+	if x != nil {
+		return x.MessagesDeleted
+	}
+	return 0
+}
+
 // AgentClientMessage is one message from the SDK in a RunAgent stream; start comes first.
 type AgentClientMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2339,7 +2442,7 @@ type AgentClientMessage struct {
 
 func (x *AgentClientMessage) Reset() {
 	*x = AgentClientMessage{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[27]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2351,7 +2454,7 @@ func (x *AgentClientMessage) String() string {
 func (*AgentClientMessage) ProtoMessage() {}
 
 func (x *AgentClientMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[27]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2364,7 +2467,7 @@ func (x *AgentClientMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentClientMessage.ProtoReflect.Descriptor instead.
 func (*AgentClientMessage) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{27}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AgentClientMessage) GetMessage() isAgentClientMessage_Message {
@@ -2469,7 +2572,7 @@ type AddMessage struct {
 
 func (x *AddMessage) Reset() {
 	*x = AddMessage{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[28]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2481,7 +2584,7 @@ func (x *AddMessage) String() string {
 func (*AddMessage) ProtoMessage() {}
 
 func (x *AddMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[28]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2494,7 +2597,7 @@ func (x *AddMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMessage.ProtoReflect.Descriptor instead.
 func (*AddMessage) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{28}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AddMessage) GetMessage() *Message {
@@ -2527,7 +2630,7 @@ type StartRun struct {
 
 func (x *StartRun) Reset() {
 	*x = StartRun{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[29]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2539,7 +2642,7 @@ func (x *StartRun) String() string {
 func (*StartRun) ProtoMessage() {}
 
 func (x *StartRun) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[29]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2552,7 +2655,7 @@ func (x *StartRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartRun.ProtoReflect.Descriptor instead.
 func (*StartRun) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{29}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *StartRun) GetAgent() *AgentSpec {
@@ -2599,7 +2702,7 @@ type AgentSpec struct {
 
 func (x *AgentSpec) Reset() {
 	*x = AgentSpec{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[30]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2611,7 +2714,7 @@ func (x *AgentSpec) String() string {
 func (*AgentSpec) ProtoMessage() {}
 
 func (x *AgentSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[30]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2624,7 +2727,7 @@ func (x *AgentSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSpec.ProtoReflect.Descriptor instead.
 func (*AgentSpec) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{30}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *AgentSpec) GetName() string {
@@ -2696,7 +2799,7 @@ type AgentLimits struct {
 
 func (x *AgentLimits) Reset() {
 	*x = AgentLimits{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[31]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2708,7 +2811,7 @@ func (x *AgentLimits) String() string {
 func (*AgentLimits) ProtoMessage() {}
 
 func (x *AgentLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[31]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2721,7 +2824,7 @@ func (x *AgentLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentLimits.ProtoReflect.Descriptor instead.
 func (*AgentLimits) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{31}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AgentLimits) GetMaxSteps() int32 {
@@ -2781,7 +2884,7 @@ type ToolSpec struct {
 
 func (x *ToolSpec) Reset() {
 	*x = ToolSpec{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[32]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2793,7 +2896,7 @@ func (x *ToolSpec) String() string {
 func (*ToolSpec) ProtoMessage() {}
 
 func (x *ToolSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[32]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2806,7 +2909,7 @@ func (x *ToolSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolSpec.ProtoReflect.Descriptor instead.
 func (*ToolSpec) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{32}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ToolSpec) GetName() string {
@@ -2909,7 +3012,7 @@ type FunctionTool struct {
 
 func (x *FunctionTool) Reset() {
 	*x = FunctionTool{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[33]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2921,7 +3024,7 @@ func (x *FunctionTool) String() string {
 func (*FunctionTool) ProtoMessage() {}
 
 func (x *FunctionTool) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[33]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2934,7 +3037,7 @@ func (x *FunctionTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionTool.ProtoReflect.Descriptor instead.
 func (*FunctionTool) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{33}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{35}
 }
 
 // BuiltinTool names a tool of the engine's toolbox.
@@ -2953,7 +3056,7 @@ type BuiltinTool struct {
 
 func (x *BuiltinTool) Reset() {
 	*x = BuiltinTool{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[34]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2965,7 +3068,7 @@ func (x *BuiltinTool) String() string {
 func (*BuiltinTool) ProtoMessage() {}
 
 func (x *BuiltinTool) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[34]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2978,7 +3081,7 @@ func (x *BuiltinTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuiltinTool.ProtoReflect.Descriptor instead.
 func (*BuiltinTool) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{34}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *BuiltinTool) GetName() string {
@@ -3015,7 +3118,7 @@ type ToolResult struct {
 
 func (x *ToolResult) Reset() {
 	*x = ToolResult{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[35]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3027,7 +3130,7 @@ func (x *ToolResult) String() string {
 func (*ToolResult) ProtoMessage() {}
 
 func (x *ToolResult) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[35]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3040,7 +3143,7 @@ func (x *ToolResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResult.ProtoReflect.Descriptor instead.
 func (*ToolResult) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{35}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ToolResult) GetCallId() string {
@@ -3109,7 +3212,7 @@ type ApprovalDecision struct {
 
 func (x *ApprovalDecision) Reset() {
 	*x = ApprovalDecision{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[36]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3121,7 +3224,7 @@ func (x *ApprovalDecision) String() string {
 func (*ApprovalDecision) ProtoMessage() {}
 
 func (x *ApprovalDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[36]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3134,7 +3237,7 @@ func (x *ApprovalDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalDecision.ProtoReflect.Descriptor instead.
 func (*ApprovalDecision) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{36}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ApprovalDecision) GetApprovalId() string {
@@ -3174,7 +3277,7 @@ type CancelRun struct {
 
 func (x *CancelRun) Reset() {
 	*x = CancelRun{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[37]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3186,7 +3289,7 @@ func (x *CancelRun) String() string {
 func (*CancelRun) ProtoMessage() {}
 
 func (x *CancelRun) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[37]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3199,7 +3302,7 @@ func (x *CancelRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRun.ProtoReflect.Descriptor instead.
 func (*CancelRun) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{37}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{39}
 }
 
 // AgentEvent is one event of a RunAgent stream.
@@ -3224,7 +3327,7 @@ type AgentEvent struct {
 
 func (x *AgentEvent) Reset() {
 	*x = AgentEvent{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[38]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3236,7 +3339,7 @@ func (x *AgentEvent) String() string {
 func (*AgentEvent) ProtoMessage() {}
 
 func (x *AgentEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[38]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3249,7 +3352,7 @@ func (x *AgentEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentEvent.ProtoReflect.Descriptor instead.
 func (*AgentEvent) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{38}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AgentEvent) GetEvent() isAgentEvent_Event {
@@ -3373,7 +3476,7 @@ type RunStarted struct {
 
 func (x *RunStarted) Reset() {
 	*x = RunStarted{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[39]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3385,7 +3488,7 @@ func (x *RunStarted) String() string {
 func (*RunStarted) ProtoMessage() {}
 
 func (x *RunStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[39]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3398,7 +3501,7 @@ func (x *RunStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunStarted.ProtoReflect.Descriptor instead.
 func (*RunStarted) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{39}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *RunStarted) GetRunId() string {
@@ -3451,7 +3554,7 @@ type Progress struct {
 
 func (x *Progress) Reset() {
 	*x = Progress{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[40]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3463,7 +3566,7 @@ func (x *Progress) String() string {
 func (*Progress) ProtoMessage() {}
 
 func (x *Progress) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[40]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3476,7 +3579,7 @@ func (x *Progress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Progress.ProtoReflect.Descriptor instead.
 func (*Progress) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{40}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Progress) GetKind() ProgressKind {
@@ -3543,7 +3646,7 @@ type ToolCallRequested struct {
 
 func (x *ToolCallRequested) Reset() {
 	*x = ToolCallRequested{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[41]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3555,7 +3658,7 @@ func (x *ToolCallRequested) String() string {
 func (*ToolCallRequested) ProtoMessage() {}
 
 func (x *ToolCallRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[41]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3568,7 +3671,7 @@ func (x *ToolCallRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCallRequested.ProtoReflect.Descriptor instead.
 func (*ToolCallRequested) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{41}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ToolCallRequested) GetCallId() string {
@@ -3633,7 +3736,7 @@ type ApprovalRequired struct {
 
 func (x *ApprovalRequired) Reset() {
 	*x = ApprovalRequired{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[42]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3645,7 +3748,7 @@ func (x *ApprovalRequired) String() string {
 func (*ApprovalRequired) ProtoMessage() {}
 
 func (x *ApprovalRequired) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[42]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3658,7 +3761,7 @@ func (x *ApprovalRequired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalRequired.ProtoReflect.Descriptor instead.
 func (*ApprovalRequired) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{42}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ApprovalRequired) GetApprovalId() string {
@@ -3724,7 +3827,7 @@ type HelperSummary struct {
 
 func (x *HelperSummary) Reset() {
 	*x = HelperSummary{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[43]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3736,7 +3839,7 @@ func (x *HelperSummary) String() string {
 func (*HelperSummary) ProtoMessage() {}
 
 func (x *HelperSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[43]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3749,7 +3852,7 @@ func (x *HelperSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelperSummary.ProtoReflect.Descriptor instead.
 func (*HelperSummary) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{43}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *HelperSummary) GetRunId() string {
@@ -3835,7 +3938,7 @@ type RunCompleted struct {
 
 func (x *RunCompleted) Reset() {
 	*x = RunCompleted{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[44]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3847,7 +3950,7 @@ func (x *RunCompleted) String() string {
 func (*RunCompleted) ProtoMessage() {}
 
 func (x *RunCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[44]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3860,7 +3963,7 @@ func (x *RunCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunCompleted.ProtoReflect.Descriptor instead.
 func (*RunCompleted) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{44}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RunCompleted) GetRunId() string {
@@ -4087,7 +4190,12 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x18\n" +
 	"\aversion\x18\x05 \x01(\tR\aversion\x12\x1a\n" +
-	"\brestarts\x18\x06 \x01(\x03R\brestarts\"\xe2\x02\n" +
+	"\brestarts\x18\x06 \x01(\x03R\brestarts\"C\n" +
+	"\x13ForgetThreadRequest\x12\x14\n" +
+	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\x16\n" +
+	"\x06thread\x18\x02 \x01(\tR\x06thread\"A\n" +
+	"\x14ForgetThreadResponse\x12)\n" +
+	"\x10messages_deleted\x18\x01 \x01(\x03R\x0fmessagesDeleted\"\xe2\x02\n" +
 	"\x12AgentClientMessage\x126\n" +
 	"\x05start\x18\x01 \x01(\v2\x1e.nexalware.agentos.v1.StartRunH\x00R\x05start\x12C\n" +
 	"\vtool_result\x18\x02 \x01(\v2 .nexalware.agentos.v1.ToolResultH\x00R\n" +
@@ -4250,7 +4358,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x1aHELPER_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18HELPER_OUTCOME_COMPLETED\x10\x01\x12\x19\n" +
 	"\x15HELPER_OUTCOME_FAILED\x10\x02\x12\x1c\n" +
-	"\x18HELPER_OUTCOME_CANCELLED\x10\x032\xc2\x05\n" +
+	"\x18HELPER_OUTCOME_CANCELLED\x10\x032\xa9\x06\n" +
 	"\x06Engine\x12P\n" +
 	"\x05Hello\x12\".nexalware.agentos.v1.HelloRequest\x1a#.nexalware.agentos.v1.HelloResponse\x12_\n" +
 	"\n" +
@@ -4262,7 +4370,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\n" +
 	"Transcribe\x12'.nexalware.agentos.v1.TranscribeRequest\x1a(.nexalware.agentos.v1.TranscribeResponse\x12P\n" +
 	"\x05Speak\x12\".nexalware.agentos.v1.SpeakRequest\x1a#.nexalware.agentos.v1.SpeakResponse\x12Z\n" +
-	"\bRunAgent\x12(.nexalware.agentos.v1.AgentClientMessage\x1a .nexalware.agentos.v1.AgentEvent(\x010\x01BHZFgithub.com/nexalware/agentos/engine/gen/nexalware/agentos/v1;agentosv1b\x06proto3"
+	"\bRunAgent\x12(.nexalware.agentos.v1.AgentClientMessage\x1a .nexalware.agentos.v1.AgentEvent(\x010\x01\x12e\n" +
+	"\fForgetThread\x12).nexalware.agentos.v1.ForgetThreadRequest\x1a*.nexalware.agentos.v1.ForgetThreadResponseBHZFgithub.com/nexalware/agentos/engine/gen/nexalware/agentos/v1;agentosv1b\x06proto3"
 
 var (
 	file_nexalware_agentos_v1_engine_proto_rawDescOnce sync.Once
@@ -4277,58 +4386,60 @@ func file_nexalware_agentos_v1_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_nexalware_agentos_v1_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_nexalware_agentos_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_nexalware_agentos_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_nexalware_agentos_v1_engine_proto_goTypes = []any{
-	(Role)(0),                  // 0: nexalware.agentos.v1.Role
-	(FinishReason)(0),          // 1: nexalware.agentos.v1.FinishReason
-	(Effect)(0),                // 2: nexalware.agentos.v1.Effect
-	(ProgressKind)(0),          // 3: nexalware.agentos.v1.ProgressKind
-	(HelperOutcome)(0),         // 4: nexalware.agentos.v1.HelperOutcome
-	(*HelloRequest)(nil),       // 5: nexalware.agentos.v1.HelloRequest
-	(*HelloResponse)(nil),      // 6: nexalware.agentos.v1.HelloResponse
-	(*Image)(nil),              // 7: nexalware.agentos.v1.Image
-	(*ContentPart)(nil),        // 8: nexalware.agentos.v1.ContentPart
-	(*Message)(nil),            // 9: nexalware.agentos.v1.Message
-	(*FallbackModels)(nil),     // 10: nexalware.agentos.v1.FallbackModels
-	(*CallLabels)(nil),         // 11: nexalware.agentos.v1.CallLabels
-	(*ChatRequest)(nil),        // 12: nexalware.agentos.v1.ChatRequest
-	(*Usage)(nil),              // 13: nexalware.agentos.v1.Usage
-	(*ChatResponse)(nil),       // 14: nexalware.agentos.v1.ChatResponse
-	(*ChatStarted)(nil),        // 15: nexalware.agentos.v1.ChatStarted
-	(*TextDelta)(nil),          // 16: nexalware.agentos.v1.TextDelta
-	(*ChatCompleted)(nil),      // 17: nexalware.agentos.v1.ChatCompleted
-	(*ChatEvent)(nil),          // 18: nexalware.agentos.v1.ChatEvent
-	(*ListModelsRequest)(nil),  // 19: nexalware.agentos.v1.ListModelsRequest
-	(*ModelInfo)(nil),          // 20: nexalware.agentos.v1.ModelInfo
-	(*ListModelsResponse)(nil), // 21: nexalware.agentos.v1.ListModelsResponse
-	(*NamedVoice)(nil),         // 22: nexalware.agentos.v1.NamedVoice
-	(*TranscribeRequest)(nil),  // 23: nexalware.agentos.v1.TranscribeRequest
-	(*TranscribeResponse)(nil), // 24: nexalware.agentos.v1.TranscribeResponse
-	(*SpeakRequest)(nil),       // 25: nexalware.agentos.v1.SpeakRequest
-	(*VoiceChoice)(nil),        // 26: nexalware.agentos.v1.VoiceChoice
-	(*SpeakResponse)(nil),      // 27: nexalware.agentos.v1.SpeakResponse
-	(*StatusRequest)(nil),      // 28: nexalware.agentos.v1.StatusRequest
-	(*StatusResponse)(nil),     // 29: nexalware.agentos.v1.StatusResponse
-	(*ModuleStatus)(nil),       // 30: nexalware.agentos.v1.ModuleStatus
-	(*DriverStatus)(nil),       // 31: nexalware.agentos.v1.DriverStatus
-	(*AgentClientMessage)(nil), // 32: nexalware.agentos.v1.AgentClientMessage
-	(*AddMessage)(nil),         // 33: nexalware.agentos.v1.AddMessage
-	(*StartRun)(nil),           // 34: nexalware.agentos.v1.StartRun
-	(*AgentSpec)(nil),          // 35: nexalware.agentos.v1.AgentSpec
-	(*AgentLimits)(nil),        // 36: nexalware.agentos.v1.AgentLimits
-	(*ToolSpec)(nil),           // 37: nexalware.agentos.v1.ToolSpec
-	(*FunctionTool)(nil),       // 38: nexalware.agentos.v1.FunctionTool
-	(*BuiltinTool)(nil),        // 39: nexalware.agentos.v1.BuiltinTool
-	(*ToolResult)(nil),         // 40: nexalware.agentos.v1.ToolResult
-	(*ApprovalDecision)(nil),   // 41: nexalware.agentos.v1.ApprovalDecision
-	(*CancelRun)(nil),          // 42: nexalware.agentos.v1.CancelRun
-	(*AgentEvent)(nil),         // 43: nexalware.agentos.v1.AgentEvent
-	(*RunStarted)(nil),         // 44: nexalware.agentos.v1.RunStarted
-	(*Progress)(nil),           // 45: nexalware.agentos.v1.Progress
-	(*ToolCallRequested)(nil),  // 46: nexalware.agentos.v1.ToolCallRequested
-	(*ApprovalRequired)(nil),   // 47: nexalware.agentos.v1.ApprovalRequired
-	(*HelperSummary)(nil),      // 48: nexalware.agentos.v1.HelperSummary
-	(*RunCompleted)(nil),       // 49: nexalware.agentos.v1.RunCompleted
+	(Role)(0),                    // 0: nexalware.agentos.v1.Role
+	(FinishReason)(0),            // 1: nexalware.agentos.v1.FinishReason
+	(Effect)(0),                  // 2: nexalware.agentos.v1.Effect
+	(ProgressKind)(0),            // 3: nexalware.agentos.v1.ProgressKind
+	(HelperOutcome)(0),           // 4: nexalware.agentos.v1.HelperOutcome
+	(*HelloRequest)(nil),         // 5: nexalware.agentos.v1.HelloRequest
+	(*HelloResponse)(nil),        // 6: nexalware.agentos.v1.HelloResponse
+	(*Image)(nil),                // 7: nexalware.agentos.v1.Image
+	(*ContentPart)(nil),          // 8: nexalware.agentos.v1.ContentPart
+	(*Message)(nil),              // 9: nexalware.agentos.v1.Message
+	(*FallbackModels)(nil),       // 10: nexalware.agentos.v1.FallbackModels
+	(*CallLabels)(nil),           // 11: nexalware.agentos.v1.CallLabels
+	(*ChatRequest)(nil),          // 12: nexalware.agentos.v1.ChatRequest
+	(*Usage)(nil),                // 13: nexalware.agentos.v1.Usage
+	(*ChatResponse)(nil),         // 14: nexalware.agentos.v1.ChatResponse
+	(*ChatStarted)(nil),          // 15: nexalware.agentos.v1.ChatStarted
+	(*TextDelta)(nil),            // 16: nexalware.agentos.v1.TextDelta
+	(*ChatCompleted)(nil),        // 17: nexalware.agentos.v1.ChatCompleted
+	(*ChatEvent)(nil),            // 18: nexalware.agentos.v1.ChatEvent
+	(*ListModelsRequest)(nil),    // 19: nexalware.agentos.v1.ListModelsRequest
+	(*ModelInfo)(nil),            // 20: nexalware.agentos.v1.ModelInfo
+	(*ListModelsResponse)(nil),   // 21: nexalware.agentos.v1.ListModelsResponse
+	(*NamedVoice)(nil),           // 22: nexalware.agentos.v1.NamedVoice
+	(*TranscribeRequest)(nil),    // 23: nexalware.agentos.v1.TranscribeRequest
+	(*TranscribeResponse)(nil),   // 24: nexalware.agentos.v1.TranscribeResponse
+	(*SpeakRequest)(nil),         // 25: nexalware.agentos.v1.SpeakRequest
+	(*VoiceChoice)(nil),          // 26: nexalware.agentos.v1.VoiceChoice
+	(*SpeakResponse)(nil),        // 27: nexalware.agentos.v1.SpeakResponse
+	(*StatusRequest)(nil),        // 28: nexalware.agentos.v1.StatusRequest
+	(*StatusResponse)(nil),       // 29: nexalware.agentos.v1.StatusResponse
+	(*ModuleStatus)(nil),         // 30: nexalware.agentos.v1.ModuleStatus
+	(*DriverStatus)(nil),         // 31: nexalware.agentos.v1.DriverStatus
+	(*ForgetThreadRequest)(nil),  // 32: nexalware.agentos.v1.ForgetThreadRequest
+	(*ForgetThreadResponse)(nil), // 33: nexalware.agentos.v1.ForgetThreadResponse
+	(*AgentClientMessage)(nil),   // 34: nexalware.agentos.v1.AgentClientMessage
+	(*AddMessage)(nil),           // 35: nexalware.agentos.v1.AddMessage
+	(*StartRun)(nil),             // 36: nexalware.agentos.v1.StartRun
+	(*AgentSpec)(nil),            // 37: nexalware.agentos.v1.AgentSpec
+	(*AgentLimits)(nil),          // 38: nexalware.agentos.v1.AgentLimits
+	(*ToolSpec)(nil),             // 39: nexalware.agentos.v1.ToolSpec
+	(*FunctionTool)(nil),         // 40: nexalware.agentos.v1.FunctionTool
+	(*BuiltinTool)(nil),          // 41: nexalware.agentos.v1.BuiltinTool
+	(*ToolResult)(nil),           // 42: nexalware.agentos.v1.ToolResult
+	(*ApprovalDecision)(nil),     // 43: nexalware.agentos.v1.ApprovalDecision
+	(*CancelRun)(nil),            // 44: nexalware.agentos.v1.CancelRun
+	(*AgentEvent)(nil),           // 45: nexalware.agentos.v1.AgentEvent
+	(*RunStarted)(nil),           // 46: nexalware.agentos.v1.RunStarted
+	(*Progress)(nil),             // 47: nexalware.agentos.v1.Progress
+	(*ToolCallRequested)(nil),    // 48: nexalware.agentos.v1.ToolCallRequested
+	(*ApprovalRequired)(nil),     // 49: nexalware.agentos.v1.ApprovalRequired
+	(*HelperSummary)(nil),        // 50: nexalware.agentos.v1.HelperSummary
+	(*RunCompleted)(nil),         // 51: nexalware.agentos.v1.RunCompleted
 }
 var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	7,  // 0: nexalware.agentos.v1.ContentPart.image:type_name -> nexalware.agentos.v1.Image
@@ -4352,33 +4463,33 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	26, // 18: nexalware.agentos.v1.SpeakRequest.choices:type_name -> nexalware.agentos.v1.VoiceChoice
 	30, // 19: nexalware.agentos.v1.StatusResponse.modules:type_name -> nexalware.agentos.v1.ModuleStatus
 	31, // 20: nexalware.agentos.v1.StatusResponse.drivers:type_name -> nexalware.agentos.v1.DriverStatus
-	34, // 21: nexalware.agentos.v1.AgentClientMessage.start:type_name -> nexalware.agentos.v1.StartRun
-	40, // 22: nexalware.agentos.v1.AgentClientMessage.tool_result:type_name -> nexalware.agentos.v1.ToolResult
-	41, // 23: nexalware.agentos.v1.AgentClientMessage.approval:type_name -> nexalware.agentos.v1.ApprovalDecision
-	42, // 24: nexalware.agentos.v1.AgentClientMessage.cancel:type_name -> nexalware.agentos.v1.CancelRun
-	33, // 25: nexalware.agentos.v1.AgentClientMessage.add_message:type_name -> nexalware.agentos.v1.AddMessage
+	36, // 21: nexalware.agentos.v1.AgentClientMessage.start:type_name -> nexalware.agentos.v1.StartRun
+	42, // 22: nexalware.agentos.v1.AgentClientMessage.tool_result:type_name -> nexalware.agentos.v1.ToolResult
+	43, // 23: nexalware.agentos.v1.AgentClientMessage.approval:type_name -> nexalware.agentos.v1.ApprovalDecision
+	44, // 24: nexalware.agentos.v1.AgentClientMessage.cancel:type_name -> nexalware.agentos.v1.CancelRun
+	35, // 25: nexalware.agentos.v1.AgentClientMessage.add_message:type_name -> nexalware.agentos.v1.AddMessage
 	9,  // 26: nexalware.agentos.v1.AddMessage.message:type_name -> nexalware.agentos.v1.Message
-	35, // 27: nexalware.agentos.v1.StartRun.agent:type_name -> nexalware.agentos.v1.AgentSpec
+	37, // 27: nexalware.agentos.v1.StartRun.agent:type_name -> nexalware.agentos.v1.AgentSpec
 	9,  // 28: nexalware.agentos.v1.StartRun.input:type_name -> nexalware.agentos.v1.Message
 	11, // 29: nexalware.agentos.v1.StartRun.labels:type_name -> nexalware.agentos.v1.CallLabels
-	36, // 30: nexalware.agentos.v1.AgentSpec.limits:type_name -> nexalware.agentos.v1.AgentLimits
-	37, // 31: nexalware.agentos.v1.AgentSpec.tools:type_name -> nexalware.agentos.v1.ToolSpec
+	38, // 30: nexalware.agentos.v1.AgentSpec.limits:type_name -> nexalware.agentos.v1.AgentLimits
+	39, // 31: nexalware.agentos.v1.AgentSpec.tools:type_name -> nexalware.agentos.v1.ToolSpec
 	2,  // 32: nexalware.agentos.v1.ToolSpec.effects:type_name -> nexalware.agentos.v1.Effect
-	38, // 33: nexalware.agentos.v1.ToolSpec.function:type_name -> nexalware.agentos.v1.FunctionTool
-	35, // 34: nexalware.agentos.v1.ToolSpec.agent:type_name -> nexalware.agentos.v1.AgentSpec
-	39, // 35: nexalware.agentos.v1.ToolSpec.builtin:type_name -> nexalware.agentos.v1.BuiltinTool
-	44, // 36: nexalware.agentos.v1.AgentEvent.started:type_name -> nexalware.agentos.v1.RunStarted
+	40, // 33: nexalware.agentos.v1.ToolSpec.function:type_name -> nexalware.agentos.v1.FunctionTool
+	37, // 34: nexalware.agentos.v1.ToolSpec.agent:type_name -> nexalware.agentos.v1.AgentSpec
+	41, // 35: nexalware.agentos.v1.ToolSpec.builtin:type_name -> nexalware.agentos.v1.BuiltinTool
+	46, // 36: nexalware.agentos.v1.AgentEvent.started:type_name -> nexalware.agentos.v1.RunStarted
 	16, // 37: nexalware.agentos.v1.AgentEvent.text:type_name -> nexalware.agentos.v1.TextDelta
-	45, // 38: nexalware.agentos.v1.AgentEvent.progress:type_name -> nexalware.agentos.v1.Progress
-	46, // 39: nexalware.agentos.v1.AgentEvent.tool_call:type_name -> nexalware.agentos.v1.ToolCallRequested
-	47, // 40: nexalware.agentos.v1.AgentEvent.approval:type_name -> nexalware.agentos.v1.ApprovalRequired
-	49, // 41: nexalware.agentos.v1.AgentEvent.completed:type_name -> nexalware.agentos.v1.RunCompleted
+	47, // 38: nexalware.agentos.v1.AgentEvent.progress:type_name -> nexalware.agentos.v1.Progress
+	48, // 39: nexalware.agentos.v1.AgentEvent.tool_call:type_name -> nexalware.agentos.v1.ToolCallRequested
+	49, // 40: nexalware.agentos.v1.AgentEvent.approval:type_name -> nexalware.agentos.v1.ApprovalRequired
+	51, // 41: nexalware.agentos.v1.AgentEvent.completed:type_name -> nexalware.agentos.v1.RunCompleted
 	3,  // 42: nexalware.agentos.v1.Progress.kind:type_name -> nexalware.agentos.v1.ProgressKind
 	2,  // 43: nexalware.agentos.v1.ApprovalRequired.effects:type_name -> nexalware.agentos.v1.Effect
 	4,  // 44: nexalware.agentos.v1.HelperSummary.outcome:type_name -> nexalware.agentos.v1.HelperOutcome
 	13, // 45: nexalware.agentos.v1.HelperSummary.usage:type_name -> nexalware.agentos.v1.Usage
 	13, // 46: nexalware.agentos.v1.RunCompleted.usage:type_name -> nexalware.agentos.v1.Usage
-	48, // 47: nexalware.agentos.v1.RunCompleted.helpers:type_name -> nexalware.agentos.v1.HelperSummary
+	50, // 47: nexalware.agentos.v1.RunCompleted.helpers:type_name -> nexalware.agentos.v1.HelperSummary
 	5,  // 48: nexalware.agentos.v1.Engine.Hello:input_type -> nexalware.agentos.v1.HelloRequest
 	19, // 49: nexalware.agentos.v1.Engine.ListModels:input_type -> nexalware.agentos.v1.ListModelsRequest
 	12, // 50: nexalware.agentos.v1.Engine.Chat:input_type -> nexalware.agentos.v1.ChatRequest
@@ -4386,17 +4497,19 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	28, // 52: nexalware.agentos.v1.Engine.Status:input_type -> nexalware.agentos.v1.StatusRequest
 	23, // 53: nexalware.agentos.v1.Engine.Transcribe:input_type -> nexalware.agentos.v1.TranscribeRequest
 	25, // 54: nexalware.agentos.v1.Engine.Speak:input_type -> nexalware.agentos.v1.SpeakRequest
-	32, // 55: nexalware.agentos.v1.Engine.RunAgent:input_type -> nexalware.agentos.v1.AgentClientMessage
-	6,  // 56: nexalware.agentos.v1.Engine.Hello:output_type -> nexalware.agentos.v1.HelloResponse
-	21, // 57: nexalware.agentos.v1.Engine.ListModels:output_type -> nexalware.agentos.v1.ListModelsResponse
-	14, // 58: nexalware.agentos.v1.Engine.Chat:output_type -> nexalware.agentos.v1.ChatResponse
-	18, // 59: nexalware.agentos.v1.Engine.StreamChat:output_type -> nexalware.agentos.v1.ChatEvent
-	29, // 60: nexalware.agentos.v1.Engine.Status:output_type -> nexalware.agentos.v1.StatusResponse
-	24, // 61: nexalware.agentos.v1.Engine.Transcribe:output_type -> nexalware.agentos.v1.TranscribeResponse
-	27, // 62: nexalware.agentos.v1.Engine.Speak:output_type -> nexalware.agentos.v1.SpeakResponse
-	43, // 63: nexalware.agentos.v1.Engine.RunAgent:output_type -> nexalware.agentos.v1.AgentEvent
-	56, // [56:64] is the sub-list for method output_type
-	48, // [48:56] is the sub-list for method input_type
+	34, // 55: nexalware.agentos.v1.Engine.RunAgent:input_type -> nexalware.agentos.v1.AgentClientMessage
+	32, // 56: nexalware.agentos.v1.Engine.ForgetThread:input_type -> nexalware.agentos.v1.ForgetThreadRequest
+	6,  // 57: nexalware.agentos.v1.Engine.Hello:output_type -> nexalware.agentos.v1.HelloResponse
+	21, // 58: nexalware.agentos.v1.Engine.ListModels:output_type -> nexalware.agentos.v1.ListModelsResponse
+	14, // 59: nexalware.agentos.v1.Engine.Chat:output_type -> nexalware.agentos.v1.ChatResponse
+	18, // 60: nexalware.agentos.v1.Engine.StreamChat:output_type -> nexalware.agentos.v1.ChatEvent
+	29, // 61: nexalware.agentos.v1.Engine.Status:output_type -> nexalware.agentos.v1.StatusResponse
+	24, // 62: nexalware.agentos.v1.Engine.Transcribe:output_type -> nexalware.agentos.v1.TranscribeResponse
+	27, // 63: nexalware.agentos.v1.Engine.Speak:output_type -> nexalware.agentos.v1.SpeakResponse
+	45, // 64: nexalware.agentos.v1.Engine.RunAgent:output_type -> nexalware.agentos.v1.AgentEvent
+	33, // 65: nexalware.agentos.v1.Engine.ForgetThread:output_type -> nexalware.agentos.v1.ForgetThreadResponse
+	57, // [57:66] is the sub-list for method output_type
+	48, // [48:57] is the sub-list for method input_type
 	48, // [48:48] is the sub-list for extension type_name
 	48, // [48:48] is the sub-list for extension extendee
 	0,  // [0:48] is the sub-list for field type_name
@@ -4418,25 +4531,25 @@ func file_nexalware_agentos_v1_engine_proto_init() {
 		(*ChatEvent_Completed)(nil),
 	}
 	file_nexalware_agentos_v1_engine_proto_msgTypes[19].OneofWrappers = []any{}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[27].OneofWrappers = []any{
+	file_nexalware_agentos_v1_engine_proto_msgTypes[29].OneofWrappers = []any{
 		(*AgentClientMessage_Start)(nil),
 		(*AgentClientMessage_ToolResult)(nil),
 		(*AgentClientMessage_Approval)(nil),
 		(*AgentClientMessage_Cancel)(nil),
 		(*AgentClientMessage_AddMessage)(nil),
 	}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[30].OneofWrappers = []any{}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[31].OneofWrappers = []any{}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[32].OneofWrappers = []any{
+	file_nexalware_agentos_v1_engine_proto_msgTypes[32].OneofWrappers = []any{}
+	file_nexalware_agentos_v1_engine_proto_msgTypes[33].OneofWrappers = []any{}
+	file_nexalware_agentos_v1_engine_proto_msgTypes[34].OneofWrappers = []any{
 		(*ToolSpec_Function)(nil),
 		(*ToolSpec_Agent)(nil),
 		(*ToolSpec_Builtin)(nil),
 	}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[35].OneofWrappers = []any{
+	file_nexalware_agentos_v1_engine_proto_msgTypes[37].OneofWrappers = []any{
 		(*ToolResult_OutputJson)(nil),
 		(*ToolResult_Error)(nil),
 	}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[38].OneofWrappers = []any{
+	file_nexalware_agentos_v1_engine_proto_msgTypes[40].OneofWrappers = []any{
 		(*AgentEvent_Started)(nil),
 		(*AgentEvent_Text)(nil),
 		(*AgentEvent_Progress)(nil),
@@ -4450,7 +4563,7 @@ func file_nexalware_agentos_v1_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexalware_agentos_v1_engine_proto_rawDesc), len(file_nexalware_agentos_v1_engine_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   45,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

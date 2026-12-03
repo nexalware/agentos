@@ -19,14 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Engine_Hello_FullMethodName      = "/nexalware.agentos.v1.Engine/Hello"
-	Engine_ListModels_FullMethodName = "/nexalware.agentos.v1.Engine/ListModels"
-	Engine_Chat_FullMethodName       = "/nexalware.agentos.v1.Engine/Chat"
-	Engine_StreamChat_FullMethodName = "/nexalware.agentos.v1.Engine/StreamChat"
-	Engine_Status_FullMethodName     = "/nexalware.agentos.v1.Engine/Status"
-	Engine_Transcribe_FullMethodName = "/nexalware.agentos.v1.Engine/Transcribe"
-	Engine_Speak_FullMethodName      = "/nexalware.agentos.v1.Engine/Speak"
-	Engine_RunAgent_FullMethodName   = "/nexalware.agentos.v1.Engine/RunAgent"
+	Engine_Hello_FullMethodName        = "/nexalware.agentos.v1.Engine/Hello"
+	Engine_ListModels_FullMethodName   = "/nexalware.agentos.v1.Engine/ListModels"
+	Engine_Chat_FullMethodName         = "/nexalware.agentos.v1.Engine/Chat"
+	Engine_StreamChat_FullMethodName   = "/nexalware.agentos.v1.Engine/StreamChat"
+	Engine_Status_FullMethodName       = "/nexalware.agentos.v1.Engine/Status"
+	Engine_Transcribe_FullMethodName   = "/nexalware.agentos.v1.Engine/Transcribe"
+	Engine_Speak_FullMethodName        = "/nexalware.agentos.v1.Engine/Speak"
+	Engine_RunAgent_FullMethodName     = "/nexalware.agentos.v1.Engine/RunAgent"
+	Engine_ForgetThread_FullMethodName = "/nexalware.agentos.v1.Engine/ForgetThread"
 )
 
 // EngineClient is the client API for Engine service.
@@ -52,6 +53,8 @@ type EngineClient interface {
 	// RunAgent runs one agent: the client starts it and answers tool calls and approvals,
 	// the engine streams text, progress and the result. A failed run ends with an error status.
 	RunAgent(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentClientMessage, AgentEvent], error)
+	// ForgetThread deletes a thread's history from the owner's memory store.
+	ForgetThread(ctx context.Context, in *ForgetThreadRequest, opts ...grpc.CallOption) (*ForgetThreadResponse, error)
 }
 
 type engineClient struct {
@@ -154,6 +157,16 @@ func (c *engineClient) RunAgent(ctx context.Context, opts ...grpc.CallOption) (g
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Engine_RunAgentClient = grpc.BidiStreamingClient[AgentClientMessage, AgentEvent]
 
+func (c *engineClient) ForgetThread(ctx context.Context, in *ForgetThreadRequest, opts ...grpc.CallOption) (*ForgetThreadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ForgetThreadResponse)
+	err := c.cc.Invoke(ctx, Engine_ForgetThread_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // EngineServer is the server API for Engine service.
 // All implementations must embed UnimplementedEngineServer
 // for forward compatibility.
@@ -177,6 +190,8 @@ type EngineServer interface {
 	// RunAgent runs one agent: the client starts it and answers tool calls and approvals,
 	// the engine streams text, progress and the result. A failed run ends with an error status.
 	RunAgent(grpc.BidiStreamingServer[AgentClientMessage, AgentEvent]) error
+	// ForgetThread deletes a thread's history from the owner's memory store.
+	ForgetThread(context.Context, *ForgetThreadRequest) (*ForgetThreadResponse, error)
 	mustEmbedUnimplementedEngineServer()
 }
 
@@ -210,6 +225,9 @@ func (UnimplementedEngineServer) Speak(context.Context, *SpeakRequest) (*SpeakRe
 }
 func (UnimplementedEngineServer) RunAgent(grpc.BidiStreamingServer[AgentClientMessage, AgentEvent]) error {
 	return status.Error(codes.Unimplemented, "method RunAgent not implemented")
+}
+func (UnimplementedEngineServer) ForgetThread(context.Context, *ForgetThreadRequest) (*ForgetThreadResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForgetThread not implemented")
 }
 func (UnimplementedEngineServer) mustEmbedUnimplementedEngineServer() {}
 func (UnimplementedEngineServer) testEmbeddedByValue()                {}
@@ -358,6 +376,24 @@ func _Engine_RunAgent_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Engine_RunAgentServer = grpc.BidiStreamingServer[AgentClientMessage, AgentEvent]
 
+func _Engine_ForgetThread_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForgetThreadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).ForgetThread(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_ForgetThread_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).ForgetThread(ctx, req.(*ForgetThreadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Engine_ServiceDesc is the grpc.ServiceDesc for Engine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -388,6 +424,10 @@ var Engine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Speak",
 			Handler:    _Engine_Speak_Handler,
+		},
+		{
+			MethodName: "ForgetThread",
+			Handler:    _Engine_ForgetThread_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

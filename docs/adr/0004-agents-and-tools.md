@@ -114,8 +114,11 @@ path = "/secure/disk/agents.db"  # sqlite only; default .nexalware/agentos.db
 ```
 
   `none` keeps history only for the length of a run. Other stores come later as memory drivers.
-- **Fitting the context window:** when the history does not fit the chosen model, the oldest whole turns are dropped. A turn's tool call is never separated from its result.
-- **Forgetting:** `agent.forget(thread)` deletes one thread's history, for users who ask to be forgotten.
+  The store opens the first time an agent with memory runs, so an engine without such agents creates no file and no connection. The SQLite file and its folder are readable only by the engine's user. A Postgres store creates its one table, `agentos_memory`, if it is missing; runs saving to the same thread at once are serialised with a transaction lock.
+- **What is kept:** a finished run's user messages, the agent's steps (tool calls and results) and its answer. The engine's own notes are not kept, and images are replaced by a short note, so memory never holds image bytes. A run that fails or is cancelled saves nothing, so a thread never holds half a turn. Each thread keeps its newest `max_messages_per_thread` messages (default 1000); older ones are deleted as new ones are saved.
+- **A missing thread is an error.** An agent with memory needs `labels.thread`. If the owner set `store = "none"`, the run still works and the developer is told, in `RunStarted.advice`, that nothing will be remembered.
+- **Fitting the context window:** history may take half the context window of the smallest model that may answer; beyond that, the oldest whole turns are dropped. A turn's tool call is never separated from its result.
+- **Forgetting:** `agent.forget(thread)` deletes one thread's history, for users who ask to be forgotten. The `ForgetThread` call deletes it for one agent, or for every agent when no agent is named.
 - **Privacy:** thread content stays in the owner's store, and it is never written to logs.
 
 ### 6. Approvals, inside the open run (v0)

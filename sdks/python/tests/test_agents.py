@@ -293,3 +293,35 @@ def test_helpers_off_hides_the_advice(engine: Engine) -> None:
         Agent(MODEL, helpers=0, engine=engine).run("hi")
     with pytest.raises(ValueError, match="between 0 and 16"):
         Agent(MODEL, helpers=17)
+
+
+def sent_texts() -> list[str]:
+    """What the fake model was last sent, after the instructions."""
+    from conftest import FakeOpenAI, _content
+
+    messages = FakeOpenAI.last_body["messages"]
+    assert isinstance(messages, list)
+    return [_content(m) for m in messages[1:]]
+
+
+def test_memory_remembers_the_thread_and_forgets_on_request(engine: Engine) -> None:
+    agent = Agent(MODEL, name="memo", tools=[weather], memory=True, engine=engine)
+    agent.run("My name is Ada.", thread="chat-ada")
+    agent.run("What is my name?", thread="chat-ada")
+    assert sent_texts() == ["My name is Ada.", "You said: My name is Ada.", "What is my name?"]
+
+    agent.run("Hi", thread="chat-other")
+    assert sent_texts() == ["Hi"]
+
+    assert agent.forget("chat-ada") == 4
+    agent.run("Do you know me?", thread="chat-ada")
+    assert sent_texts() == ["Do you know me?"]
+
+
+def test_memory_needs_a_thread(engine: Engine) -> None:
+    agent = Agent(MODEL, tools=[weather], memory=True, engine=engine)
+    with pytest.raises(NexalwareError, match="memory needs a thread") as failure:
+        agent.run("Hi")
+    assert failure.value.code == "invalid_request"
+    with pytest.raises(ValueError, match="differ"):
+        agent.run("Hi", thread="a", labels=Labels(thread="b"))

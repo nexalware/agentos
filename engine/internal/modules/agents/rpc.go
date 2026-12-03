@@ -55,12 +55,20 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	ctx, stop := context.WithTimeout(base, sp.timeout)
 	defer stop()
 	r := newRun(sp, labelsOf(start.GetLabels()), service, s.module.log.Load())
+	store, release, err := s.module.recall(ctx, r, service)
+	if err != nil {
+		return models.ToStatus(err)
+	}
+	defer release()
 	go r.read(ctx, stream, cancel)
 	sent := make(chan error, 1)
 	go func() { sent <- send(stream, r.events, cancel) }()
 
 	completed, err := r.execute(ctx, input)
 	if err == nil {
+		if store != nil {
+			r.save(ctx, store, completed)
+		}
 		r.log.Info("agent run ended", "outcome", "ok", "steps", r.steps, "tool_calls", r.toolCalls,
 			"input_tokens", r.usage.InputTokens, "output_tokens", r.usage.OutputTokens,
 			"cost_usd", r.cost, "cost_known", r.costKnown, "incomplete", completed.GetIncomplete())

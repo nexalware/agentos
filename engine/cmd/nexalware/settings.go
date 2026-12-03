@@ -7,6 +7,7 @@ import (
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/agents"
+	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
 
@@ -74,11 +75,26 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 [agents]
 # How many agents may run at once; more are refused as busy, never slowed down.
 # max_runs = 256
+
+[memory]
+# Where agents with memory keep each conversation: sqlite, postgres, or none.
+# none keeps nothing after a run ends. Delete a conversation with agent.forget(thread).
+# store = "sqlite"
+
+# The SQLite file, readable only by the engine's user.
+# path = ".nexalware/agentos.db"
+
+# For postgres: the name of the variable in .env that holds the database address.
+# url_env = "MEMORY_DATABASE_URL"
+
+# The newest messages kept per conversation; older ones are deleted.
+# max_messages_per_thread = 1000
 `
 
 // otherModules are the engine's modules besides models, so reading nexalware.toml accepts their sections.
 func otherModules() []kernel.Module {
-	return []kernel.Module{agents.NewModule(models.NewModule())}
+	mem := memory.NewModule()
+	return []kernel.Module{mem, agents.NewModule(models.NewModule(), mem)}
 }
 
 // writeSettings creates nexalware.toml with every setting at its default, and reports

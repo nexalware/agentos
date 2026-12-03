@@ -29,6 +29,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Messages during a run: `AddMessage` joins a new user message before the agent's next step, or at once with `interrupt`.
 - Python SDK agents: `Agent` with `run`, `stream`, `arun` and `astream`; plain functions as tools with their schema read from type hints and docstrings; parallel tools; `send` to add a message while the agent works; `cancel`; `events=True` for every step.
 - `nexalware/agent` alias, the default model of agents: models proven at leading helpers first, then any that call tools. When an agent's model cannot lead helpers, the run's first event carries plain-words advice, shown to the developer once as an `AgentAdvice` warning; `helpers=0` hides it.
+- Memory module: agents with `memory` keep each thread's history in the owner's store (`[memory]`: SQLite by default, Postgres, or none), trimmed by whole turns to fit the model, at most `max_messages_per_thread` per thread, images left out. `ForgetThread` deletes a thread. Python: `Agent(memory=True)`, `thread=` on runs, `agent.forget(thread)`.
 - Catalog `features` (`tools`, proven by live tests) and `price` per model, including Anthropic's cache prices and Haiku's long-prompt prices.
 - Python SDK 0.1.0a4: `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.

@@ -18,6 +18,7 @@ import (
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/agents"
+	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 	"github.com/nexalware/agentos/engine/internal/transport"
 )
@@ -39,7 +40,8 @@ func Models() Module {
 	return Module{module: models.NewModule()}
 }
 
-// Agents returns the agents module: agents that call tools in a loop. It needs Models before it.
+// Agents returns the agents module, agents that call tools in a loop, with the memory module that keeps
+// their threads. It needs Models before it.
 func Agents() Module {
 	return Module{agents: true}
 }
@@ -98,7 +100,10 @@ func New(opts Options) (*Engine, error) {
 			if modelsModule == nil {
 				return nil, errors.New("engine: Agents needs Models before it in Modules")
 			}
-			m.module = agents.NewModule(modelsModule)
+			mem := memory.NewModule()
+			seen[mem] = true
+			list = append(list, mem)
+			m.module = agents.NewModule(modelsModule, mem)
 		}
 		if mm, ok := m.module.(*models.Module); ok {
 			modelsModule = mm

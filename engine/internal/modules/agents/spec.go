@@ -49,6 +49,7 @@ type spec struct {
 	maxSteps     int
 	timeout      time.Duration
 	maxCost      float64
+	memory       bool
 	helpers      int
 	tools        map[string]tool
 	defs         []models.ToolDef
@@ -69,6 +70,7 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 		name:         a.GetName(),
 		model:        a.GetModel(),
 		instructions: a.GetInstructions(),
+		memory:       a.GetMemory(),
 		maxSteps:     defaultMaxSteps,
 		timeout:      defaultTimeout,
 		helpers:      defaultHelpers,
@@ -88,9 +90,6 @@ func parseSpec(a *agentosv1.AgentSpec) (spec, error) {
 			return spec{}, bad("helpers must be between 0 and %d", maxHelpers)
 		}
 		s.helpers = int(a.GetHelpers())
-	}
-	if a.GetMemory() {
-		return spec{}, bad("memory is not available yet")
 	}
 	if err := s.applyLimits(a.GetLimits()); err != nil {
 		return spec{}, err

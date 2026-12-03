@@ -45,6 +45,9 @@ type run struct {
 	clientDone chan struct{}
 	deadline   time.Time
 	advice     string
+	history    []models.Message
+	transcript []models.Message
+	firstNew   int
 
 	mu        sync.Mutex
 	pending   map[string]chan toolAnswer
@@ -89,7 +92,8 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 // execute runs the loop until the model answers or a limit is reached; the user's new messages join
 // before each step, and each gives the agent a fresh max_steps.
 func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.RunCompleted, error) {
-	messages := []models.Message{system(r.spec.instructions), input}
+	messages := append(append([]models.Message{system(r.spec.instructions)}, r.history...), input)
+	r.firstNew = 1 + len(r.history)
 	reserve := r.spec.timeout * 15 / 100
 	base := 0
 	for step := 1; ; step++ {
@@ -124,6 +128,7 @@ func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.Run
 			continue
 		}
 		if len(completion.ToolCalls) == 0 || final {
+			r.transcript = messages
 			return r.completed(completion, final && len(completion.ToolCalls) > 0), nil
 		}
 		if text := strings.TrimSpace(completion.Text); text != "" {
@@ -136,6 +141,19 @@ func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.Run
 		})
 		messages = append(messages, r.runTools(ctx, completion.ToolCalls)...)
 	}
+}
+
+// remember returns what the thread's memory should keep from this run: the user's messages, the
+// agent's steps and its answer, without the engine's own notes.
+func (r *run) remember(done *agentosv1.RunCompleted) []models.Message {
+	var kept []models.Message
+	for _, m := range r.transcript[r.firstNew:] {
+		if m.Role == models.RoleUser && m.Text() == finalNote {
+			continue
+		}
+		kept = append(kept, m)
+	}
+	return append(kept, models.Message{Role: models.RoleAssistant, Parts: []models.Part{{Text: done.GetText()}}})
 }
 
 // completed builds the result from the last step.

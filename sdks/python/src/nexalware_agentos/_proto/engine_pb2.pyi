@@ -402,6 +402,20 @@ class DriverStatus(_message.Message):
     restarts: int
     def __init__(self, name: _Optional[str] = ..., kind: _Optional[str] = ..., state: _Optional[str] = ..., reason: _Optional[str] = ..., version: _Optional[str] = ..., restarts: _Optional[int] = ...) -> None: ...
 
+class ForgetThreadRequest(_message.Message):
+    __slots__ = ("agent", "thread")
+    AGENT_FIELD_NUMBER: _ClassVar[int]
+    THREAD_FIELD_NUMBER: _ClassVar[int]
+    agent: str
+    thread: str
+    def __init__(self, agent: _Optional[str] = ..., thread: _Optional[str] = ...) -> None: ...
+
+class ForgetThreadResponse(_message.Message):
+    __slots__ = ("messages_deleted",)
+    MESSAGES_DELETED_FIELD_NUMBER: _ClassVar[int]
+    messages_deleted: int
+    def __init__(self, messages_deleted: _Optional[int] = ...) -> None: ...
+
 class AgentClientMessage(_message.Message):
     __slots__ = ("start", "tool_result", "approval", "cancel", "add_message")
     START_FIELD_NUMBER: _ClassVar[int]

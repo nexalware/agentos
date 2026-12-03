@@ -111,3 +111,58 @@ func liveAgent(t *testing.T, ctx context.Context, client agentosv1.EngineClient,
 		}
 	}
 }
+
+// TestLiveAgentRemembers checks that a real model uses a thread's recalled history.
+func TestLiveAgentRemembers(t *testing.T) {
+	key := os.Getenv("GROQ_API_KEY")
+	if key == "" {
+		t.Skip("GROQ_API_KEY is not set")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/nexalware.toml", []byte("[memory]\npath = \""+dir+"/agentos.db\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := engine.New(engine.Options{
+		Config: dir + "/nexalware.toml", EnvFile: dir + "/.env", InProcess: true,
+		Environment: map[string]string{"GROQ_API_KEY": key},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, e)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := e.WaitReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(question string) string {
+		stream, err := e.Client().RunAgent(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = stream.Send(&agentosv1.AgentClientMessage{Message: &agentosv1.AgentClientMessage_Start{Start: &agentosv1.StartRun{
+			Agent:  &agentosv1.AgentSpec{Name: "memo", Model: "groq/qwen/qwen3.8-27b", Memory: true, Instructions: "Answer in a few words."},
+			Input:  &agentosv1.Message{Role: agentosv1.Role_ROLE_USER, Content: []*agentosv1.ContentPart{{Part: &agentosv1.ContentPart_Text{Text: question}}}},
+			Labels: &agentosv1.CallLabels{Thread: "live-memory"},
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for {
+			event, err := stream.Recv()
+			if err != nil {
+				t.Fatalf("%s: %v", question, err)
+			}
+			if done := event.GetCompleted(); done != nil {
+				_ = stream.CloseSend()
+				return done.GetText()
+			}
+		}
+	}
+	ask("My favourite colour is teal. Reply only: OK.")
+	answer := ask("What is my favourite colour?")
+	t.Logf("recalled: %q", answer)
+	if !strings.Contains(strings.ToLower(answer), "teal") {
+		t.Fatalf("the agent did not recall the thread: %q", answer)
+	}
+}

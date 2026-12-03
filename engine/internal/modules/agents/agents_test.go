@@ -7,6 +7,7 @@ import (
 	"iter"
 	"log/slog"
 	"net"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,8 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
+	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
 
@@ -244,6 +247,11 @@ func progressKinds(events []*agentosv1.AgentEvent, kind agentosv1.ProgressKind) 
 
 func start(t *testing.T, ctx context.Context, h *harness, a *agentosv1.AgentSpec, question string) grpc.BidiStreamingClient[agentosv1.AgentClientMessage, agentosv1.AgentEvent] {
 	t.Helper()
+	return startIn(t, ctx, h, a, question, "t1")
+}
+
+func startIn(t *testing.T, ctx context.Context, h *harness, a *agentosv1.AgentSpec, question, thread string) grpc.BidiStreamingClient[agentosv1.AgentClientMessage, agentosv1.AgentEvent] {
+	t.Helper()
 	stream, err := h.client.RunAgent(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +259,7 @@ func start(t *testing.T, ctx context.Context, h *harness, a *agentosv1.AgentSpec
 	err = stream.Send(&agentosv1.AgentClientMessage{Message: &agentosv1.AgentClientMessage_Start{Start: &agentosv1.StartRun{
 		Agent:  a,
 		Input:  &agentosv1.Message{Role: agentosv1.Role_ROLE_USER, Content: []*agentosv1.ContentPart{{Part: &agentosv1.ContentPart_Text{Text: question}}}},
-		Labels: &agentosv1.CallLabels{User: "u1", Thread: "t1"},
+		Labels: &agentosv1.CallLabels{User: "u1", Thread: thread},
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -531,7 +539,6 @@ func TestBadStartsAreRefused(t *testing.T) {
 	cases := map[string]*agentosv1.AgentSpec{
 		"no name":            {Name: ""},
 		"bad name":           {Name: "has space"},
-		"memory":             {Name: "a", Memory: true},
 		"duplicate tool":     agentSpec("helper", "weather", "weather"),
 		"approval":           withTool(func(t *agentosv1.ToolSpec) { t.RequiresApproval = true }),
 		"no description":     withTool(func(t *agentosv1.ToolSpec) { t.Description = "" }),
@@ -843,5 +850,107 @@ func TestHelpersOutOfRangeAreRefused(t *testing.T) {
 
 	if status.Code(out.err) != codes.InvalidArgument || !strings.Contains(out.err.Error(), "helpers must be between 0 and 16") {
 		t.Fatalf("err = %v", out.err)
+	}
+}
+
+func withMemory(t *testing.T, h *harness, settings memory.Settings) {
+	t.Helper()
+	if settings.Path == "" && settings.Store == "" {
+		settings.Path = filepath.Join(t.TempDir(), "agentos.db")
+	}
+	mem := memory.NewModule()
+	if err := mem.Start(t.Context(), kernel.Env{Settings: &settings}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mem.Stop(context.Background()) })
+	h.module.memory = mem
+}
+
+func texts(req models.Request) []string {
+	var all []string
+	for _, m := range req.Messages[1:] {
+		all = append(all, string(m.Role)+":"+m.Text())
+	}
+	return all
+}
+
+func TestRemembersTheThread(t *testing.T) {
+	h := newHarness(t, callThenSay("weather", `{"city":"Lagos"}`, "It is 31°C in Lagos."), say("unused"))
+	withMemory(t, h, memory.Settings{})
+	a := agentSpec("helper", "weather")
+	a.Memory = true
+	tools := map[string]toolFunc{"weather": weather}
+
+	first := drive(startIn(t, t.Context(), h, a, "Weather in Lagos?", "chat-1"), tools)
+	h.alpha.reply = say("You asked about Lagos.")
+	second := drive(startIn(t, t.Context(), h, a, "What did I ask?", "chat-1"), tools)
+
+	if first.err != nil || second.err != nil {
+		t.Fatalf("errors: %v, %v", first.err, second.err)
+	}
+	seen := h.alpha.requests()
+	got := texts(seen[len(seen)-1])
+	want := []string{"user:Weather in Lagos?", "assistant:Let me check.", "tool:", "assistant:It is 31°C in Lagos.", "user:What did I ask?"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[3] != want[3] || got[4] != want[4] {
+		t.Fatalf("second run saw %q", got)
+	}
+	if calls := seen[len(seen)-1].Messages[2].ToolCalls; len(calls) != 1 || calls[0].Name != "weather" {
+		t.Fatalf("the tool call was not recalled: %v", calls)
+	}
+
+	other := drive(startIn(t, t.Context(), h, a, "Hi", "chat-2"), tools)
+	if got := texts(h.alpha.requests()[len(h.alpha.requests())-1]); other.err != nil || len(got) != 1 {
+		t.Fatalf("another thread saw %q, err %v", got, other.err)
+	}
+	b := agentSpec("other", "weather")
+	b.Memory = true
+	drive(startIn(t, t.Context(), h, b, "Hi", "chat-1"), tools)
+	if got := texts(h.alpha.requests()[len(h.alpha.requests())-1]); len(got) != 1 {
+		t.Fatalf("another agent saw %q", got)
+	}
+	a.Memory = false
+	drive(startIn(t, t.Context(), h, a, "Hi", "chat-1"), tools)
+	if got := texts(h.alpha.requests()[len(h.alpha.requests())-1]); len(got) != 1 {
+		t.Fatalf("a run without memory saw %q", got)
+	}
+}
+
+func TestMemoryNeedsAThread(t *testing.T) {
+	h := newHarness(t, say("unused"), say("unused"))
+	withMemory(t, h, memory.Settings{})
+	a := agentSpec("helper")
+	a.Memory = true
+
+	out := drive(startIn(t, t.Context(), h, a, "Hi", ""), nil)
+
+	if reason(out.err) != "invalid_request" || !strings.Contains(out.err.Error(), "memory needs a thread") {
+		t.Fatalf("err = %v", out.err)
+	}
+}
+
+func TestMemoryTurnedOffIsExplainedToTheDeveloper(t *testing.T) {
+	h := newHarness(t, say("Hi."), say("unused"))
+	withMemory(t, h, memory.Settings{Store: memory.StoreNone})
+	a := agentSpec("helper")
+	a.Memory = true
+
+	out := drive(startIn(t, t.Context(), h, a, "Hi", "chat-1"), nil)
+
+	if out.err != nil || !strings.Contains(out.events[0].GetStarted().GetAdvice(), "Memory is turned off") {
+		t.Fatalf("out = %+v", out)
+	}
+}
+
+func TestHistoryBudgetFollowsTheSmallestModel(t *testing.T) {
+	h := newHarness(t, say("unused"), say("unused"))
+	router := h.module.service().Router()
+	if got := historyBudget("alpha/m", router); got != 50_000 {
+		t.Fatalf("known model: %d", got)
+	}
+	if got := historyBudget(models.AgentAlias, router); got != 50_000 {
+		t.Fatalf("alias: %d", got)
+	}
+	if got := historyBudget("alpha/custom", router); got != unknownModelHistory {
+		t.Fatalf("unknown model: %d", got)
 	}
 }

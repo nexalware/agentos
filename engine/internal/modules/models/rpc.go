@@ -313,6 +313,8 @@ var grpcCodes = map[Code]codes.Code{
 	CodeBadResponse:      codes.Unavailable,
 	CodeLimitExceeded:    codes.ResourceExhausted,
 	CodeBusy:             codes.ResourceExhausted,
+	CodeMemoryDown:       codes.Unavailable,
+	CodeMemoryOff:        codes.FailedPrecondition,
 }
 
 // toStatus maps an error to a gRPC status with the Nexalware AgentOS code in ErrorInfo.

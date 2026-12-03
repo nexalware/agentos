@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 )
 
@@ -25,17 +26,19 @@ type Settings struct {
 	MaxRuns int `toml:"max_runs"`
 }
 
-// Module is the agents feature of the engine; it uses the models module for every model call.
+// Module is the agents feature of the engine; it uses the models module for every model call and the
+// memory module, when given, for thread histories.
 type Module struct {
 	service func() *models.Service
+	memory  *memory.Module
 	limit   atomic.Int64
 	running atomic.Int64
 	log     atomic.Pointer[slog.Logger]
 }
 
-// NewModule creates the agents module on top of a models module.
-func NewModule(m *models.Module) *Module {
-	a := &Module{service: m.Service}
+// NewModule creates the agents module on top of a models module and an optional memory module.
+func NewModule(m *models.Module, mem *memory.Module) *Module {
+	a := &Module{service: m.Service, memory: mem}
 	a.limit.Store(defaultMaxRuns)
 	a.log.Store(slog.New(slog.DiscardHandler))
 	return a

@@ -22,6 +22,8 @@ const (
 	CodeBadResponse      Code = "upstream_bad_response"
 	CodeLimitExceeded    Code = "limit_exceeded"
 	CodeBusy             Code = "engine_busy"
+	CodeMemoryDown       Code = "memory_unavailable"
+	CodeMemoryOff        Code = "memory_off"
 )
 
 // Error is a failure the caller can act on.

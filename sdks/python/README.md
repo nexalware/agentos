@@ -185,6 +185,19 @@ for text in run:
 
 With no model given, an agent uses `nexalware/agent`: models that are good with tools and at splitting big tasks among helpers. If you pick a model that cannot lead helpers, you get a one-time `AgentAdvice` warning saying so; your users never see it, and `helpers=0` hides it.
 
+To make an agent remember a conversation, turn on memory and say which conversation each message belongs to:
+
+```python
+agent = Agent(instructions="You are a friendly travel helper.", tools=[weather], memory=True)
+
+agent.run("I'm flying to Lagos on Friday.", thread=chat_id)
+agent.run("What's the weather where I'm going?", thread=chat_id)   # it remembers Lagos
+
+agent.forget(chat_id)   # when a user asks you to delete their conversation
+```
+
+The engine keeps conversations where its owner chose in `nexalware.toml` (a private file on your machine by default), never in logs. Images are not kept.
+
 Limits keep every run in check: `max_steps`, `timeout` and `max_cost_usd`. Use `tool(fn, parallel=False)` for a function that must never run twice at the same time, and give a tool a `ToolContext` parameter to know which user and conversation it is working for.
 
 ### Usage labels

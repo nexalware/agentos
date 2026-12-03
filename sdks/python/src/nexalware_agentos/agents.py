@@ -202,6 +202,8 @@ class Agent:
         max_steps: Model calls per message; the engine's default is 8.
         timeout: Seconds for the whole run; the engine's default is 120.
         max_cost_usd: Stop the run before it costs more; models without a price are skipped.
+        memory: Remember each conversation: the engine keeps its messages, by ``thread``, in
+            the store its owner chose. Runs then need a thread.
         stream: Show the answer live in the terminal during ``run()``; off by default.
         engine: A specific engine; the local one by default.
 
@@ -220,6 +222,7 @@ class Agent:
         max_steps: int | None = None,
         timeout: float | None = None,
         max_cost_usd: float | None = None,
+        memory: bool = False,
         stream: bool = False,
         engine: Engine | None = None,
     ) -> None:
@@ -229,6 +232,7 @@ class Agent:
             raise ValueError(f"helpers must be between 0 and {_MAX_HELPERS}")
         self.name = name
         self.helpers = helpers
+        self.memory = memory
         self._advised = False
         self.model = model
         self.instructions = instructions
@@ -252,6 +256,7 @@ class Agent:
         *,
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
+        thread: str | None = None,
         on_text: Callable[[str], object] | None = None,
     ) -> AgentReply:
         """Run the agent on one message and wait for its answer.
@@ -260,12 +265,14 @@ class Agent:
             message: What the user asked.
             images: Images sent with the message.
             labels: Who and what the run is for, e.g. ``Labels(user=..., thread=...)``.
+            thread: The conversation's id, short for ``labels=Labels(thread=...)``; with
+                ``memory=True`` the agent remembers what was said in it.
             on_text: Called with the agent's words as they are written, e.g. to send them on.
 
         Raises:
             NexalwareError: The run failed; ``code`` says why, e.g. ``limit_exceeded``.
         """
-        with self.stream(message, images=images, labels=labels) as run:
+        with self.stream(message, images=images, labels=labels, thread=thread) as run:
             for text in run:
                 if on_text is not None:
                     on_text(text)
@@ -283,6 +290,7 @@ class Agent:
         *,
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
+        thread: str | None = None,
         events: Literal[False] = False,
     ) -> AgentRun[str]: ...
 
@@ -293,6 +301,7 @@ class Agent:
         *,
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
+        thread: str | None = None,
         events: Literal[True],
     ) -> AgentRun[AgentEvent]: ...
 
@@ -302,6 +311,7 @@ class Agent:
         *,
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
+        thread: str | None = None,
         events: bool = False,
     ) -> AgentRun[str] | AgentRun[AgentEvent]:
         """Start the agent and return the run: iterate it for the agent's words as they come.
@@ -312,9 +322,10 @@ class Agent:
             message: What the user asked.
             images: Images sent with the message.
             labels: Who and what the run is for.
+            thread: The conversation's id; see :meth:`run`.
             events: Yield :class:`AgentEvent` objects (progress, tool calls) instead of text.
         """
-        return self._start(message, images, labels, events, None)
+        return self._start(message, images, _with_thread(labels, thread), events, None)
 
     async def arun(
         self,
@@ -322,10 +333,11 @@ class Agent:
         *,
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
+        thread: str | None = None,
         on_text: Callable[[str], object] | None = None,
     ) -> AgentReply:
         """Like :meth:`run`, for ``async`` programs; ``async`` tools run on the caller's loop."""
-        run = self.astream(message, images=images, labels=labels)
+        run = self.astream(message, images=images, labels=labels, thread=thread)
         async for text in run:
             if on_text is not None:
                 outcome = on_text(text)
@@ -339,10 +351,13 @@ class Agent:
         *,
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
+        thread: str | None = None,
     ) -> AsyncAgentRun:
         """Like :meth:`stream`, for ``async`` programs: ``async for text in agent.astream(...)``."""
         loop = asyncio.get_running_loop()
-        return AsyncAgentRun(self._start(message, images, labels, False, loop), loop)
+        return AsyncAgentRun(
+            self._start(message, images, _with_thread(labels, thread), False, loop), loop
+        )
 
     def _start(
         self,
@@ -366,6 +381,23 @@ class Agent:
         call = engine.bidi("RunAgent", _outgoing(outbox), pb.AgentEvent, timeout)
         return AgentRun(self, call, outbox, want_events, labels or Labels(), loop)
 
+    def forget(self, thread: str) -> int:
+        """Delete everything this agent remembers of a conversation, e.g. when a user asks.
+
+        Args:
+            thread: The conversation's id.
+
+        Returns:
+            How many stored messages were deleted.
+
+        Raises:
+            NexalwareError: Memory is off on the engine (``memory_off``) or its store cannot be
+                reached (``memory_unavailable``).
+        """
+        request = pb.ForgetThreadRequest(agent=self.name, thread=thread)
+        engine = self._engine or default_engine()
+        return engine.call("ForgetThread", request, pb.ForgetThreadResponse, 30).messages_deleted
+
     def _advise(self, advice: str) -> None:
         """Show the engine's advice to the developer once per agent."""
         if advice and not self._advised:
@@ -379,6 +411,7 @@ class Agent:
             model=self.model or "",
             instructions=self.instructions,
             helpers=self.helpers,
+            memory=self.memory,
         )
         limits = pb.AgentLimits()
         if self.max_steps is not None:
@@ -627,6 +660,15 @@ class AsyncAgentRun:
     def text(self) -> str:
         """Everything the agent has written so far."""
         return self._run.text
+
+
+def _with_thread(labels: Labels | None, thread: str | None) -> Labels | None:
+    """Put the thread into the labels; a different thread in both is a mistake."""
+    if thread is None:
+        return labels
+    if labels is not None and labels.thread and labels.thread != thread:
+        raise ValueError("thread and labels.thread differ; pass only one")
+    return dataclasses.replace(labels or Labels(), thread=thread)
 
 
 def _outgoing(outbox: queue.Queue[pb.AgentClientMessage | None]) -> Iterator[pb.AgentClientMessage]:
