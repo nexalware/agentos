@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,6 +31,8 @@ const usageText = `usage: nexalware agentos <command>
   init                     create .env and nexalware.toml, protect .env in .gitignore, start the engine
   engine start|stop|restart|status|logs
   chat [-model m] [-stream] [-system text] "prompt"
+  run [-model m] [-instructions text] [-thread id] [-max-cost usd] [-timeout 2m] "task"
+                           try an agent: it can lead helpers, and shows its answer, steps and cost
   transcribe [-model m] [-language en] <audio file>
   speak [-model m] [-voice v[,v2...]] [-format wav] [-o file] "text"
   voices                   list every voice and whether it can be used now
@@ -71,6 +74,8 @@ func agentos(args []string) {
 		err = initProject(args[1:])
 	case "engine":
 		err = engineCommand(args[1:])
+	case "run":
+		err = tryAgent(args[1:])
 	case "chat":
 		err = chat(args[1:])
 	case "transcribe":
@@ -98,10 +103,19 @@ func agentos(args []string) {
 	default:
 		fail(usageText)
 	}
+	var shown shownError
+	if errors.As(err, &shown) {
+		os.Exit(1)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", describe(err))
 		os.Exit(1)
 	}
+}
+
+// shownError is a failure the screen has already explained, so it only sets the exit status.
+type shownError struct {
+	error
 }
 
 // fail prints a message and exits with the usage status.

@@ -49,13 +49,11 @@ func (r *run) callAgent(ctx context.Context, c models.ToolCall, sp spec, argumen
 	child.log.Info("agent run started", "as_tool", c.Name)
 	done, err := child.execute(ctx, models.Message{Role: models.RoleUser, Parts: []models.Part{{Text: in.Task}}})
 	if err != nil {
-		child.log.Info("agent run ended", "outcome", "failed", "steps", child.steps, "tool_calls", child.toolCalls, "reason", err.Error())
+		r.adopt(child.ended(kindTool, "failed", reasonOf(ctx, err), false))
 		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, c.Name+" could not finish")
 		return toolError(c, c.Name+" could not finish: "+err.Error())
 	}
-	child.log.Info("agent run ended", "outcome", "ok", "steps", child.steps, "tool_calls", child.toolCalls,
-		"input_tokens", child.usage.InputTokens, "output_tokens", child.usage.OutputTokens,
-		"cost_usd", child.cost, "cost_known", child.costKnown, "incomplete", done.GetIncomplete())
+	r.adopt(child.ended(kindTool, "ok", "", done.GetIncomplete()))
 	r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, c.Name+" finished")
 	output, _ := json.Marshal(done.GetText())
 	return toolOutput(c, string(output))

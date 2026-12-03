@@ -174,6 +174,8 @@ One usage log line per model call, as today, now with `run_id`, `agent` and `ste
 
 Message content and tool arguments are never logged.
 
+**As built (A10).** Every run, whether started by the SDK, used as a tool or working as a helper, ends with one `agent run ended` line: `kind` (`agent`, `agent_tool`, `helper`), `outcome`, `reason` (a stable code such as `upstream_unavailable` or `timeout`, never error text), `steps`, `tool_calls`, `tools` (calls per tool name), `model`, `duration_ms`, tokens and `cost_usd`. Children carry `parent_run`. The line of the run the SDK started counts every run in it and adds `runs_started` and `team`: the tree of agents used as tools and helpers, each with its kind, model, outcome, steps, tool calls, duration and own cost. `nexalware agentos run "task"` tries an agent from the terminal.
+
 ### 8. Agents as tools
 
 One agent can use another as a tool. A writer agent can call a researcher agent, which has its own instructions, model and tools:

@@ -100,7 +100,7 @@ func setUp(ui *termui.UI, start func(string) (*agentosv1.StatusResponse, bool, e
 			ui.Line(ui.Dim(err.Error()))
 			ui.Line(ui.Dim("See what happened: ") + ui.Accent("nexalware agentos engine logs"))
 			ui.Outro("Fix the problem above, then run init again.")
-			return err
+			return shownError{err}
 		}
 		note := "running in the background"
 		if providers := st.GetProviders(); len(providers) > 0 {

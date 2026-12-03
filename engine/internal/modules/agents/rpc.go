@@ -78,16 +78,14 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 		if store != nil {
 			r.save(ctx, store, completed)
 		}
-		r.log.Info("agent run ended", "outcome", "ok", "steps", r.steps, "tool_calls", r.toolCalls,
-			"input_tokens", completed.GetUsage().GetInputTokens(), "output_tokens", completed.GetUsage().GetOutputTokens(),
-			"cost_usd", completed.GetCostUsd(), "cost_known", completed.GetCostKnown(), "incomplete", completed.GetIncomplete())
+		r.ended(kindAgent, "ok", "", completed.GetIncomplete())
 		final := &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Completed{Completed: completed}}
 		select {
 		case r.events <- final:
 		case <-time.After(sendGrace):
 		}
 	} else {
-		r.log.Info("agent run ended", "outcome", "failed", "steps", r.steps, "tool_calls", r.toolCalls)
+		r.ended(kindAgent, "failed", reasonOf(ctx, err), false)
 	}
 	close(r.events)
 	select {

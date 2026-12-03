@@ -75,6 +75,9 @@ type run struct {
 	costKnown bool
 	steps     int
 	toolCalls int
+	tools     map[string]int
+	began     time.Time
+	subRuns   []runRecord
 	updates   []string
 }
 
@@ -142,6 +145,7 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 // execute runs the loop until the model answers or a limit is reached; the user's new messages join
 // before each step, and each gives the agent a fresh max_steps.
 func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.RunCompleted, error) {
+	r.begin()
 	messages := append(append([]models.Message{system(r.instructions())}, r.history...), input)
 	r.firstNew = 1 + len(r.history)
 	reserve := r.spec.timeout * 15 / 100
@@ -475,6 +479,7 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 			continue
 		}
 		r.toolCalls++
+		r.usedTool(c.Name)
 		if reserved(c.Name) && c.Name != nextResult {
 			results[i] = r.helperTool(ctx, c, arguments)
 			continue

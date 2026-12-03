@@ -318,14 +318,14 @@ func (r *run) work(ctx context.Context, h *helper, task string) {
 	select {
 	case t.slots <- struct{}{}:
 	case <-ctx.Done():
-		r.end(h, cancelled, "", "it was stopped before it started")
+		r.end(h, cancelled, "", "it was stopped before it started", "")
 		return
 	}
 	defer func() { <-t.slots }()
 	t.mu.Lock()
 	if h.stopped {
 		t.mu.Unlock()
-		r.end(h, cancelled, "", "it was stopped before it started")
+		r.end(h, cancelled, "", "it was stopped before it started", "")
 		return
 	}
 	h.status, h.started = running, time.Now()
@@ -333,11 +333,11 @@ func (r *run) work(ctx context.Context, h *helper, task string) {
 	result, err := h.run.execute(ctx, models.Message{Role: models.RoleUser, Parts: []models.Part{{Text: task}}})
 	switch {
 	case err == nil:
-		r.end(h, done, result.GetText(), "")
+		r.end(h, done, result.GetText(), "", "")
 	case ctx.Err() != nil && r.stoppedHelper(h):
-		r.end(h, cancelled, "", "it was stopped")
+		r.end(h, cancelled, "", "it was stopped", "")
 	default:
-		r.end(h, failed, "", err.Error())
+		r.end(h, failed, "", err.Error(), reasonOf(ctx, err))
 	}
 }
 
@@ -348,8 +348,9 @@ func (r *run) stoppedHelper(h *helper) bool {
 	return h.stopped
 }
 
-// end records how a helper ended, tells the user in plain words, and hands its answer to next_result.
-func (r *run) end(h *helper, status helperStatus, answer, why string) {
+// end records how a helper ended, logs it with code as the reason it failed, tells the user in plain
+// words, and hands its answer to next_result.
+func (r *run) end(h *helper, status helperStatus, answer, why, code string) {
 	t := r.team
 	t.mu.Lock()
 	h.status, h.answer, h.why = status, answer, why
@@ -364,8 +365,7 @@ func (r *run) end(h *helper, status helperStatus, answer, why string) {
 	case t.arrived <- struct{}{}:
 	default:
 	}
-	h.run.log.Info("helper ended", "helper", h.id, "outcome", string(status), "steps", h.run.steps,
-		"tool_calls", h.run.toolCalls, "cost_usd", h.run.cost, "cost_known", h.run.costKnown, "reason", why)
+	r.adopt(h.run.ended(kindHelper, string(status), code, false))
 	ctx := context.Background()
 	switch status {
 	case done:

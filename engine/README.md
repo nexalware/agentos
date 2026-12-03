@@ -31,6 +31,7 @@ nexalware agentos transcribe hello.wav
 | `nexalware agentos engine logs [-n 100] [-f]` | Show or follow `.nexalware/engine.log` |
 | `nexalware agentos models` | Catalog models (chat, speech-to-text, text-to-speech) and which are usable |
 | `nexalware agentos models check [--yes] [--no-test]` | Ask each provider which models it offers now, then, one question at a time, add new ones (after a short practice task that checks they use tools) and stop using removed ones; the choices are appended to `nexalware.toml` as `[[models.chat]]` and `[[models.unavailable]]`, which join the built-in catalog. Without a terminal it only reports; `--yes` takes the defaults |
+| `nexalware agentos run [-model m] [-instructions text] [-thread id] [-max-cost usd] [-timeout 2m] [-helpers n] "task"` | Try an agent from the terminal: it shows the model, each helper as it starts and finishes, the answer, and the time, steps, tool calls, helpers and cost. The agent has no tools of its own; it can lead helpers. `-thread` keeps the conversation in memory so the next run can continue it |
 | `nexalware agentos actions list [-status unknown] [-agent a] [-user u] [-thread t] [-run id]` | Sensitive tool calls from the action log, `unknown` ones first |
 | `nexalware agentos actions show <id>` | Everything recorded about one action, and what to check if its outcome is open |
 | `nexalware agentos actions resolve <id> -done\|-failed -note "..." [-by name]` | Record what really happened to a `running` or `unknown` action, once |
@@ -178,7 +179,7 @@ The engine is a small kernel running modules ([ADR 0005](../docs/adr/0005-kernel
 | `engine.go` | The public `engine` package: embed the engine in a Go program |
 | `cmd/nexalware-engine` | The engine program: flags, then `engine.New` and `Run` |
 | `examples/embedded` | A program that embeds the engine and asks it one question |
-| `cmd/nexalware` | Command-line client: `init`, `engine`, `chat`, `transcribe`, `speak`, `models`, `models check`, `ollama`, `conformance`, `driver` |
+| `cmd/nexalware` | Command-line client: `init`, `engine`, `chat`, `run`, `transcribe`, `speak`, `models`, `models check`, `ollama`, `conformance`, `driver` |
 | `internal/kernel` | Starts drivers, then modules in order, and stops them in reverse; settings, the `[drivers]` manifest and hot reload; assembles the protocol from module methods; `Hello` and `Status` |
 | `internal/modules/models` | The models module: providers, model drivers, catalog, images and audio, health, router, runner, Ollama supervisor, its `[models]` settings and protocol methods |
 | `internal/driverhost` | Starts drivers in a clean environment, handshakes, health checks and restarts; a test driver in `testdriver/` |
