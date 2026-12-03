@@ -155,6 +155,7 @@ writer.run("Write a short brief on soil sensors.")
 - durable runs and approvals
 - workflows ([ADR 0006](0006-workflows.md))
 - tools as out-of-process drivers (the extensibility ADR)
+- the built-in toolbox, MCP servers and owner permission settings ([ADR 0008](0008-built-in-tools-and-permissions.md))
 
 The SDK refuses these arguments with a clear "not yet available" message instead of ignoring them.
 
