@@ -26,6 +26,7 @@ const (
 	Engine_Status_FullMethodName     = "/nexalware.agentos.v1.Engine/Status"
 	Engine_Transcribe_FullMethodName = "/nexalware.agentos.v1.Engine/Transcribe"
 	Engine_Speak_FullMethodName      = "/nexalware.agentos.v1.Engine/Speak"
+	Engine_RunAgent_FullMethodName   = "/nexalware.agentos.v1.Engine/RunAgent"
 )
 
 // EngineClient is the client API for Engine service.
@@ -48,6 +49,9 @@ type EngineClient interface {
 	Transcribe(ctx context.Context, in *TranscribeRequest, opts ...grpc.CallOption) (*TranscribeResponse, error)
 	// Speak turns text into audio; a fallback model is used only if it has the voice and format.
 	Speak(ctx context.Context, in *SpeakRequest, opts ...grpc.CallOption) (*SpeakResponse, error)
+	// RunAgent runs one agent: the client starts it and answers tool calls and approvals,
+	// the engine streams text, progress and the result. A failed run ends with an error status.
+	RunAgent(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentClientMessage, AgentEvent], error)
 }
 
 type engineClient struct {
@@ -137,6 +141,19 @@ func (c *engineClient) Speak(ctx context.Context, in *SpeakRequest, opts ...grpc
 	return out, nil
 }
 
+func (c *engineClient) RunAgent(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentClientMessage, AgentEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Engine_ServiceDesc.Streams[1], Engine_RunAgent_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[AgentClientMessage, AgentEvent]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Engine_RunAgentClient = grpc.BidiStreamingClient[AgentClientMessage, AgentEvent]
+
 // EngineServer is the server API for Engine service.
 // All implementations must embed UnimplementedEngineServer
 // for forward compatibility.
@@ -157,6 +174,9 @@ type EngineServer interface {
 	Transcribe(context.Context, *TranscribeRequest) (*TranscribeResponse, error)
 	// Speak turns text into audio; a fallback model is used only if it has the voice and format.
 	Speak(context.Context, *SpeakRequest) (*SpeakResponse, error)
+	// RunAgent runs one agent: the client starts it and answers tool calls and approvals,
+	// the engine streams text, progress and the result. A failed run ends with an error status.
+	RunAgent(grpc.BidiStreamingServer[AgentClientMessage, AgentEvent]) error
 	mustEmbedUnimplementedEngineServer()
 }
 
@@ -187,6 +207,9 @@ func (UnimplementedEngineServer) Transcribe(context.Context, *TranscribeRequest)
 }
 func (UnimplementedEngineServer) Speak(context.Context, *SpeakRequest) (*SpeakResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Speak not implemented")
+}
+func (UnimplementedEngineServer) RunAgent(grpc.BidiStreamingServer[AgentClientMessage, AgentEvent]) error {
+	return status.Error(codes.Unimplemented, "method RunAgent not implemented")
 }
 func (UnimplementedEngineServer) mustEmbedUnimplementedEngineServer() {}
 func (UnimplementedEngineServer) testEmbeddedByValue()                {}
@@ -328,6 +351,13 @@ func _Engine_Speak_Handler(srv interface{}, ctx context.Context, dec func(interf
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Engine_RunAgent_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(EngineServer).RunAgent(&grpc.GenericServerStream[AgentClientMessage, AgentEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Engine_RunAgentServer = grpc.BidiStreamingServer[AgentClientMessage, AgentEvent]
+
 // Engine_ServiceDesc is the grpc.ServiceDesc for Engine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -365,6 +395,12 @@ var Engine_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "StreamChat",
 			Handler:       _Engine_StreamChat_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "RunAgent",
+			Handler:       _Engine_RunAgent_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "nexalware/agentos/v1/engine.proto",

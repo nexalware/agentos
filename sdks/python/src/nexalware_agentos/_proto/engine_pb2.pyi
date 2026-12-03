@@ -21,6 +21,33 @@ class FinishReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     FINISH_REASON_LENGTH: _ClassVar[FinishReason]
     FINISH_REASON_CONTENT_FILTER: _ClassVar[FinishReason]
     FINISH_REASON_OTHER: _ClassVar[FinishReason]
+
+class Effect(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    EFFECT_UNSPECIFIED: _ClassVar[Effect]
+    EFFECT_FILES: _ClassVar[Effect]
+    EFFECT_NETWORK: _ClassVar[Effect]
+    EFFECT_SCREEN: _ClassVar[Effect]
+    EFFECT_COMMANDS: _ClassVar[Effect]
+    EFFECT_MONEY: _ClassVar[Effect]
+    EFFECT_MESSAGES: _ClassVar[Effect]
+
+class ProgressKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    PROGRESS_KIND_UNSPECIFIED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_HELPER_STARTED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_HELPER_FINISHED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_HELPER_FAILED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_HELPER_CANCELLED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_TOOL_STARTED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_TOOL_FINISHED: _ClassVar[ProgressKind]
+
+class HelperOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    HELPER_OUTCOME_UNSPECIFIED: _ClassVar[HelperOutcome]
+    HELPER_OUTCOME_COMPLETED: _ClassVar[HelperOutcome]
+    HELPER_OUTCOME_FAILED: _ClassVar[HelperOutcome]
+    HELPER_OUTCOME_CANCELLED: _ClassVar[HelperOutcome]
 ROLE_UNSPECIFIED: Role
 ROLE_SYSTEM: Role
 ROLE_USER: Role
@@ -30,6 +57,24 @@ FINISH_REASON_STOP: FinishReason
 FINISH_REASON_LENGTH: FinishReason
 FINISH_REASON_CONTENT_FILTER: FinishReason
 FINISH_REASON_OTHER: FinishReason
+EFFECT_UNSPECIFIED: Effect
+EFFECT_FILES: Effect
+EFFECT_NETWORK: Effect
+EFFECT_SCREEN: Effect
+EFFECT_COMMANDS: Effect
+EFFECT_MONEY: Effect
+EFFECT_MESSAGES: Effect
+PROGRESS_KIND_UNSPECIFIED: ProgressKind
+PROGRESS_KIND_HELPER_STARTED: ProgressKind
+PROGRESS_KIND_HELPER_FINISHED: ProgressKind
+PROGRESS_KIND_HELPER_FAILED: ProgressKind
+PROGRESS_KIND_HELPER_CANCELLED: ProgressKind
+PROGRESS_KIND_TOOL_STARTED: ProgressKind
+PROGRESS_KIND_TOOL_FINISHED: ProgressKind
+HELPER_OUTCOME_UNSPECIFIED: HelperOutcome
+HELPER_OUTCOME_COMPLETED: HelperOutcome
+HELPER_OUTCOME_FAILED: HelperOutcome
+HELPER_OUTCOME_CANCELLED: HelperOutcome
 
 class HelloRequest(_message.Message):
     __slots__ = ("sdk", "sdk_version", "protocol_versions")
@@ -352,3 +397,231 @@ class DriverStatus(_message.Message):
     version: str
     restarts: int
     def __init__(self, name: _Optional[str] = ..., kind: _Optional[str] = ..., state: _Optional[str] = ..., reason: _Optional[str] = ..., version: _Optional[str] = ..., restarts: _Optional[int] = ...) -> None: ...
+
+class AgentClientMessage(_message.Message):
+    __slots__ = ("start", "tool_result", "approval", "cancel")
+    START_FIELD_NUMBER: _ClassVar[int]
+    TOOL_RESULT_FIELD_NUMBER: _ClassVar[int]
+    APPROVAL_FIELD_NUMBER: _ClassVar[int]
+    CANCEL_FIELD_NUMBER: _ClassVar[int]
+    start: StartRun
+    tool_result: ToolResult
+    approval: ApprovalDecision
+    cancel: CancelRun
+    def __init__(self, start: _Optional[_Union[StartRun, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResult, _Mapping]] = ..., approval: _Optional[_Union[ApprovalDecision, _Mapping]] = ..., cancel: _Optional[_Union[CancelRun, _Mapping]] = ...) -> None: ...
+
+class StartRun(_message.Message):
+    __slots__ = ("agent", "input", "labels")
+    AGENT_FIELD_NUMBER: _ClassVar[int]
+    INPUT_FIELD_NUMBER: _ClassVar[int]
+    LABELS_FIELD_NUMBER: _ClassVar[int]
+    agent: AgentSpec
+    input: Message
+    labels: CallLabels
+    def __init__(self, agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., input: _Optional[_Union[Message, _Mapping]] = ..., labels: _Optional[_Union[CallLabels, _Mapping]] = ...) -> None: ...
+
+class AgentSpec(_message.Message):
+    __slots__ = ("name", "model", "instructions", "memory", "limits", "tools", "helpers")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    MODEL_FIELD_NUMBER: _ClassVar[int]
+    INSTRUCTIONS_FIELD_NUMBER: _ClassVar[int]
+    MEMORY_FIELD_NUMBER: _ClassVar[int]
+    LIMITS_FIELD_NUMBER: _ClassVar[int]
+    TOOLS_FIELD_NUMBER: _ClassVar[int]
+    HELPERS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    model: str
+    instructions: str
+    memory: bool
+    limits: AgentLimits
+    tools: _containers.RepeatedCompositeFieldContainer[ToolSpec]
+    helpers: int
+    def __init__(self, name: _Optional[str] = ..., model: _Optional[str] = ..., instructions: _Optional[str] = ..., memory: _Optional[bool] = ..., limits: _Optional[_Union[AgentLimits, _Mapping]] = ..., tools: _Optional[_Iterable[_Union[ToolSpec, _Mapping]]] = ..., helpers: _Optional[int] = ...) -> None: ...
+
+class AgentLimits(_message.Message):
+    __slots__ = ("max_steps", "timeout_seconds", "max_cost_usd", "approval_timeout_seconds")
+    MAX_STEPS_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    MAX_COST_USD_FIELD_NUMBER: _ClassVar[int]
+    APPROVAL_TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    max_steps: int
+    timeout_seconds: float
+    max_cost_usd: float
+    approval_timeout_seconds: int
+    def __init__(self, max_steps: _Optional[int] = ..., timeout_seconds: _Optional[float] = ..., max_cost_usd: _Optional[float] = ..., approval_timeout_seconds: _Optional[int] = ...) -> None: ...
+
+class ToolSpec(_message.Message):
+    __slots__ = ("name", "description", "parameters_json", "requires_approval", "effects", "function", "agent", "builtin")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    PARAMETERS_JSON_FIELD_NUMBER: _ClassVar[int]
+    REQUIRES_APPROVAL_FIELD_NUMBER: _ClassVar[int]
+    EFFECTS_FIELD_NUMBER: _ClassVar[int]
+    FUNCTION_FIELD_NUMBER: _ClassVar[int]
+    AGENT_FIELD_NUMBER: _ClassVar[int]
+    BUILTIN_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    description: str
+    parameters_json: str
+    requires_approval: bool
+    effects: _containers.RepeatedScalarFieldContainer[Effect]
+    function: FunctionTool
+    agent: AgentSpec
+    builtin: BuiltinTool
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., requires_approval: _Optional[bool] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., function: _Optional[_Union[FunctionTool, _Mapping]] = ..., agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., builtin: _Optional[_Union[BuiltinTool, _Mapping]] = ...) -> None: ...
+
+class FunctionTool(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class BuiltinTool(_message.Message):
+    __slots__ = ("name", "settings_json")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SETTINGS_JSON_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    settings_json: str
+    def __init__(self, name: _Optional[str] = ..., settings_json: _Optional[str] = ...) -> None: ...
+
+class ToolResult(_message.Message):
+    __slots__ = ("call_id", "output_json", "error")
+    CALL_ID_FIELD_NUMBER: _ClassVar[int]
+    OUTPUT_JSON_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    call_id: str
+    output_json: str
+    error: str
+    def __init__(self, call_id: _Optional[str] = ..., output_json: _Optional[str] = ..., error: _Optional[str] = ...) -> None: ...
+
+class ApprovalDecision(_message.Message):
+    __slots__ = ("approval_id", "approved", "reason", "for_run")
+    APPROVAL_ID_FIELD_NUMBER: _ClassVar[int]
+    APPROVED_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    FOR_RUN_FIELD_NUMBER: _ClassVar[int]
+    approval_id: str
+    approved: bool
+    reason: str
+    for_run: bool
+    def __init__(self, approval_id: _Optional[str] = ..., approved: _Optional[bool] = ..., reason: _Optional[str] = ..., for_run: _Optional[bool] = ...) -> None: ...
+
+class CancelRun(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class AgentEvent(_message.Message):
+    __slots__ = ("started", "text", "progress", "tool_call", "approval", "completed")
+    STARTED_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    PROGRESS_FIELD_NUMBER: _ClassVar[int]
+    TOOL_CALL_FIELD_NUMBER: _ClassVar[int]
+    APPROVAL_FIELD_NUMBER: _ClassVar[int]
+    COMPLETED_FIELD_NUMBER: _ClassVar[int]
+    started: RunStarted
+    text: TextDelta
+    progress: Progress
+    tool_call: ToolCallRequested
+    approval: ApprovalRequired
+    completed: RunCompleted
+    def __init__(self, started: _Optional[_Union[RunStarted, _Mapping]] = ..., text: _Optional[_Union[TextDelta, _Mapping]] = ..., progress: _Optional[_Union[Progress, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallRequested, _Mapping]] = ..., approval: _Optional[_Union[ApprovalRequired, _Mapping]] = ..., completed: _Optional[_Union[RunCompleted, _Mapping]] = ...) -> None: ...
+
+class RunStarted(_message.Message):
+    __slots__ = ("run_id", "model", "helpers")
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    MODEL_FIELD_NUMBER: _ClassVar[int]
+    HELPERS_FIELD_NUMBER: _ClassVar[int]
+    run_id: str
+    model: str
+    helpers: int
+    def __init__(self, run_id: _Optional[str] = ..., model: _Optional[str] = ..., helpers: _Optional[int] = ...) -> None: ...
+
+class Progress(_message.Message):
+    __slots__ = ("kind", "run_id", "parent_run_id", "task", "tool", "message")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    PARENT_RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    TASK_FIELD_NUMBER: _ClassVar[int]
+    TOOL_FIELD_NUMBER: _ClassVar[int]
+    MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    kind: ProgressKind
+    run_id: str
+    parent_run_id: str
+    task: str
+    tool: str
+    message: str
+    def __init__(self, kind: _Optional[_Union[ProgressKind, str]] = ..., run_id: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., task: _Optional[str] = ..., tool: _Optional[str] = ..., message: _Optional[str] = ...) -> None: ...
+
+class ToolCallRequested(_message.Message):
+    __slots__ = ("call_id", "run_id", "tool", "arguments_json", "idempotency_key", "timeout_seconds")
+    CALL_ID_FIELD_NUMBER: _ClassVar[int]
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOL_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_JSON_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    call_id: str
+    run_id: str
+    tool: str
+    arguments_json: str
+    idempotency_key: str
+    timeout_seconds: float
+    def __init__(self, call_id: _Optional[str] = ..., run_id: _Optional[str] = ..., tool: _Optional[str] = ..., arguments_json: _Optional[str] = ..., idempotency_key: _Optional[str] = ..., timeout_seconds: _Optional[float] = ...) -> None: ...
+
+class ApprovalRequired(_message.Message):
+    __slots__ = ("approval_id", "run_id", "tool", "arguments_json", "effects", "timeout_seconds")
+    APPROVAL_ID_FIELD_NUMBER: _ClassVar[int]
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOL_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_JSON_FIELD_NUMBER: _ClassVar[int]
+    EFFECTS_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    approval_id: str
+    run_id: str
+    tool: str
+    arguments_json: str
+    effects: _containers.RepeatedScalarFieldContainer[Effect]
+    timeout_seconds: float
+    def __init__(self, approval_id: _Optional[str] = ..., run_id: _Optional[str] = ..., tool: _Optional[str] = ..., arguments_json: _Optional[str] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., timeout_seconds: _Optional[float] = ...) -> None: ...
+
+class HelperSummary(_message.Message):
+    __slots__ = ("run_id", "task", "outcome", "model", "seconds", "usage", "cost_usd", "cost_known")
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    TASK_FIELD_NUMBER: _ClassVar[int]
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    MODEL_FIELD_NUMBER: _ClassVar[int]
+    SECONDS_FIELD_NUMBER: _ClassVar[int]
+    USAGE_FIELD_NUMBER: _ClassVar[int]
+    COST_USD_FIELD_NUMBER: _ClassVar[int]
+    COST_KNOWN_FIELD_NUMBER: _ClassVar[int]
+    run_id: str
+    task: str
+    outcome: HelperOutcome
+    model: str
+    seconds: float
+    usage: Usage
+    cost_usd: float
+    cost_known: bool
+    def __init__(self, run_id: _Optional[str] = ..., task: _Optional[str] = ..., outcome: _Optional[_Union[HelperOutcome, str]] = ..., model: _Optional[str] = ..., seconds: _Optional[float] = ..., usage: _Optional[_Union[Usage, _Mapping]] = ..., cost_usd: _Optional[float] = ..., cost_known: _Optional[bool] = ...) -> None: ...
+
+class RunCompleted(_message.Message):
+    __slots__ = ("run_id", "text", "updates", "steps", "tool_calls", "usage", "cost_usd", "cost_known", "helpers", "incomplete")
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    UPDATES_FIELD_NUMBER: _ClassVar[int]
+    STEPS_FIELD_NUMBER: _ClassVar[int]
+    TOOL_CALLS_FIELD_NUMBER: _ClassVar[int]
+    USAGE_FIELD_NUMBER: _ClassVar[int]
+    COST_USD_FIELD_NUMBER: _ClassVar[int]
+    COST_KNOWN_FIELD_NUMBER: _ClassVar[int]
+    HELPERS_FIELD_NUMBER: _ClassVar[int]
+    INCOMPLETE_FIELD_NUMBER: _ClassVar[int]
+    run_id: str
+    text: str
+    updates: _containers.RepeatedScalarFieldContainer[str]
+    steps: int
+    tool_calls: int
+    usage: Usage
+    cost_usd: float
+    cost_known: bool
+    helpers: _containers.RepeatedCompositeFieldContainer[HelperSummary]
+    incomplete: bool
+    def __init__(self, run_id: _Optional[str] = ..., text: _Optional[str] = ..., updates: _Optional[_Iterable[str]] = ..., steps: _Optional[int] = ..., tool_calls: _Optional[int] = ..., usage: _Optional[_Union[Usage, _Mapping]] = ..., cost_usd: _Optional[float] = ..., cost_known: _Optional[bool] = ..., helpers: _Optional[_Iterable[_Union[HelperSummary, _Mapping]]] = ..., incomplete: _Optional[bool] = ...) -> None: ...

@@ -24,21 +24,22 @@ What other toolkits do poorly, and this design must do well:
 ### 1. One streaming call runs an agent
 
 ```proto
-rpc RunAgent(stream AgentClientMessage) returns (stream AgentServerMessage);
+rpc RunAgent(stream AgentClientMessage) returns (stream AgentEvent);
 ```
 
 **The client** (SDK) sends:
-- `StartRun` first. It carries the agent spec, the user's message, and the `thread` and `user` ids.
-- Then `ToolResult` messages and `ApprovalDecision` messages as the engine asks for them, and `Cancel` if it wants to stop.
+- `StartRun` first. It carries the agent spec, the user's message, and labels with the `thread` and `user` ids.
+- Then `ToolResult` and `ApprovalDecision` messages as the engine asks for them, and `CancelRun` if it wants to stop.
 
 **The engine** sends:
-- `RunStarted`
-- `ToolCallRequested`: a call id, the tool name, JSON arguments and an idempotency key
-- `ApprovalRequired`
+- `RunStarted`: the run id, the leading model and how many helpers it may use
 - `TextDelta`: the agent's words as they are written, both its updates along the way and its final answer
 - `Progress`: what is happening, in plain words: a helper started, finished or failed; a tool is running
-- `RunCompleted`: the text, steps, usage and cost
-- `RunFailed`: a stable error code
+- `ToolCallRequested`: a call id, the run that asked, the tool name, checked JSON arguments and an idempotency key
+- `ApprovalRequired`: the tool, its arguments, what it can touch, and how long the engine waits
+- `RunCompleted`: the final text, the updates, steps, tool calls, usage, cost and each helper's summary
+
+A run that fails ends the stream with an error status carrying a stable code, e.g. `limit_exceeded`, the same way as every other call.
 
 The agent spec is sent with every run, not registered in advance:
 - name, model or tier, instructions, memory on or off, limits
