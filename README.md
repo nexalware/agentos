@@ -9,7 +9,7 @@ AgentOS is a small engine that runs on your machine, server or board. You instal
 
 The engine is the core. It runs in the background, and the SDK talks to it. It connects to every major AI model (OpenAI, Anthropic, Groq, or free local models with Ollama), with automatic fallback to another model when a provider fails and circuit breakers that keep a failing provider out of the way. It supports text, voice and images.
 
-The engine runs on your own machine, which gives you control over everything.
+The engine runs on your own machine and you interact with it through the SDK, which gives you control over everything.
 
 ```bash
 pip install nexalware-agentos
