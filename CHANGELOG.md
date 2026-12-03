@@ -4,6 +4,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Security
+- The engine and the Python wheels are built with Go 1.27.4, which fixes known flaws in the standard library's HTTP, HTTP/2 and certificate code that Go 1.27.1 had (GO-2026-6859, GO-2026-6809, GO-2026-6617 and others). `nexalware agentos driver new` writes drivers that need Go 1.27.4 too.
+
 ### Added
 - Engine kernel with hot-reloaded settings from `.env` and `nexalware.toml`.
 - Models module: OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint, quality tiers, automatic fallback, circuit breakers, rate-limit pauses, streaming and images.
@@ -45,6 +48,6 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `nexalware agentos actions list|show|resolve` to review sensitive tool calls and record what really happened.
 - Python SDK approvals: `tool(approval=True, effects=[...], amount=..., max_amount=..., max_total=...)`, usable as `@tool(...)`; `Agent(approver=..., approval_timeout=...)` with `ApprovalRequest` and `Approval`; an `approval` event; `ToolContext.action_id`. A tool call runs at most once, and a sensitive tool's result that arrives after the run's connection closed is recorded in the action log. `nexalware_agentos.actions` lists, gets and resolves actions.
 - Catalog `features` (`tools`, proven by live tests) and `price` per model, including Anthropic's cache prices and Haiku's long-prompt prices.
-- Python SDK 0.1.0a4: `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
+- Python SDK 0.2.0a1: agents (`Agent`, tools from functions, memory, approvals, agents as tools, helpers), plus `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.
 - Python SDK 0.1.0a2: images in messages (`Message(..., images=[...])`, any number), usage `Labels` on chat, stream, transcribe and speak, `served_model` on replies and streams, and `status()` for the engine's providers, modules and drivers.
