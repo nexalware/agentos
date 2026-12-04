@@ -359,7 +359,8 @@ class Approval:
     Attributes:
         approved: Run the call.
         reason: Why, told to the model when rejected and kept in the action log.
-        for_run: Also approve this tool for the rest of the run, where the request allows it.
+        for_run: Also approve this tool for the rest of the run, where the request allows it; when
+            the run has a thread, for the rest of that conversation.
         approver: Who decided, kept in the action log; the approver function's name by default.
         confirm_repeat: Approve a call that repeats one already done in this run.
         always: Approve, and allow what ``asks`` names for this agent in every later task on
@@ -455,9 +456,10 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
     """Ask the person at the terminal whether a tool may run: an approver ready to use.
 
     It says what the agent wants to do and the exact call, and offers yes once, yes for the rest
-    of the task, yes always (typed in full, as it lasts beyond this task), no, and no for the rest
-    of the task. Pressing Enter, or having no terminal, is no. Questions from crew agents working at
-    the same time are asked one after another.
+    of the task (of the conversation, when it has a thread), yes always (typed in full, as it
+    lasts beyond this task), no, and no for the rest of the task. Pressing Enter, or having no
+    terminal, is no. Questions from crew agents working at the same time are asked one after
+    another. After the answer, one line says what it allowed and that the agent carries on.
 
     Args:
         request: The call waiting for a decision.
@@ -471,7 +473,7 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
     choices = [("y", "yes, this once")]
     if request.can_approve_for_run:
         same = "the same again" if request.asks else f"every {request.tool} call"
-        choices.append(("a", f"yes, and to {same} for the rest of this task"))
+        choices.append(("a", f"yes, and to {same} for the rest of this {_lasts(request)}"))
     if request.can_approve_always:
         choices.append(
             (
@@ -527,6 +529,11 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
     return decision
 
 
+def _lasts(request: ApprovalRequest) -> str:
+    """How long a yes for the rest lasts: the whole conversation when the task has a thread."""
+    return "conversation" if request.thread else "task"
+
+
 def _said(decision: Approval, request: ApprovalRequest, style: _ask.Style) -> str:
     """Tell the person what their answer does next, so they know the agent heard it.
 
@@ -542,7 +549,7 @@ def _said(decision: Approval, request: ApprovalRequest, style: _ask.Style) -> st
         if decision.always:
             scope = " always, for this agent on this computer"
         elif decision.for_run:
-            scope = " for the rest of this task"
+            scope = f" for the rest of this {_lasts(request)}"
         else:
             scope = ""
         return style.paint("1;32", "\u2713 Allowed") + scope + ". The agent is carrying on."

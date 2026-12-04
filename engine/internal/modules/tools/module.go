@@ -89,6 +89,7 @@ type Policy struct {
 //	signIns: Sign-ins to MCP servers waiting for the person, and the page the browser comes back to.
 //	env, log: How to read .env, and the module's logger, as the engine gave them.
 //	drivers: The tool drivers in nexalware.toml, running or not.
+//	talks: What the person allowed in each conversation, for its later tasks.
 type Module struct {
 	policy  atomic.Pointer[Policy]
 	dataDir string
@@ -100,6 +101,7 @@ type Module struct {
 	env     atomic.Value
 	log     atomic.Value
 	drivers atomic.Pointer[[]*driverhost.Driver]
+	talks   conversations
 }
 
 // NewModule creates the toolbox with the default rules.

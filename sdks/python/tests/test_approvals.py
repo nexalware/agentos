@@ -543,3 +543,27 @@ def test_a_long_command_is_shown_one_step_per_line_without_losing_anything() -> 
     assert "".join(rows) == long and all(len(r) <= 70 for r in rows)
     part = _ask._command_part("for f in *.mov; do ffmpeg -i $f out.mp4; done && ls")
     assert part.note == "runs ffmpeg, ls" and part.marks is not None and part.marks[0] == "$ "
+
+
+def test_a_yes_for_the_rest_lasts_the_conversation_when_there_is_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = ApprovalRequest(
+        id="act_1",
+        run_id="run_1",
+        tool="run_command",
+        arguments={"command": "npm test"},
+        summary='run_command(command="npm test")',
+        effects=(),
+        amount=None,
+        repeat=False,
+        can_approve_for_run=True,
+        timeout_seconds=300,
+        thread="terminal-abc",
+        asks="run `npm test` in ~/work",
+    )
+    monkeypatch.setattr("builtins.input", lambda _: "a")
+    ask_in_terminal(request)
+    shown = capsys.readouterr().out
+    assert "a  yes, and to the same again for the rest of this conversation" in shown
+    assert "✓ Allowed for the rest of this conversation." in shown
