@@ -24,7 +24,18 @@ from nexalware_agentos.agents import (
 )
 from nexalware_agentos.audio import Voice
 from nexalware_agentos.errors import EngineUnavailableError, NexalwareError
-from nexalware_agentos.mcp import MCP, McpProblem, McpResult, McpTool, McpToolFailed
+from nexalware_agentos.mcp import (
+    MCP,
+    McpProblem,
+    McpResult,
+    McpTool,
+    McpToolFailed,
+    SignIn,
+    SignInRequest,
+    finish_sign_in,
+    open_in_browser,
+    sign_ins,
+)
 from nexalware_agentos.models import Image, Labels, Message, Reply, Usage
 
 __all__ = [
@@ -52,6 +63,8 @@ __all__ = [
     "NexalwareError",
     "Notice",
     "Reply",
+    "SignIn",
+    "SignInRequest",
     "Tool",
     "ToolContext",
     "ToolDefinitionError",
@@ -61,8 +74,11 @@ __all__ = [
     "agents",
     "ask_in_terminal",
     "audio",
+    "finish_sign_in",
     "mcp",
     "models",
+    "open_in_browser",
+    "sign_ins",
     "status",
     "tell_in_terminal",
     "tool",

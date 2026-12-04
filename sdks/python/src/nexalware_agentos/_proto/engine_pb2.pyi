@@ -739,20 +739,34 @@ class CancelRun(_message.Message):
     def __init__(self) -> None: ...
 
 class AgentEvent(_message.Message):
-    __slots__ = ("started", "text", "progress", "tool_call", "approval", "completed")
+    __slots__ = ("started", "text", "progress", "tool_call", "approval", "completed", "sign_in_required")
     STARTED_FIELD_NUMBER: _ClassVar[int]
     TEXT_FIELD_NUMBER: _ClassVar[int]
     PROGRESS_FIELD_NUMBER: _ClassVar[int]
     TOOL_CALL_FIELD_NUMBER: _ClassVar[int]
     APPROVAL_FIELD_NUMBER: _ClassVar[int]
     COMPLETED_FIELD_NUMBER: _ClassVar[int]
+    SIGN_IN_REQUIRED_FIELD_NUMBER: _ClassVar[int]
     started: RunStarted
     text: TextDelta
     progress: Progress
     tool_call: ToolCallRequested
     approval: ApprovalRequired
     completed: RunCompleted
-    def __init__(self, started: _Optional[_Union[RunStarted, _Mapping]] = ..., text: _Optional[_Union[TextDelta, _Mapping]] = ..., progress: _Optional[_Union[Progress, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallRequested, _Mapping]] = ..., approval: _Optional[_Union[ApprovalRequired, _Mapping]] = ..., completed: _Optional[_Union[RunCompleted, _Mapping]] = ...) -> None: ...
+    sign_in_required: SignInRequired
+    def __init__(self, started: _Optional[_Union[RunStarted, _Mapping]] = ..., text: _Optional[_Union[TextDelta, _Mapping]] = ..., progress: _Optional[_Union[Progress, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallRequested, _Mapping]] = ..., approval: _Optional[_Union[ApprovalRequired, _Mapping]] = ..., completed: _Optional[_Union[RunCompleted, _Mapping]] = ..., sign_in_required: _Optional[_Union[SignInRequired, _Mapping]] = ...) -> None: ...
+
+class SignInRequired(_message.Message):
+    __slots__ = ("server", "link", "site", "user")
+    SERVER_FIELD_NUMBER: _ClassVar[int]
+    LINK_FIELD_NUMBER: _ClassVar[int]
+    SITE_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    server: str
+    link: str
+    site: str
+    user: str
+    def __init__(self, server: _Optional[str] = ..., link: _Optional[str] = ..., site: _Optional[str] = ..., user: _Optional[str] = ...) -> None: ...
 
 class RunStarted(_message.Message):
     __slots__ = ("run_id", "model", "helpers", "advice")
@@ -928,12 +942,14 @@ class McpTool(_message.Message):
     def __init__(self, name: _Optional[str] = ..., model_name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., offered: _Optional[bool] = ..., asks_first: _Optional[bool] = ...) -> None: ...
 
 class InspectMcpServerResponse(_message.Message):
-    __slots__ = ("tools", "problems")
+    __slots__ = ("tools", "problems", "sign_in_needed")
     TOOLS_FIELD_NUMBER: _ClassVar[int]
     PROBLEMS_FIELD_NUMBER: _ClassVar[int]
+    SIGN_IN_NEEDED_FIELD_NUMBER: _ClassVar[int]
     tools: _containers.RepeatedCompositeFieldContainer[McpTool]
     problems: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, tools: _Optional[_Iterable[_Union[McpTool, _Mapping]]] = ..., problems: _Optional[_Iterable[str]] = ...) -> None: ...
+    sign_in_needed: str
+    def __init__(self, tools: _Optional[_Iterable[_Union[McpTool, _Mapping]]] = ..., problems: _Optional[_Iterable[str]] = ..., sign_in_needed: _Optional[str] = ...) -> None: ...
 
 class CallMcpToolRequest(_message.Message):
     __slots__ = ("target", "tool", "arguments_json")
@@ -958,3 +974,89 @@ class CallMcpToolResponse(_message.Message):
     also: _containers.RepeatedScalarFieldContainer[str]
     failed: bool
     def __init__(self, text: _Optional[str] = ..., structured_json: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., also: _Optional[_Iterable[str]] = ..., failed: _Optional[bool] = ...) -> None: ...
+
+class SignInMcpRequest(_message.Message):
+    __slots__ = ("target",)
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    target: McpTarget
+    def __init__(self, target: _Optional[_Union[McpTarget, _Mapping]] = ...) -> None: ...
+
+class SignInMcpEvent(_message.Message):
+    __slots__ = ("ask", "done")
+    ASK_FIELD_NUMBER: _ClassVar[int]
+    DONE_FIELD_NUMBER: _ClassVar[int]
+    ask: SignInRequired
+    done: SignInDone
+    def __init__(self, ask: _Optional[_Union[SignInRequired, _Mapping]] = ..., done: _Optional[_Union[SignInDone, _Mapping]] = ...) -> None: ...
+
+class SignInDone(_message.Message):
+    __slots__ = ("server", "user", "already")
+    SERVER_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    ALREADY_FIELD_NUMBER: _ClassVar[int]
+    server: str
+    user: str
+    already: bool
+    def __init__(self, server: _Optional[str] = ..., user: _Optional[str] = ..., already: _Optional[bool] = ...) -> None: ...
+
+class FinishSignInRequest(_message.Message):
+    __slots__ = ("state", "code", "error")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    CODE_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    state: str
+    code: str
+    error: str
+    def __init__(self, state: _Optional[str] = ..., code: _Optional[str] = ..., error: _Optional[str] = ...) -> None: ...
+
+class FinishSignInResponse(_message.Message):
+    __slots__ = ("server", "user")
+    SERVER_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    server: str
+    user: str
+    def __init__(self, server: _Optional[str] = ..., user: _Optional[str] = ...) -> None: ...
+
+class ListSignInsRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class SignInInfo(_message.Message):
+    __slots__ = ("server", "url", "user", "site", "scope", "signed_in_ms", "expires_ms")
+    SERVER_FIELD_NUMBER: _ClassVar[int]
+    URL_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    SITE_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    SIGNED_IN_MS_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_MS_FIELD_NUMBER: _ClassVar[int]
+    server: str
+    url: str
+    user: str
+    site: str
+    scope: str
+    signed_in_ms: int
+    expires_ms: int
+    def __init__(self, server: _Optional[str] = ..., url: _Optional[str] = ..., user: _Optional[str] = ..., site: _Optional[str] = ..., scope: _Optional[str] = ..., signed_in_ms: _Optional[int] = ..., expires_ms: _Optional[int] = ...) -> None: ...
+
+class ListSignInsResponse(_message.Message):
+    __slots__ = ("sign_ins",)
+    SIGN_INS_FIELD_NUMBER: _ClassVar[int]
+    sign_ins: _containers.RepeatedCompositeFieldContainer[SignInInfo]
+    def __init__(self, sign_ins: _Optional[_Iterable[_Union[SignInInfo, _Mapping]]] = ...) -> None: ...
+
+class SignOutRequest(_message.Message):
+    __slots__ = ("server", "user", "all_users")
+    SERVER_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    ALL_USERS_FIELD_NUMBER: _ClassVar[int]
+    server: str
+    user: str
+    all_users: bool
+    def __init__(self, server: _Optional[str] = ..., user: _Optional[str] = ..., all_users: _Optional[bool] = ...) -> None: ...
+
+class SignOutResponse(_message.Message):
+    __slots__ = ("removed",)
+    REMOVED_FIELD_NUMBER: _ClassVar[int]
+    removed: int
+    def __init__(self, removed: _Optional[int] = ...) -> None: ...

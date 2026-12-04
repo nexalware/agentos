@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 
+import fake_sign_in_server
 import pytest
 
 from nexalware_agentos import (
@@ -14,7 +17,9 @@ from nexalware_agentos import (
     McpProblem,
     McpToolFailed,
     NexalwareError,
+    SignInRequest,
     ToolDefinitionError,
+    sign_ins,
 )
 
 MODEL = "fake/echo-2026"
@@ -169,3 +174,43 @@ def test_load_reads_mcp_json_without_using_typed_keys(tmp_path: Path) -> None:
     )
     with pytest.raises(ToolDefinitionError, match="Streamable HTTP"):
         MCP.load(file)
+
+
+@pytest.fixture
+def hub() -> Iterator[str]:
+    """A fake MCP server on the internet that needs a sign-in."""
+    address, server = fake_sign_in_server.start()
+    yield address
+    server.shutdown()
+
+
+def click(request: SignInRequest) -> None:
+    """Act as the person: open the link and sign in, following it back to the engine's page."""
+    assert request.link.startswith("http://127.0.0.1:")
+    browser = urllib.request.build_opener()
+    with browser.open(request.link + "&login=ada", timeout=10) as page:
+        assert "You are signed in to" in page.read().decode()
+
+
+def test_an_agent_asks_the_person_to_sign_in_once(engine: Engine, hub: str) -> None:
+    server = MCP("hub", url=hub, run_without_asking=["whoami"], engine=engine)
+    assert server.check() == []
+    with pytest.raises(McpProblem, match="sign in"):
+        server.tools()
+    asked: list[SignInRequest] = []
+
+    def person(request: SignInRequest) -> None:
+        asked.append(request)
+        click(request)
+
+    agent = Agent(MODEL, tools=[server], ask_to_sign_in=person, engine=engine)
+    reply = agent.run(calls(("hub__whoami", {})))
+    assert "signed in as ada" in reply.text
+    assert [(a.server, a.site) for a in asked] == [("hub", hub.split("/")[2])]
+    assert server.call("whoami").text == "signed in as ada"
+    assert server.sign_in(ask_to_sign_in=person) is False
+    (kept,) = [s for s in sign_ins(engine) if s.url == hub]
+    assert (kept.server, kept.user) == ("hub", "")
+    assert server.sign_out() == 1
+    assert server.sign_in(ask_to_sign_in=person) is True
+    assert len(asked) == 2

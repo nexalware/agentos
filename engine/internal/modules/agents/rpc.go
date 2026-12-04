@@ -44,7 +44,11 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	}
 	defer session.Close()
 	session.SetUser(start.GetLabels().GetUser(), start.GetUserSecrets())
+	session.SetSignIn(func(a tools.SignInAsk) error {
+		return stream.Send(&agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_SignInRequired{SignInRequired: tools.SignInEvent(a)}})
+	})
 	sp, err := parseSpec(stream.Context(), start.GetAgent(), box, session)
+	session.SetSignIn(nil)
 	if err != nil {
 		return models.ToStatus(err)
 	}

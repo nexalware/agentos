@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/oauth"
 )
 
 const moduleName = "tools"
@@ -30,6 +31,19 @@ var defaultAskFirst = []string{"screen", "clipboard", "money", "messages"}
 //	Permissions: The owner's rules for every tool: built-in, MCP, driver or the developer's own.
 type Settings struct {
 	Permissions PermissionSettings `toml:"permissions"`
+	MCP         MCPSettings        `toml:"mcp"`
+}
+
+// MCPSettings is [tools.mcp], the owner's backstop for MCP servers.
+//
+// Fields:
+//
+//	Allowed: false turns MCP servers off on this computer; unset means allowed.
+//	SignInReturnAddress: Where the browser comes back after signing in to a server; by default a
+//	  page the engine serves on this computer. Apps on a server set their own and call FinishSignIn.
+type MCPSettings struct {
+	Allowed             *bool  `toml:"allowed"`
+	SignInReturnAddress string `toml:"sign_in_return_address"`
 }
 
 // PermissionSettings is [tools.permissions].
@@ -53,10 +67,12 @@ type PermissionSettings struct {
 //
 //	AskFirst, Never: What tools may touch only with approval, and not at all.
 //	Limit: The folders agents can only use, with links followed; empty means no limit.
+//	ReturnAddress: Where the browser comes back after signing in; empty means the engine's own page.
 type Policy struct {
-	AskFirst []string
-	Never    []string
-	Limit    []string
+	AskFirst      []string
+	Never         []string
+	Limit         []string
+	ReturnAddress string
 }
 
 // Module holds the owner's rules and builds built-in tools for agents.
@@ -68,6 +84,7 @@ type Policy struct {
 //	scratch: Folders where agents may change anything; nil means the computer's temporary folders.
 //	saved: Held while the saved "always" answers are changed.
 //	pool: Open connections to MCP servers.
+//	signIns: Sign-ins to MCP servers waiting for the person, and the page the browser comes back to.
 //	env, log: How to read .env, and the module's logger, as the engine gave them.
 type Module struct {
 	policy  atomic.Pointer[Policy]
@@ -76,6 +93,7 @@ type Module struct {
 	scratch *[]string
 	saved   sync.Mutex
 	pool    mcpPool
+	signIns signIns
 	env     atomic.Value
 	log     atomic.Value
 }
@@ -138,7 +156,15 @@ func (m *Module) Reload(env kernel.Env) error {
 
 // policyOf checks the settings and resolves the owner's folders.
 func policyOf(s Settings) (*Policy, error) {
-	p := &Policy{AskFirst: defaultAskFirst, Never: s.Permissions.Never}
+	p := &Policy{AskFirst: defaultAskFirst, Never: s.Permissions.Never, ReturnAddress: s.MCP.SignInReturnAddress}
+	if s.MCP.Allowed != nil && !*s.MCP.Allowed && !slices.Contains(p.Never, mcpTouch) {
+		p.Never = append(slices.Clone(p.Never), mcpTouch)
+	}
+	if p.ReturnAddress != "" {
+		if _, err := oauth.CheckURL(p.ReturnAddress); err != nil {
+			return nil, fmt.Errorf("tools.mcp.sign_in_return_address: %w", err)
+		}
+	}
 	if s.Permissions.AskFirst != nil {
 		p.AskFirst = *s.Permissions.AskFirst
 	}
@@ -198,5 +224,6 @@ func (m *Module) Health() kernel.Health {
 // Stop closes every MCP server it started or connected to.
 func (m *Module) Stop(context.Context) error {
 	m.pool.closeAll()
+	m.stopPage()
 	return nil
 }

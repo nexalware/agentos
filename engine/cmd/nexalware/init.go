@@ -6,29 +6,37 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/dotenv"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 	"github.com/nexalware/agentos/engine/internal/termui"
 )
 
 // envVar is one variable nexalware agentos init writes to .env.
+//
+// Fields:
+//
+//	value: Makes its value, for variables init fills in itself; nil leaves it empty for the person.
 type envVar struct {
 	name, title, hint string
+	value             func() string
 }
 
 var providerVars = []envVar{
-	{"OPENAI_API_KEY", "OpenAI", "https://platform.openai.com/api-keys"},
-	{"ANTHROPIC_API_KEY", "Anthropic (Claude)", "https://console.anthropic.com/settings/keys"},
-	{"GROQ_API_KEY", "Groq", "https://console.groq.com/keys"},
+	{"OPENAI_API_KEY", "OpenAI", "https://platform.openai.com/api-keys", nil},
+	{"ANTHROPIC_API_KEY", "Anthropic (Claude)", "https://console.anthropic.com/settings/keys", nil},
+	{"GROQ_API_KEY", "Groq", "https://console.groq.com/keys", nil},
 	{"OLLAMA_BASE_URL", "Ollama (local models, no key)",
-		"install it with `nexalware agentos ollama install`, set e.g. http://127.0.0.1:11434/v1, then download models with `nexalware agentos ollama pull`"},
+		"install it with `nexalware agentos ollama install`, set e.g. http://127.0.0.1:11434/v1, then download models with `nexalware agentos ollama pull`", nil},
 }
 
 var engineVars = []envVar{
-	{"NEXALWARE_ENGINE_TOKEN", "Engine token", "needed only when the engine listens beyond this machine"},
+	{"NEXALWARE_ENGINE_TOKEN", "Engine token", "needed only when the engine listens beyond this machine", nil},
+	{tools.SecretsKeyName, "Secrets key", "encrypts sign-ins to MCP servers; made for you, keep it secret and do not change it", tools.NewSecretsKey},
 }
 
 const envHeader = `# Nexalware AgentOS settings. Keep this file secret: nexalware agentos init added it to .gitignore.
@@ -170,8 +178,22 @@ func writeEnv(path string) ([]string, bool, error) {
 		}
 	}
 
-	var b strings.Builder
 	var added []string
+	for _, v := range engineVars {
+		if value, ok := existing[v.name]; ok && value == "" && v.value != nil {
+			blank := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(v.name) + `=[ \t]*$`)
+			if blank.Match(content) {
+				content = blank.ReplaceAll(content, []byte(v.name+"="+v.value()))
+				if err := os.WriteFile(path, content, 0o600); err != nil {
+					return nil, false, err
+				}
+				existing[v.name] = "set"
+				added = append(added, v.name)
+			}
+		}
+	}
+	var b strings.Builder
+	start := len(added)
 	if content == nil {
 		b.WriteString(envHeader)
 	} else {
@@ -182,12 +204,16 @@ func writeEnv(path string) ([]string, bool, error) {
 			if _, ok := existing[v.name]; ok {
 				continue
 			}
-			fmt.Fprintf(&b, "\n# %s: %s\n%s=\n", v.title, v.hint, v.name)
+			value := ""
+			if v.value != nil {
+				value = v.value()
+			}
+			fmt.Fprintf(&b, "\n# %s: %s\n%s=%s\n", v.title, v.hint, v.name, value)
 			added = append(added, v.name)
 		}
 	}
-	if len(added) == 0 {
-		return nil, false, nil
+	if len(added) == start {
+		return added, false, nil
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {

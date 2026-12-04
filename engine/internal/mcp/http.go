@@ -138,7 +138,9 @@ func (t *remote) headers(ctx context.Context, req *http.Request) error {
 		if err != nil {
 			return err
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
+import socket
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -131,6 +133,14 @@ def _content(message: dict[str, object]) -> str:
     return "".join(str(part.get("text", "")) for part in content)
 
 
+def free_port() -> int:
+    """Return a port on this computer that nobody uses now."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port: int = s.getsockname()[1]
+        return port
+
+
 @pytest.fixture(scope="session")
 def engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
     project = tmp_path_factory.mktemp("project")
@@ -143,8 +153,11 @@ def engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
         'api_key_env = "FAKE_KEY"\n'
         "[models.voices.host]\n"
         'use = [{ voice = "shimmer", model = "fake/tts-hd" }, { voice = "nova" }]\n'
+        "[tools.mcp]\n"
+        f'sign_in_return_address = "http://127.0.0.1:{free_port()}/signed-in"\n'
     )
-    (project / ".env").write_text("FAKE_KEY=test\n")
+    key = base64.b64encode(os.urandom(32)).decode()
+    (project / ".env").write_text(f"FAKE_KEY=test\nNEXALWARE_SECRETS_KEY={key}\n")
     previous = Path.cwd()
     os.chdir(project)
     connection = Engine()

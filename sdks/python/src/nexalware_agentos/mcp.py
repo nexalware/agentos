@@ -15,29 +15,48 @@ Example:
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import copy
+import inspect
 import json
 import os
 import re
 import shlex
-from collections.abc import Mapping, Sequence
+import sys
+import urllib.parse
+import webbrowser
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from nexalware_agentos._engine import Engine, default_engine
+from nexalware_agentos._engine import Engine, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
 from nexalware_agentos._schema import ToolDefinitionError
 from nexalware_agentos.errors import NexalwareError
 from nexalware_agentos.models import Image
 
-__all__ = ["MCP", "McpProblem", "McpResult", "McpTool", "McpToolFailed"]
+__all__ = [
+    "MCP",
+    "McpProblem",
+    "McpResult",
+    "McpTool",
+    "McpToolFailed",
+    "SignIn",
+    "SignInRequest",
+    "finish_sign_in",
+    "open_in_browser",
+    "sign_ins",
+]
 
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _PLACEHOLDER = re.compile(r"\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}")
 _MAX_SECONDS_PER_CALL = 900
 _INSPECT_TIMEOUT = 120.0
+_SIGN_IN_TIMEOUT = 11 * 60.0
 
 
 class McpProblem(NexalwareError):
@@ -100,6 +119,123 @@ class McpResult:
     data: Any = None
     images: list[Image] = field(default_factory=list)
     also: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class SignInRequest:
+    """A server on the internet needs someone to sign in; show them the link.
+
+    Attributes:
+        server: The server's name, e.g. ``"github"``.
+        link: Where to sign in. Open it in the person's browser, or send it to them.
+        site: The sign-in page's host, e.g. ``"github.com"``, to tell people where they go.
+        user: The user who should sign in (``Labels(user=...)``); empty for you, the owner.
+    """
+
+    server: str
+    link: str
+    site: str
+    user: str = ""
+
+
+SignInAsker = Callable[[SignInRequest], "Awaitable[None] | None"]
+
+
+def open_in_browser(request: SignInRequest) -> None:
+    """Show the sign-in link in the terminal and open it in the browser: the default.
+
+    Args:
+        request: The server and its link.
+    """
+    print(
+        f"\nSign in to {request.server} at {request.site}. Opening your browser…\n"
+        f"If it does not open, copy this link into it:\n{request.link}\n",
+        file=sys.stderr,
+        flush=True,
+    )
+    with contextlib.suppress(webbrowser.Error):
+        webbrowser.open(request.link)
+
+
+@dataclass(frozen=True)
+class SignIn:
+    """One sign-in the engine keeps; its tokens are never sent to programs.
+
+    Attributes:
+        server: The server's name when it was signed in.
+        url: The server's address.
+        user: Whose account; empty for yours.
+        site: The sign-in service's address.
+        scope: The permissions given.
+        signed_in: When they signed in.
+        expires: When the current access token ends, or None; it renews by itself.
+    """
+
+    server: str
+    url: str
+    user: str
+    site: str
+    scope: str
+    signed_in: datetime
+    expires: datetime | None
+
+
+def _when(ms: int) -> datetime:
+    """A time in Unix milliseconds."""
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
+
+
+def sign_ins(engine: Engine | None = None) -> list[SignIn]:
+    """List the sign-ins the engine keeps.
+
+    Args:
+        engine: A specific engine; the local one by default.
+
+    Returns:
+        Every sign-in, by server and user.
+    """
+    got = (engine or default_engine()).call(
+        "ListSignIns", pb.ListSignInsRequest(), pb.ListSignInsResponse, 30
+    )
+    return [
+        SignIn(
+            server=s.server,
+            url=s.url,
+            user=s.user,
+            site=s.site,
+            scope=s.scope,
+            signed_in=_when(s.signed_in_ms),
+            expires=_when(s.expires_ms) if s.expires_ms else None,
+        )
+        for s in got.sign_ins
+    ]
+
+
+def finish_sign_in(address: str, engine: Engine | None = None) -> str:
+    """Finish a sign-in that came back to your app's own address.
+
+    Only for apps on a server that set ``sign_in_return_address`` under ``[tools.mcp]`` in
+    ``nexalware.toml``: give it the full address the browser came back to, e.g.
+    ``request.url`` in your web framework. On one computer the engine does this by itself.
+
+    Args:
+        address: The address with its ``state`` and ``code``, or ``error`` when the person said no.
+        engine: A specific engine; the local one by default.
+
+    Returns:
+        The name of the server signed in to.
+
+    Raises:
+        NexalwareError: The sign-in failed or the link was old (``sign_in_failed``).
+    """
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(address).query)
+    request = pb.FinishSignInRequest(
+        state=query.get("state", [""])[0],
+        code=query.get("code", [""])[0],
+        error=query.get("error", [""])[0],
+    )
+    got = (engine or default_engine()).call("FinishSignIn", request, pb.FinishSignInResponse, 60)
+    return got.server
 
 
 def _names(setting: str, value: Sequence[str]) -> tuple[str, ...]:
@@ -341,6 +477,9 @@ class MCP:
     def check(self) -> list[str]:
         """Check the program, its download, the keys, the connection and the tool lists.
 
+        A server that needs someone to sign in first is not a problem: agents ask for it the
+        first time they use it, and :meth:`sign_in` does it now.
+
         Returns:
             Each problem in plain words with steps to fix it; empty when the server is ready.
         """
@@ -353,6 +492,8 @@ class MCP:
             McpProblem: The server cannot be reached, with steps to fix it.
         """
         got = self._inspect()
+        if got.sign_in_needed:
+            raise McpProblem([got.sign_in_needed + " In Python: server.sign_in()."])
         if not got.tools and got.problems:
             raise McpProblem(got.problems)
         return [
@@ -400,6 +541,53 @@ class MCP:
         if got.failed:
             raise McpToolFailed(result)
         return result
+
+    def sign_in(self, ask_to_sign_in: SignInAsker = open_in_browser) -> bool:
+        """Sign in to this server now, rather than when an agent first uses it.
+
+        Waits up to 10 minutes for the person. For one user of your app, use
+        ``server.for_user("ada").sign_in(...)``.
+
+        Args:
+            ask_to_sign_in: Shows the link to the person; by default the terminal and browser.
+
+        Returns:
+            True when someone signed in now, False when they already were.
+
+        Raises:
+            NexalwareError: Nobody signed in in time, or the server cannot be signed in to.
+        """
+        if not self.url:
+            raise ToolDefinitionError(
+                f"{self.name} is a program on this computer; programs get keys with secrets"
+            )
+        request = pb.SignInMcpRequest(target=self._target())
+        call = self._engine_or_default().stream(
+            "SignInMcp", request, pb.SignInMcpEvent, _SIGN_IN_TIMEOUT
+        )
+        for event in events(call):
+            if event.HasField("ask"):
+                outcome = ask_to_sign_in(_sign_in_request(event.ask))
+                if inspect.isawaitable(outcome):
+                    asyncio.run(_wait(outcome))
+            elif event.HasField("done"):
+                return not event.done.already
+        return False
+
+    def sign_out(self, *, all_users: bool = False) -> int:
+        """Remove a sign-in to this server: yours, a :meth:`for_user` user's, or everyone's.
+
+        Args:
+            all_users: Remove every user's sign-in to this server.
+
+        Returns:
+            How many sign-ins were removed.
+        """
+        request = pb.SignOutRequest(
+            server=self.url or self.name, user=self._user, all_users=all_users
+        )
+        got = self._engine_or_default().call("SignOut", request, pb.SignOutResponse, 30)
+        return got.removed
 
     def _inspect(self) -> pb.InspectMcpServerResponse:
         """Ask the engine about the server."""
@@ -449,3 +637,13 @@ def _header_template(server: str, header: str, value: str) -> str:
     if value.lower().startswith("bearer "):
         return "Bearer {" + re.sub(r"[^A-Za-z0-9_]", "_", server).upper() + "_TOKEN}"
     return "{" + re.sub(r"[^A-Za-z0-9_]", "_", header).upper() + "}"
+
+
+def _sign_in_request(event: pb.SignInRequired) -> SignInRequest:
+    """A sign-in event as the SDK shows it."""
+    return SignInRequest(server=event.server, link=event.link, site=event.site, user=event.user)
+
+
+async def _wait(awaitable: Awaitable[None]) -> None:
+    """Wait for an awaitable from a plain function."""
+    await awaitable

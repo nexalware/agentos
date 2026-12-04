@@ -22,6 +22,9 @@ const mcpUsage = `usage: nexalware agentos mcp <command>
   tools [name]                 every tool of a server: whether agents get it and whether it asks first
   check [name]                 check servers: the program, its download, the keys and the connection
   install -- <start command>   show what a server downloads, ask, then download it and start it once
+  sign-in [name]               sign in to a server on the internet in your browser, once
+  sign-ins                     list the sign-ins this engine keeps (never their tokens)
+  sign-out <name or url>       remove a sign-in [--user ada] [--all-users]
 
 Name a server from mcp.json in this folder, or give it here:
   --url https://example.com/mcp [--header "Authorization: Bearer {TOKEN_NAME}"]
@@ -32,7 +35,8 @@ Examples:
   nexalware agentos mcp check
   nexalware agentos mcp tools github
   nexalware agentos mcp tools --url https://api.githubcopilot.com/mcp/ --header "Authorization: Bearer {GITHUB_TOKEN}"
-  nexalware agentos mcp install -- npx @modelcontextprotocol/server-filesystem ~/notes`
+  nexalware agentos mcp install -- npx @modelcontextprotocol/server-filesystem ~/notes
+  nexalware agentos mcp sign-in --url https://api.githubcopilot.com/mcp/`
 
 // mcpInspectTime is how long inspecting one server may take: starting it, then listing its tools.
 const mcpInspectTime = 2 * time.Minute
@@ -63,6 +67,12 @@ func mcpCommand(args []string) error {
 		return mcpCheck(args[1:], os.Stdout)
 	case "install":
 		return mcpInstall(args[1:], termui.New(false))
+	case "sign-in":
+		return mcpSignIn(args[1:], os.Stdout)
+	case "sign-ins":
+		return mcpSignIns(os.Stdout)
+	case "sign-out":
+		return mcpSignOut(args[1:], os.Stdout)
 	case "help", "-h", "--help":
 		fmt.Println(mcpUsage)
 		return nil
@@ -192,6 +202,7 @@ func mcpTarget(s tools.MCPServer, user string) *agentosv1.McpTarget {
 		StartCommand: s.StartCommand, Url: s.URL, Secrets: s.Secrets, Headers: s.Headers,
 		UseOnlyTheseTools: s.UseOnlyTheseTools, NeverUseTheseTools: s.NeverUseTheseTools, RunWithoutAsking: s.RunWithoutAsking,
 		EachUserHasOwnAccount: s.EachUserHasOwnAccount, DownloadIfMissing: s.DownloadIfMissing, SecondsPerCall: s.SecondsPerCall,
+		SignInAppId: s.SignInAppID, SignInAppSecret: s.SignInAppSecret,
 	}}
 }
 
@@ -360,4 +371,113 @@ func indent(text, prefix string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// mcpSignIn signs in to one server on the internet: it opens the link in the browser and waits.
+func mcpSignIn(args []string, out io.Writer) error {
+	choice, err := chooseServers("sign-in", args, false)
+	if err != nil {
+		return err
+	}
+	server := choice.servers[0]
+	if server.URL == "" {
+		return fmt.Errorf("the %q server is a program on this computer; programs get their keys with secrets, not a sign-in", server.Name)
+	}
+	client, ctx, closeConn, err := connect(engineAddress())
+	if err != nil {
+		return err
+	}
+	defer closeConn()
+	ctx, cancel := context.WithTimeout(ctx, 11*time.Minute)
+	defer cancel()
+	stream, err := client.SignInMcp(ctx, &agentosv1.SignInMcpRequest{Target: mcpTarget(server, choice.user)})
+	if err != nil {
+		return err
+	}
+	for {
+		event, err := stream.Recv()
+		if err != nil {
+			return err
+		}
+		if ask := event.GetAsk(); ask != nil {
+			fmt.Fprintf(out, "Sign in to %s at %s. Opening your browser…\n\nIf it does not open, copy this link into it:\n%s\n\nWaiting up to 10 minutes…\n",
+				ask.GetServer(), ask.GetSite(), ask.GetLink())
+			_ = tools.OpenLink(ask.GetLink())
+			continue
+		}
+		if done := event.GetDone(); done != nil {
+			if done.GetAlready() {
+				fmt.Fprintf(out, "You are already signed in to %s.\n", done.GetServer())
+			} else {
+				fmt.Fprintf(out, "✓ Signed in to %s. Agents can use it now.\n", done.GetServer())
+			}
+			return nil
+		}
+	}
+}
+
+// mcpSignIns lists the kept sign-ins.
+func mcpSignIns(out io.Writer) error {
+	client, ctx, closeConn, err := connect(engineAddress())
+	if err != nil {
+		return err
+	}
+	defer closeConn()
+	res, err := client.ListSignIns(ctx, &agentosv1.ListSignInsRequest{})
+	if err != nil {
+		return err
+	}
+	printSignIns(out, res.GetSignIns())
+	return nil
+}
+
+// printSignIns writes sign-ins as a table.
+func printSignIns(out io.Writer, list []*agentosv1.SignInInfo) {
+	if len(list) == 0 {
+		fmt.Fprintln(out, "No sign-ins yet. Agents ask people to sign in the first time they use a server that needs it.")
+		return
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "SERVER\tUSER\tSIGNED IN\tADDRESS")
+	for _, s := range list {
+		user := s.GetUser()
+		if user == "" {
+			user = "(you)"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", s.GetServer(), user, time.UnixMilli(s.GetSignedInMs()).Format("2006-01-02 15:04"), s.GetUrl())
+	}
+	w.Flush()
+	fmt.Fprintln(out, "\nThey renew by themselves. Remove one with: nexalware agentos mcp sign-out <server>")
+}
+
+// mcpSignOut removes sign-ins to a server.
+func mcpSignOut(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("mcp sign-out", flag.ContinueOnError)
+	user := flags.String("user", "", "whose sign-in; your own when empty")
+	all := flags.Bool("all-users", false, "every user's sign-in to the server")
+	var server string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		server, args = args[0], args[1:]
+	}
+	if err := flags.Parse(args); err != nil {
+		return shownError{err}
+	}
+	if server == "" {
+		fail("usage: nexalware agentos mcp sign-out <server name or url> [--user ada] [--all-users]")
+	}
+	client, ctx, closeConn, err := connect(engineAddress())
+	if err != nil {
+		return err
+	}
+	defer closeConn()
+	res, err := client.SignOut(ctx, &agentosv1.SignOutRequest{Server: server, User: *user, AllUsers: *all})
+	if err != nil {
+		return err
+	}
+	if res.GetRemoved() == 0 {
+		fmt.Fprintf(out, "There was no sign-in to %s to remove. See them with: nexalware agentos mcp sign-ins\n", server)
+		return nil
+	}
+	fmt.Fprintf(out, "✓ Signed out of %s (%d removed). The next run asks to sign in again.\n", server, res.GetRemoved())
+	return nil
 }

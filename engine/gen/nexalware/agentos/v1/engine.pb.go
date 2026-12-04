@@ -4231,6 +4231,7 @@ type AgentEvent struct {
 	//	*AgentEvent_ToolCall
 	//	*AgentEvent_Approval
 	//	*AgentEvent_Completed
+	//	*AgentEvent_SignInRequired
 	Event         isAgentEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4327,6 +4328,15 @@ func (x *AgentEvent) GetCompleted() *RunCompleted {
 	return nil
 }
 
+func (x *AgentEvent) GetSignInRequired() *SignInRequired {
+	if x != nil {
+		if x, ok := x.Event.(*AgentEvent_SignInRequired); ok {
+			return x.SignInRequired
+		}
+	}
+	return nil
+}
+
 type isAgentEvent_Event interface {
 	isAgentEvent_Event()
 }
@@ -4355,6 +4365,10 @@ type AgentEvent_Completed struct {
 	Completed *RunCompleted `protobuf:"bytes,6,opt,name=completed,proto3,oneof"`
 }
 
+type AgentEvent_SignInRequired struct {
+	SignInRequired *SignInRequired `protobuf:"bytes,7,opt,name=sign_in_required,json=signInRequired,proto3,oneof"`
+}
+
 func (*AgentEvent_Started) isAgentEvent_Event() {}
 
 func (*AgentEvent_Text) isAgentEvent_Event() {}
@@ -4366,6 +4380,84 @@ func (*AgentEvent_ToolCall) isAgentEvent_Event() {}
 func (*AgentEvent_Approval) isAgentEvent_Event() {}
 
 func (*AgentEvent_Completed) isAgentEvent_Event() {}
+
+func (*AgentEvent_SignInRequired) isAgentEvent_Event() {}
+
+// SignInRequired asks the person to sign in to an MCP server; the run waits up to 10 minutes.
+//
+// Fields:
+//
+//	server: The server's name.
+//	link: Where to sign in; open it in the person's browser.
+//	site: The sign-in page's host, e.g. github.com, to tell people where they are going.
+//	user: The user who should sign in (labels.user); empty for the owner of the engine.
+type SignInRequired struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	Link          string                 `protobuf:"bytes,2,opt,name=link,proto3" json:"link,omitempty"`
+	Site          string                 `protobuf:"bytes,3,opt,name=site,proto3" json:"site,omitempty"`
+	User          string                 `protobuf:"bytes,4,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInRequired) Reset() {
+	*x = SignInRequired{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInRequired) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInRequired) ProtoMessage() {}
+
+func (x *SignInRequired) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInRequired.ProtoReflect.Descriptor instead.
+func (*SignInRequired) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *SignInRequired) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *SignInRequired) GetLink() string {
+	if x != nil {
+		return x.Link
+	}
+	return ""
+}
+
+func (x *SignInRequired) GetSite() string {
+	if x != nil {
+		return x.Site
+	}
+	return ""
+}
+
+func (x *SignInRequired) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
 
 // RunStarted is the first event of a run.
 //
@@ -4387,7 +4479,7 @@ type RunStarted struct {
 
 func (x *RunStarted) Reset() {
 	*x = RunStarted{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[48]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4399,7 +4491,7 @@ func (x *RunStarted) String() string {
 func (*RunStarted) ProtoMessage() {}
 
 func (x *RunStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[48]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4412,7 +4504,7 @@ func (x *RunStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunStarted.ProtoReflect.Descriptor instead.
 func (*RunStarted) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{48}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *RunStarted) GetRunId() string {
@@ -4475,7 +4567,7 @@ type Progress struct {
 
 func (x *Progress) Reset() {
 	*x = Progress{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[49]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4487,7 +4579,7 @@ func (x *Progress) String() string {
 func (*Progress) ProtoMessage() {}
 
 func (x *Progress) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[49]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4500,7 +4592,7 @@ func (x *Progress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Progress.ProtoReflect.Descriptor instead.
 func (*Progress) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{49}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *Progress) GetKind() ProgressKind {
@@ -4599,7 +4691,7 @@ type ToolCallRequested struct {
 
 func (x *ToolCallRequested) Reset() {
 	*x = ToolCallRequested{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[50]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4611,7 +4703,7 @@ func (x *ToolCallRequested) String() string {
 func (*ToolCallRequested) ProtoMessage() {}
 
 func (x *ToolCallRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[50]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4624,7 +4716,7 @@ func (x *ToolCallRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCallRequested.ProtoReflect.Descriptor instead.
 func (*ToolCallRequested) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{50}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ToolCallRequested) GetCallId() string {
@@ -4720,7 +4812,7 @@ type ApprovalRequired struct {
 
 func (x *ApprovalRequired) Reset() {
 	*x = ApprovalRequired{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[51]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4732,7 +4824,7 @@ func (x *ApprovalRequired) String() string {
 func (*ApprovalRequired) ProtoMessage() {}
 
 func (x *ApprovalRequired) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[51]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4745,7 +4837,7 @@ func (x *ApprovalRequired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalRequired.ProtoReflect.Descriptor instead.
 func (*ApprovalRequired) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{51}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ApprovalRequired) GetApprovalId() string {
@@ -4860,7 +4952,7 @@ type HelperSummary struct {
 
 func (x *HelperSummary) Reset() {
 	*x = HelperSummary{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[52]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4872,7 +4964,7 @@ func (x *HelperSummary) String() string {
 func (*HelperSummary) ProtoMessage() {}
 
 func (x *HelperSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[52]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4885,7 +4977,7 @@ func (x *HelperSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelperSummary.ProtoReflect.Descriptor instead.
 func (*HelperSummary) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{52}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *HelperSummary) GetRunId() string {
@@ -4971,7 +5063,7 @@ type RunCompleted struct {
 
 func (x *RunCompleted) Reset() {
 	*x = RunCompleted{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[53]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4983,7 +5075,7 @@ func (x *RunCompleted) String() string {
 func (*RunCompleted) ProtoMessage() {}
 
 func (x *RunCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[53]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4996,7 +5088,7 @@ func (x *RunCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunCompleted.ProtoReflect.Descriptor instead.
 func (*RunCompleted) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{53}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *RunCompleted) GetRunId() string {
@@ -5091,7 +5183,7 @@ type McpTarget struct {
 
 func (x *McpTarget) Reset() {
 	*x = McpTarget{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[54]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5103,7 +5195,7 @@ func (x *McpTarget) String() string {
 func (*McpTarget) ProtoMessage() {}
 
 func (x *McpTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[54]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5116,7 +5208,7 @@ func (x *McpTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpTarget.ProtoReflect.Descriptor instead.
 func (*McpTarget) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{54}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *McpTarget) GetName() string {
@@ -5164,7 +5256,7 @@ type InspectMcpServerRequest struct {
 
 func (x *InspectMcpServerRequest) Reset() {
 	*x = InspectMcpServerRequest{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[55]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5176,7 +5268,7 @@ func (x *InspectMcpServerRequest) String() string {
 func (*InspectMcpServerRequest) ProtoMessage() {}
 
 func (x *InspectMcpServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[55]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5189,7 +5281,7 @@ func (x *InspectMcpServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectMcpServerRequest.ProtoReflect.Descriptor instead.
 func (*InspectMcpServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{55}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *InspectMcpServerRequest) GetTarget() *McpTarget {
@@ -5223,7 +5315,7 @@ type McpTool struct {
 
 func (x *McpTool) Reset() {
 	*x = McpTool{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[56]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5235,7 +5327,7 @@ func (x *McpTool) String() string {
 func (*McpTool) ProtoMessage() {}
 
 func (x *McpTool) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[56]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5248,7 +5340,7 @@ func (x *McpTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpTool.ProtoReflect.Descriptor instead.
 func (*McpTool) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{56}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *McpTool) GetName() string {
@@ -5299,17 +5391,20 @@ func (x *McpTool) GetAsksFirst() bool {
 //
 //	tools: Every tool the server offers, in its order; empty when it could not be reached.
 //	problems: What stops an agent from using it, each in plain words with steps to fix it.
+//	sign_in_needed: When the server needs someone to sign in first, how to; agents ask for it
+//	  themselves, so it is not a problem.
 type InspectMcpServerResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tools         []*McpTool             `protobuf:"bytes,1,rep,name=tools,proto3" json:"tools,omitempty"`
 	Problems      []string               `protobuf:"bytes,2,rep,name=problems,proto3" json:"problems,omitempty"`
+	SignInNeeded  string                 `protobuf:"bytes,3,opt,name=sign_in_needed,json=signInNeeded,proto3" json:"sign_in_needed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InspectMcpServerResponse) Reset() {
 	*x = InspectMcpServerResponse{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[57]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5321,7 +5416,7 @@ func (x *InspectMcpServerResponse) String() string {
 func (*InspectMcpServerResponse) ProtoMessage() {}
 
 func (x *InspectMcpServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[57]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5334,7 +5429,7 @@ func (x *InspectMcpServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectMcpServerResponse.ProtoReflect.Descriptor instead.
 func (*InspectMcpServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{57}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *InspectMcpServerResponse) GetTools() []*McpTool {
@@ -5349,6 +5444,13 @@ func (x *InspectMcpServerResponse) GetProblems() []string {
 		return x.Problems
 	}
 	return nil
+}
+
+func (x *InspectMcpServerResponse) GetSignInNeeded() string {
+	if x != nil {
+		return x.SignInNeeded
+	}
+	return ""
 }
 
 // CallMcpToolRequest is one call of one tool.
@@ -5368,7 +5470,7 @@ type CallMcpToolRequest struct {
 
 func (x *CallMcpToolRequest) Reset() {
 	*x = CallMcpToolRequest{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[58]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5380,7 +5482,7 @@ func (x *CallMcpToolRequest) String() string {
 func (*CallMcpToolRequest) ProtoMessage() {}
 
 func (x *CallMcpToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[58]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5393,7 +5495,7 @@ func (x *CallMcpToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallMcpToolRequest.ProtoReflect.Descriptor instead.
 func (*CallMcpToolRequest) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{58}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *CallMcpToolRequest) GetTarget() *McpTarget {
@@ -5439,7 +5541,7 @@ type CallMcpToolResponse struct {
 
 func (x *CallMcpToolResponse) Reset() {
 	*x = CallMcpToolResponse{}
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[59]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5451,7 +5553,7 @@ func (x *CallMcpToolResponse) String() string {
 func (*CallMcpToolResponse) ProtoMessage() {}
 
 func (x *CallMcpToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[59]
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5464,7 +5566,7 @@ func (x *CallMcpToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallMcpToolResponse.ProtoReflect.Descriptor instead.
 func (*CallMcpToolResponse) Descriptor() ([]byte, []int) {
-	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{59}
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CallMcpToolResponse) GetText() string {
@@ -5500,6 +5602,612 @@ func (x *CallMcpToolResponse) GetFailed() bool {
 		return x.Failed
 	}
 	return false
+}
+
+// SignInMcpRequest names the server and account to sign in.
+type SignInMcpRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *McpTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInMcpRequest) Reset() {
+	*x = SignInMcpRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInMcpRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInMcpRequest) ProtoMessage() {}
+
+func (x *SignInMcpRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInMcpRequest.ProtoReflect.Descriptor instead.
+func (*SignInMcpRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *SignInMcpRequest) GetTarget() *McpTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+// SignInMcpEvent is a step of signing in: first the link, then done.
+//
+// Fields:
+//
+//	ask: Show this link to the person.
+//	done: They signed in; already is true when they were signed in before.
+type SignInMcpEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Event:
+	//
+	//	*SignInMcpEvent_Ask
+	//	*SignInMcpEvent_Done
+	Event         isSignInMcpEvent_Event `protobuf_oneof:"event"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInMcpEvent) Reset() {
+	*x = SignInMcpEvent{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInMcpEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInMcpEvent) ProtoMessage() {}
+
+func (x *SignInMcpEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInMcpEvent.ProtoReflect.Descriptor instead.
+func (*SignInMcpEvent) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *SignInMcpEvent) GetEvent() isSignInMcpEvent_Event {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+func (x *SignInMcpEvent) GetAsk() *SignInRequired {
+	if x != nil {
+		if x, ok := x.Event.(*SignInMcpEvent_Ask); ok {
+			return x.Ask
+		}
+	}
+	return nil
+}
+
+func (x *SignInMcpEvent) GetDone() *SignInDone {
+	if x != nil {
+		if x, ok := x.Event.(*SignInMcpEvent_Done); ok {
+			return x.Done
+		}
+	}
+	return nil
+}
+
+type isSignInMcpEvent_Event interface {
+	isSignInMcpEvent_Event()
+}
+
+type SignInMcpEvent_Ask struct {
+	Ask *SignInRequired `protobuf:"bytes,1,opt,name=ask,proto3,oneof"`
+}
+
+type SignInMcpEvent_Done struct {
+	Done *SignInDone `protobuf:"bytes,2,opt,name=done,proto3,oneof"`
+}
+
+func (*SignInMcpEvent_Ask) isSignInMcpEvent_Event() {}
+
+func (*SignInMcpEvent_Done) isSignInMcpEvent_Event() {}
+
+// SignInDone ends a sign-in.
+type SignInDone struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	Already       bool                   `protobuf:"varint,3,opt,name=already,proto3" json:"already,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInDone) Reset() {
+	*x = SignInDone{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInDone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInDone) ProtoMessage() {}
+
+func (x *SignInDone) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInDone.ProtoReflect.Descriptor instead.
+func (*SignInDone) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *SignInDone) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *SignInDone) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *SignInDone) GetAlready() bool {
+	if x != nil {
+		return x.Already
+	}
+	return false
+}
+
+// FinishSignInRequest is what the sign-in service sent to the return address: its state and code,
+// or an error when the person said no.
+type FinishSignInRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishSignInRequest) Reset() {
+	*x = FinishSignInRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishSignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishSignInRequest) ProtoMessage() {}
+
+func (x *FinishSignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishSignInRequest.ProtoReflect.Descriptor instead.
+func (*FinishSignInRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *FinishSignInRequest) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FinishSignInRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *FinishSignInRequest) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// FinishSignInResponse says who signed in to which server.
+type FinishSignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishSignInResponse) Reset() {
+	*x = FinishSignInResponse{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishSignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishSignInResponse) ProtoMessage() {}
+
+func (x *FinishSignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishSignInResponse.ProtoReflect.Descriptor instead.
+func (*FinishSignInResponse) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *FinishSignInResponse) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *FinishSignInResponse) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+// ListSignInsRequest lists every sign-in.
+type ListSignInsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSignInsRequest) Reset() {
+	*x = ListSignInsRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSignInsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSignInsRequest) ProtoMessage() {}
+
+func (x *ListSignInsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSignInsRequest.ProtoReflect.Descriptor instead.
+func (*ListSignInsRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{66}
+}
+
+// SignInInfo is one kept sign-in, without its tokens.
+//
+// Fields:
+//
+//	server: The server's name when it was signed in.
+//	url: The server's address.
+//	user: Whose account; empty for the owner's.
+//	site: The sign-in service's address.
+//	scope: The permissions given.
+//	signed_in_ms, expires_ms: When they signed in, and when the access token ends (0 when unknown);
+//	  it is renewed by itself when it can be.
+type SignInInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	User          string                 `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	Site          string                 `protobuf:"bytes,4,opt,name=site,proto3" json:"site,omitempty"`
+	Scope         string                 `protobuf:"bytes,5,opt,name=scope,proto3" json:"scope,omitempty"`
+	SignedInMs    int64                  `protobuf:"varint,6,opt,name=signed_in_ms,json=signedInMs,proto3" json:"signed_in_ms,omitempty"`
+	ExpiresMs     int64                  `protobuf:"varint,7,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInInfo) Reset() {
+	*x = SignInInfo{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInInfo) ProtoMessage() {}
+
+func (x *SignInInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInInfo.ProtoReflect.Descriptor instead.
+func (*SignInInfo) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *SignInInfo) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *SignInInfo) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *SignInInfo) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *SignInInfo) GetSite() string {
+	if x != nil {
+		return x.Site
+	}
+	return ""
+}
+
+func (x *SignInInfo) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *SignInInfo) GetSignedInMs() int64 {
+	if x != nil {
+		return x.SignedInMs
+	}
+	return 0
+}
+
+func (x *SignInInfo) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
+// ListSignInsResponse is every kept sign-in.
+type ListSignInsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignIns       []*SignInInfo          `protobuf:"bytes,1,rep,name=sign_ins,json=signIns,proto3" json:"sign_ins,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSignInsResponse) Reset() {
+	*x = ListSignInsResponse{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSignInsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSignInsResponse) ProtoMessage() {}
+
+func (x *ListSignInsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSignInsResponse.ProtoReflect.Descriptor instead.
+func (*ListSignInsResponse) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *ListSignInsResponse) GetSignIns() []*SignInInfo {
+	if x != nil {
+		return x.SignIns
+	}
+	return nil
+}
+
+// SignOutRequest names the sign-ins to remove.
+//
+// Fields:
+//
+//	server: The server's name or address.
+//	user: Whose account; empty for the owner's.
+//	all_users: Every account's sign-in to the server.
+type SignOutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	AllUsers      bool                   `protobuf:"varint,3,opt,name=all_users,json=allUsers,proto3" json:"all_users,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignOutRequest) Reset() {
+	*x = SignOutRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignOutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignOutRequest) ProtoMessage() {}
+
+func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignOutRequest.ProtoReflect.Descriptor instead.
+func (*SignOutRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *SignOutRequest) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *SignOutRequest) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *SignOutRequest) GetAllUsers() bool {
+	if x != nil {
+		return x.AllUsers
+	}
+	return false
+}
+
+// SignOutResponse says how many sign-ins were removed.
+type SignOutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Removed       int32                  `protobuf:"varint,1,opt,name=removed,proto3" json:"removed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignOutResponse) Reset() {
+	*x = SignOutResponse{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignOutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignOutResponse) ProtoMessage() {}
+
+func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignOutResponse.ProtoReflect.Descriptor instead.
+func (*SignOutResponse) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *SignOutResponse) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
 }
 
 var File_nexalware_agentos_v1_engine_proto protoreflect.FileDescriptor
@@ -5823,7 +6531,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\bapprover\x18\x05 \x01(\tR\bapprover\x12%\n" +
 	"\x0econfirm_repeat\x18\x06 \x01(\bR\rconfirmRepeat\x12\x16\n" +
 	"\x06always\x18\a \x01(\bR\x06always\"\v\n" +
-	"\tCancelRun\"\x9a\x03\n" +
+	"\tCancelRun\"\xec\x03\n" +
 	"\n" +
 	"AgentEvent\x12<\n" +
 	"\astarted\x18\x01 \x01(\v2 .nexalware.agentos.v1.RunStartedH\x00R\astarted\x125\n" +
@@ -5831,8 +6539,14 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\bprogress\x18\x03 \x01(\v2\x1e.nexalware.agentos.v1.ProgressH\x00R\bprogress\x12F\n" +
 	"\ttool_call\x18\x04 \x01(\v2'.nexalware.agentos.v1.ToolCallRequestedH\x00R\btoolCall\x12D\n" +
 	"\bapproval\x18\x05 \x01(\v2&.nexalware.agentos.v1.ApprovalRequiredH\x00R\bapproval\x12B\n" +
-	"\tcompleted\x18\x06 \x01(\v2\".nexalware.agentos.v1.RunCompletedH\x00R\tcompletedB\a\n" +
-	"\x05event\"k\n" +
+	"\tcompleted\x18\x06 \x01(\v2\".nexalware.agentos.v1.RunCompletedH\x00R\tcompleted\x12P\n" +
+	"\x10sign_in_required\x18\a \x01(\v2$.nexalware.agentos.v1.SignInRequiredH\x00R\x0esignInRequiredB\a\n" +
+	"\x05event\"d\n" +
+	"\x0eSignInRequired\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
+	"\x04link\x18\x02 \x01(\tR\x04link\x12\x12\n" +
+	"\x04site\x18\x03 \x01(\tR\x04site\x12\x12\n" +
+	"\x04user\x18\x04 \x01(\tR\x04user\"k\n" +
 	"\n" +
 	"RunStarted\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x14\n" +
@@ -5922,10 +6636,11 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x0fparameters_json\x18\x04 \x01(\tR\x0eparametersJson\x12\x18\n" +
 	"\aoffered\x18\x05 \x01(\bR\aoffered\x12\x1d\n" +
 	"\n" +
-	"asks_first\x18\x06 \x01(\bR\tasksFirst\"k\n" +
+	"asks_first\x18\x06 \x01(\bR\tasksFirst\"\x91\x01\n" +
 	"\x18InspectMcpServerResponse\x123\n" +
 	"\x05tools\x18\x01 \x03(\v2\x1d.nexalware.agentos.v1.McpToolR\x05tools\x12\x1a\n" +
-	"\bproblems\x18\x02 \x03(\tR\bproblems\"\x88\x01\n" +
+	"\bproblems\x18\x02 \x03(\tR\bproblems\x12$\n" +
+	"\x0esign_in_needed\x18\x03 \x01(\tR\fsignInNeeded\"\x88\x01\n" +
 	"\x12CallMcpToolRequest\x127\n" +
 	"\x06target\x18\x01 \x01(\v2\x1f.nexalware.agentos.v1.McpTargetR\x06target\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12%\n" +
@@ -5935,7 +6650,45 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x0fstructured_json\x18\x02 \x01(\tR\x0estructuredJson\x123\n" +
 	"\x06images\x18\x03 \x03(\v2\x1b.nexalware.agentos.v1.ImageR\x06images\x12\x12\n" +
 	"\x04also\x18\x04 \x03(\tR\x04also\x12\x16\n" +
-	"\x06failed\x18\x05 \x01(\bR\x06failed*P\n" +
+	"\x06failed\x18\x05 \x01(\bR\x06failed\"K\n" +
+	"\x10SignInMcpRequest\x127\n" +
+	"\x06target\x18\x01 \x01(\v2\x1f.nexalware.agentos.v1.McpTargetR\x06target\"\x8b\x01\n" +
+	"\x0eSignInMcpEvent\x128\n" +
+	"\x03ask\x18\x01 \x01(\v2$.nexalware.agentos.v1.SignInRequiredH\x00R\x03ask\x126\n" +
+	"\x04done\x18\x02 \x01(\v2 .nexalware.agentos.v1.SignInDoneH\x00R\x04doneB\a\n" +
+	"\x05event\"R\n" +
+	"\n" +
+	"SignInDone\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
+	"\x04user\x18\x02 \x01(\tR\x04user\x12\x18\n" +
+	"\aalready\x18\x03 \x01(\bR\aalready\"U\n" +
+	"\x13FinishSignInRequest\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"B\n" +
+	"\x14FinishSignInResponse\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
+	"\x04user\x18\x02 \x01(\tR\x04user\"\x14\n" +
+	"\x12ListSignInsRequest\"\xb5\x01\n" +
+	"\n" +
+	"SignInInfo\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x12\x12\n" +
+	"\x04site\x18\x04 \x01(\tR\x04site\x12\x14\n" +
+	"\x05scope\x18\x05 \x01(\tR\x05scope\x12 \n" +
+	"\fsigned_in_ms\x18\x06 \x01(\x03R\n" +
+	"signedInMs\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\a \x01(\x03R\texpiresMs\"R\n" +
+	"\x13ListSignInsResponse\x12;\n" +
+	"\bsign_ins\x18\x01 \x03(\v2 .nexalware.agentos.v1.SignInInfoR\asignIns\"Y\n" +
+	"\x0eSignOutRequest\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
+	"\x04user\x18\x02 \x01(\tR\x04user\x12\x1b\n" +
+	"\tall_users\x18\x03 \x01(\bR\ballUsers\"+\n" +
+	"\x0fSignOutResponse\x12\x18\n" +
+	"\aremoved\x18\x01 \x01(\x05R\aremoved*P\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vROLE_SYSTEM\x10\x01\x12\r\n" +
@@ -5985,8 +6738,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x1aHELPER_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18HELPER_OUTCOME_COMPLETED\x10\x01\x12\x19\n" +
 	"\x15HELPER_OUTCOME_FAILED\x10\x02\x12\x1c\n" +
-	"\x18HELPER_OUTCOME_CANCELLED\x10\x032\x92\n" +
-	"\n" +
+	"\x18HELPER_OUTCOME_CANCELLED\x10\x032\x92\r\n" +
 	"\x06Engine\x12P\n" +
 	"\x05Hello\x12\".nexalware.agentos.v1.HelloRequest\x1a#.nexalware.agentos.v1.HelloResponse\x12_\n" +
 	"\n" +
@@ -6004,7 +6756,11 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\tGetAction\x12&.nexalware.agentos.v1.GetActionRequest\x1a\x1c.nexalware.agentos.v1.Action\x12Y\n" +
 	"\rResolveAction\x12*.nexalware.agentos.v1.ResolveActionRequest\x1a\x1c.nexalware.agentos.v1.Action\x12q\n" +
 	"\x10InspectMcpServer\x12-.nexalware.agentos.v1.InspectMcpServerRequest\x1a..nexalware.agentos.v1.InspectMcpServerResponse\x12b\n" +
-	"\vCallMcpTool\x12(.nexalware.agentos.v1.CallMcpToolRequest\x1a).nexalware.agentos.v1.CallMcpToolResponseBHZFgithub.com/nexalware/agentos/engine/gen/nexalware/agentos/v1;agentosv1b\x06proto3"
+	"\vCallMcpTool\x12(.nexalware.agentos.v1.CallMcpToolRequest\x1a).nexalware.agentos.v1.CallMcpToolResponse\x12[\n" +
+	"\tSignInMcp\x12&.nexalware.agentos.v1.SignInMcpRequest\x1a$.nexalware.agentos.v1.SignInMcpEvent0\x01\x12e\n" +
+	"\fFinishSignIn\x12).nexalware.agentos.v1.FinishSignInRequest\x1a*.nexalware.agentos.v1.FinishSignInResponse\x12b\n" +
+	"\vListSignIns\x12(.nexalware.agentos.v1.ListSignInsRequest\x1a).nexalware.agentos.v1.ListSignInsResponse\x12V\n" +
+	"\aSignOut\x12$.nexalware.agentos.v1.SignOutRequest\x1a%.nexalware.agentos.v1.SignOutResponseBHZFgithub.com/nexalware/agentos/engine/gen/nexalware/agentos/v1;agentosv1b\x06proto3"
 
 var (
 	file_nexalware_agentos_v1_engine_proto_rawDescOnce sync.Once
@@ -6019,7 +6775,7 @@ func file_nexalware_agentos_v1_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_nexalware_agentos_v1_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_nexalware_agentos_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
+var file_nexalware_agentos_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
 var file_nexalware_agentos_v1_engine_proto_goTypes = []any{
 	(Role)(0),                        // 0: nexalware.agentos.v1.Role
 	(FinishReason)(0),                // 1: nexalware.agentos.v1.FinishReason
@@ -6075,22 +6831,33 @@ var file_nexalware_agentos_v1_engine_proto_goTypes = []any{
 	(*ApprovalDecision)(nil),         // 51: nexalware.agentos.v1.ApprovalDecision
 	(*CancelRun)(nil),                // 52: nexalware.agentos.v1.CancelRun
 	(*AgentEvent)(nil),               // 53: nexalware.agentos.v1.AgentEvent
-	(*RunStarted)(nil),               // 54: nexalware.agentos.v1.RunStarted
-	(*Progress)(nil),                 // 55: nexalware.agentos.v1.Progress
-	(*ToolCallRequested)(nil),        // 56: nexalware.agentos.v1.ToolCallRequested
-	(*ApprovalRequired)(nil),         // 57: nexalware.agentos.v1.ApprovalRequired
-	(*HelperSummary)(nil),            // 58: nexalware.agentos.v1.HelperSummary
-	(*RunCompleted)(nil),             // 59: nexalware.agentos.v1.RunCompleted
-	(*McpTarget)(nil),                // 60: nexalware.agentos.v1.McpTarget
-	(*InspectMcpServerRequest)(nil),  // 61: nexalware.agentos.v1.InspectMcpServerRequest
-	(*McpTool)(nil),                  // 62: nexalware.agentos.v1.McpTool
-	(*InspectMcpServerResponse)(nil), // 63: nexalware.agentos.v1.InspectMcpServerResponse
-	(*CallMcpToolRequest)(nil),       // 64: nexalware.agentos.v1.CallMcpToolRequest
-	(*CallMcpToolResponse)(nil),      // 65: nexalware.agentos.v1.CallMcpToolResponse
-	nil,                              // 66: nexalware.agentos.v1.StartRun.UserSecretsEntry
-	nil,                              // 67: nexalware.agentos.v1.McpServer.SecretsEntry
-	nil,                              // 68: nexalware.agentos.v1.McpServer.HeadersEntry
-	nil,                              // 69: nexalware.agentos.v1.McpTarget.UserSecretsEntry
+	(*SignInRequired)(nil),           // 54: nexalware.agentos.v1.SignInRequired
+	(*RunStarted)(nil),               // 55: nexalware.agentos.v1.RunStarted
+	(*Progress)(nil),                 // 56: nexalware.agentos.v1.Progress
+	(*ToolCallRequested)(nil),        // 57: nexalware.agentos.v1.ToolCallRequested
+	(*ApprovalRequired)(nil),         // 58: nexalware.agentos.v1.ApprovalRequired
+	(*HelperSummary)(nil),            // 59: nexalware.agentos.v1.HelperSummary
+	(*RunCompleted)(nil),             // 60: nexalware.agentos.v1.RunCompleted
+	(*McpTarget)(nil),                // 61: nexalware.agentos.v1.McpTarget
+	(*InspectMcpServerRequest)(nil),  // 62: nexalware.agentos.v1.InspectMcpServerRequest
+	(*McpTool)(nil),                  // 63: nexalware.agentos.v1.McpTool
+	(*InspectMcpServerResponse)(nil), // 64: nexalware.agentos.v1.InspectMcpServerResponse
+	(*CallMcpToolRequest)(nil),       // 65: nexalware.agentos.v1.CallMcpToolRequest
+	(*CallMcpToolResponse)(nil),      // 66: nexalware.agentos.v1.CallMcpToolResponse
+	(*SignInMcpRequest)(nil),         // 67: nexalware.agentos.v1.SignInMcpRequest
+	(*SignInMcpEvent)(nil),           // 68: nexalware.agentos.v1.SignInMcpEvent
+	(*SignInDone)(nil),               // 69: nexalware.agentos.v1.SignInDone
+	(*FinishSignInRequest)(nil),      // 70: nexalware.agentos.v1.FinishSignInRequest
+	(*FinishSignInResponse)(nil),     // 71: nexalware.agentos.v1.FinishSignInResponse
+	(*ListSignInsRequest)(nil),       // 72: nexalware.agentos.v1.ListSignInsRequest
+	(*SignInInfo)(nil),               // 73: nexalware.agentos.v1.SignInInfo
+	(*ListSignInsResponse)(nil),      // 74: nexalware.agentos.v1.ListSignInsResponse
+	(*SignOutRequest)(nil),           // 75: nexalware.agentos.v1.SignOutRequest
+	(*SignOutResponse)(nil),          // 76: nexalware.agentos.v1.SignOutResponse
+	nil,                              // 77: nexalware.agentos.v1.StartRun.UserSecretsEntry
+	nil,                              // 78: nexalware.agentos.v1.McpServer.SecretsEntry
+	nil,                              // 79: nexalware.agentos.v1.McpServer.HeadersEntry
+	nil,                              // 80: nexalware.agentos.v1.McpTarget.UserSecretsEntry
 }
 var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	8,  // 0: nexalware.agentos.v1.ContentPart.image:type_name -> nexalware.agentos.v1.Image
@@ -6128,7 +6895,7 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	43, // 32: nexalware.agentos.v1.StartRun.agent:type_name -> nexalware.agentos.v1.AgentSpec
 	10, // 33: nexalware.agentos.v1.StartRun.input:type_name -> nexalware.agentos.v1.Message
 	12, // 34: nexalware.agentos.v1.StartRun.labels:type_name -> nexalware.agentos.v1.CallLabels
-	66, // 35: nexalware.agentos.v1.StartRun.user_secrets:type_name -> nexalware.agentos.v1.StartRun.UserSecretsEntry
+	77, // 35: nexalware.agentos.v1.StartRun.user_secrets:type_name -> nexalware.agentos.v1.StartRun.UserSecretsEntry
 	44, // 36: nexalware.agentos.v1.AgentSpec.limits:type_name -> nexalware.agentos.v1.AgentLimits
 	45, // 37: nexalware.agentos.v1.AgentSpec.tools:type_name -> nexalware.agentos.v1.ToolSpec
 	3,  // 38: nexalware.agentos.v1.ToolSpec.effects:type_name -> nexalware.agentos.v1.Effect
@@ -6137,59 +6904,72 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	48, // 41: nexalware.agentos.v1.ToolSpec.builtin:type_name -> nexalware.agentos.v1.BuiltinTool
 	49, // 42: nexalware.agentos.v1.ToolSpec.mcp:type_name -> nexalware.agentos.v1.McpServer
 	46, // 43: nexalware.agentos.v1.ToolSpec.limits:type_name -> nexalware.agentos.v1.ToolLimits
-	67, // 44: nexalware.agentos.v1.McpServer.secrets:type_name -> nexalware.agentos.v1.McpServer.SecretsEntry
-	68, // 45: nexalware.agentos.v1.McpServer.headers:type_name -> nexalware.agentos.v1.McpServer.HeadersEntry
-	54, // 46: nexalware.agentos.v1.AgentEvent.started:type_name -> nexalware.agentos.v1.RunStarted
+	78, // 44: nexalware.agentos.v1.McpServer.secrets:type_name -> nexalware.agentos.v1.McpServer.SecretsEntry
+	79, // 45: nexalware.agentos.v1.McpServer.headers:type_name -> nexalware.agentos.v1.McpServer.HeadersEntry
+	55, // 46: nexalware.agentos.v1.AgentEvent.started:type_name -> nexalware.agentos.v1.RunStarted
 	17, // 47: nexalware.agentos.v1.AgentEvent.text:type_name -> nexalware.agentos.v1.TextDelta
-	55, // 48: nexalware.agentos.v1.AgentEvent.progress:type_name -> nexalware.agentos.v1.Progress
-	56, // 49: nexalware.agentos.v1.AgentEvent.tool_call:type_name -> nexalware.agentos.v1.ToolCallRequested
-	57, // 50: nexalware.agentos.v1.AgentEvent.approval:type_name -> nexalware.agentos.v1.ApprovalRequired
-	59, // 51: nexalware.agentos.v1.AgentEvent.completed:type_name -> nexalware.agentos.v1.RunCompleted
-	4,  // 52: nexalware.agentos.v1.Progress.kind:type_name -> nexalware.agentos.v1.ProgressKind
-	3,  // 53: nexalware.agentos.v1.ApprovalRequired.effects:type_name -> nexalware.agentos.v1.Effect
-	5,  // 54: nexalware.agentos.v1.HelperSummary.outcome:type_name -> nexalware.agentos.v1.HelperOutcome
-	14, // 55: nexalware.agentos.v1.HelperSummary.usage:type_name -> nexalware.agentos.v1.Usage
-	14, // 56: nexalware.agentos.v1.RunCompleted.usage:type_name -> nexalware.agentos.v1.Usage
-	58, // 57: nexalware.agentos.v1.RunCompleted.helpers:type_name -> nexalware.agentos.v1.HelperSummary
-	49, // 58: nexalware.agentos.v1.McpTarget.server:type_name -> nexalware.agentos.v1.McpServer
-	69, // 59: nexalware.agentos.v1.McpTarget.user_secrets:type_name -> nexalware.agentos.v1.McpTarget.UserSecretsEntry
-	60, // 60: nexalware.agentos.v1.InspectMcpServerRequest.target:type_name -> nexalware.agentos.v1.McpTarget
-	62, // 61: nexalware.agentos.v1.InspectMcpServerResponse.tools:type_name -> nexalware.agentos.v1.McpTool
-	60, // 62: nexalware.agentos.v1.CallMcpToolRequest.target:type_name -> nexalware.agentos.v1.McpTarget
-	8,  // 63: nexalware.agentos.v1.CallMcpToolResponse.images:type_name -> nexalware.agentos.v1.Image
-	6,  // 64: nexalware.agentos.v1.Engine.Hello:input_type -> nexalware.agentos.v1.HelloRequest
-	20, // 65: nexalware.agentos.v1.Engine.ListModels:input_type -> nexalware.agentos.v1.ListModelsRequest
-	13, // 66: nexalware.agentos.v1.Engine.Chat:input_type -> nexalware.agentos.v1.ChatRequest
-	13, // 67: nexalware.agentos.v1.Engine.StreamChat:input_type -> nexalware.agentos.v1.ChatRequest
-	29, // 68: nexalware.agentos.v1.Engine.Status:input_type -> nexalware.agentos.v1.StatusRequest
-	24, // 69: nexalware.agentos.v1.Engine.Transcribe:input_type -> nexalware.agentos.v1.TranscribeRequest
-	26, // 70: nexalware.agentos.v1.Engine.Speak:input_type -> nexalware.agentos.v1.SpeakRequest
-	40, // 71: nexalware.agentos.v1.Engine.RunAgent:input_type -> nexalware.agentos.v1.AgentClientMessage
-	33, // 72: nexalware.agentos.v1.Engine.ForgetThread:input_type -> nexalware.agentos.v1.ForgetThreadRequest
-	36, // 73: nexalware.agentos.v1.Engine.ListActions:input_type -> nexalware.agentos.v1.ListActionsRequest
-	38, // 74: nexalware.agentos.v1.Engine.GetAction:input_type -> nexalware.agentos.v1.GetActionRequest
-	39, // 75: nexalware.agentos.v1.Engine.ResolveAction:input_type -> nexalware.agentos.v1.ResolveActionRequest
-	61, // 76: nexalware.agentos.v1.Engine.InspectMcpServer:input_type -> nexalware.agentos.v1.InspectMcpServerRequest
-	64, // 77: nexalware.agentos.v1.Engine.CallMcpTool:input_type -> nexalware.agentos.v1.CallMcpToolRequest
-	7,  // 78: nexalware.agentos.v1.Engine.Hello:output_type -> nexalware.agentos.v1.HelloResponse
-	22, // 79: nexalware.agentos.v1.Engine.ListModels:output_type -> nexalware.agentos.v1.ListModelsResponse
-	15, // 80: nexalware.agentos.v1.Engine.Chat:output_type -> nexalware.agentos.v1.ChatResponse
-	19, // 81: nexalware.agentos.v1.Engine.StreamChat:output_type -> nexalware.agentos.v1.ChatEvent
-	30, // 82: nexalware.agentos.v1.Engine.Status:output_type -> nexalware.agentos.v1.StatusResponse
-	25, // 83: nexalware.agentos.v1.Engine.Transcribe:output_type -> nexalware.agentos.v1.TranscribeResponse
-	28, // 84: nexalware.agentos.v1.Engine.Speak:output_type -> nexalware.agentos.v1.SpeakResponse
-	53, // 85: nexalware.agentos.v1.Engine.RunAgent:output_type -> nexalware.agentos.v1.AgentEvent
-	34, // 86: nexalware.agentos.v1.Engine.ForgetThread:output_type -> nexalware.agentos.v1.ForgetThreadResponse
-	37, // 87: nexalware.agentos.v1.Engine.ListActions:output_type -> nexalware.agentos.v1.ListActionsResponse
-	35, // 88: nexalware.agentos.v1.Engine.GetAction:output_type -> nexalware.agentos.v1.Action
-	35, // 89: nexalware.agentos.v1.Engine.ResolveAction:output_type -> nexalware.agentos.v1.Action
-	63, // 90: nexalware.agentos.v1.Engine.InspectMcpServer:output_type -> nexalware.agentos.v1.InspectMcpServerResponse
-	65, // 91: nexalware.agentos.v1.Engine.CallMcpTool:output_type -> nexalware.agentos.v1.CallMcpToolResponse
-	78, // [78:92] is the sub-list for method output_type
-	64, // [64:78] is the sub-list for method input_type
-	64, // [64:64] is the sub-list for extension type_name
-	64, // [64:64] is the sub-list for extension extendee
-	0,  // [0:64] is the sub-list for field type_name
+	56, // 48: nexalware.agentos.v1.AgentEvent.progress:type_name -> nexalware.agentos.v1.Progress
+	57, // 49: nexalware.agentos.v1.AgentEvent.tool_call:type_name -> nexalware.agentos.v1.ToolCallRequested
+	58, // 50: nexalware.agentos.v1.AgentEvent.approval:type_name -> nexalware.agentos.v1.ApprovalRequired
+	60, // 51: nexalware.agentos.v1.AgentEvent.completed:type_name -> nexalware.agentos.v1.RunCompleted
+	54, // 52: nexalware.agentos.v1.AgentEvent.sign_in_required:type_name -> nexalware.agentos.v1.SignInRequired
+	4,  // 53: nexalware.agentos.v1.Progress.kind:type_name -> nexalware.agentos.v1.ProgressKind
+	3,  // 54: nexalware.agentos.v1.ApprovalRequired.effects:type_name -> nexalware.agentos.v1.Effect
+	5,  // 55: nexalware.agentos.v1.HelperSummary.outcome:type_name -> nexalware.agentos.v1.HelperOutcome
+	14, // 56: nexalware.agentos.v1.HelperSummary.usage:type_name -> nexalware.agentos.v1.Usage
+	14, // 57: nexalware.agentos.v1.RunCompleted.usage:type_name -> nexalware.agentos.v1.Usage
+	59, // 58: nexalware.agentos.v1.RunCompleted.helpers:type_name -> nexalware.agentos.v1.HelperSummary
+	49, // 59: nexalware.agentos.v1.McpTarget.server:type_name -> nexalware.agentos.v1.McpServer
+	80, // 60: nexalware.agentos.v1.McpTarget.user_secrets:type_name -> nexalware.agentos.v1.McpTarget.UserSecretsEntry
+	61, // 61: nexalware.agentos.v1.InspectMcpServerRequest.target:type_name -> nexalware.agentos.v1.McpTarget
+	63, // 62: nexalware.agentos.v1.InspectMcpServerResponse.tools:type_name -> nexalware.agentos.v1.McpTool
+	61, // 63: nexalware.agentos.v1.CallMcpToolRequest.target:type_name -> nexalware.agentos.v1.McpTarget
+	8,  // 64: nexalware.agentos.v1.CallMcpToolResponse.images:type_name -> nexalware.agentos.v1.Image
+	61, // 65: nexalware.agentos.v1.SignInMcpRequest.target:type_name -> nexalware.agentos.v1.McpTarget
+	54, // 66: nexalware.agentos.v1.SignInMcpEvent.ask:type_name -> nexalware.agentos.v1.SignInRequired
+	69, // 67: nexalware.agentos.v1.SignInMcpEvent.done:type_name -> nexalware.agentos.v1.SignInDone
+	73, // 68: nexalware.agentos.v1.ListSignInsResponse.sign_ins:type_name -> nexalware.agentos.v1.SignInInfo
+	6,  // 69: nexalware.agentos.v1.Engine.Hello:input_type -> nexalware.agentos.v1.HelloRequest
+	20, // 70: nexalware.agentos.v1.Engine.ListModels:input_type -> nexalware.agentos.v1.ListModelsRequest
+	13, // 71: nexalware.agentos.v1.Engine.Chat:input_type -> nexalware.agentos.v1.ChatRequest
+	13, // 72: nexalware.agentos.v1.Engine.StreamChat:input_type -> nexalware.agentos.v1.ChatRequest
+	29, // 73: nexalware.agentos.v1.Engine.Status:input_type -> nexalware.agentos.v1.StatusRequest
+	24, // 74: nexalware.agentos.v1.Engine.Transcribe:input_type -> nexalware.agentos.v1.TranscribeRequest
+	26, // 75: nexalware.agentos.v1.Engine.Speak:input_type -> nexalware.agentos.v1.SpeakRequest
+	40, // 76: nexalware.agentos.v1.Engine.RunAgent:input_type -> nexalware.agentos.v1.AgentClientMessage
+	33, // 77: nexalware.agentos.v1.Engine.ForgetThread:input_type -> nexalware.agentos.v1.ForgetThreadRequest
+	36, // 78: nexalware.agentos.v1.Engine.ListActions:input_type -> nexalware.agentos.v1.ListActionsRequest
+	38, // 79: nexalware.agentos.v1.Engine.GetAction:input_type -> nexalware.agentos.v1.GetActionRequest
+	39, // 80: nexalware.agentos.v1.Engine.ResolveAction:input_type -> nexalware.agentos.v1.ResolveActionRequest
+	62, // 81: nexalware.agentos.v1.Engine.InspectMcpServer:input_type -> nexalware.agentos.v1.InspectMcpServerRequest
+	65, // 82: nexalware.agentos.v1.Engine.CallMcpTool:input_type -> nexalware.agentos.v1.CallMcpToolRequest
+	67, // 83: nexalware.agentos.v1.Engine.SignInMcp:input_type -> nexalware.agentos.v1.SignInMcpRequest
+	70, // 84: nexalware.agentos.v1.Engine.FinishSignIn:input_type -> nexalware.agentos.v1.FinishSignInRequest
+	72, // 85: nexalware.agentos.v1.Engine.ListSignIns:input_type -> nexalware.agentos.v1.ListSignInsRequest
+	75, // 86: nexalware.agentos.v1.Engine.SignOut:input_type -> nexalware.agentos.v1.SignOutRequest
+	7,  // 87: nexalware.agentos.v1.Engine.Hello:output_type -> nexalware.agentos.v1.HelloResponse
+	22, // 88: nexalware.agentos.v1.Engine.ListModels:output_type -> nexalware.agentos.v1.ListModelsResponse
+	15, // 89: nexalware.agentos.v1.Engine.Chat:output_type -> nexalware.agentos.v1.ChatResponse
+	19, // 90: nexalware.agentos.v1.Engine.StreamChat:output_type -> nexalware.agentos.v1.ChatEvent
+	30, // 91: nexalware.agentos.v1.Engine.Status:output_type -> nexalware.agentos.v1.StatusResponse
+	25, // 92: nexalware.agentos.v1.Engine.Transcribe:output_type -> nexalware.agentos.v1.TranscribeResponse
+	28, // 93: nexalware.agentos.v1.Engine.Speak:output_type -> nexalware.agentos.v1.SpeakResponse
+	53, // 94: nexalware.agentos.v1.Engine.RunAgent:output_type -> nexalware.agentos.v1.AgentEvent
+	34, // 95: nexalware.agentos.v1.Engine.ForgetThread:output_type -> nexalware.agentos.v1.ForgetThreadResponse
+	37, // 96: nexalware.agentos.v1.Engine.ListActions:output_type -> nexalware.agentos.v1.ListActionsResponse
+	35, // 97: nexalware.agentos.v1.Engine.GetAction:output_type -> nexalware.agentos.v1.Action
+	35, // 98: nexalware.agentos.v1.Engine.ResolveAction:output_type -> nexalware.agentos.v1.Action
+	64, // 99: nexalware.agentos.v1.Engine.InspectMcpServer:output_type -> nexalware.agentos.v1.InspectMcpServerResponse
+	66, // 100: nexalware.agentos.v1.Engine.CallMcpTool:output_type -> nexalware.agentos.v1.CallMcpToolResponse
+	68, // 101: nexalware.agentos.v1.Engine.SignInMcp:output_type -> nexalware.agentos.v1.SignInMcpEvent
+	71, // 102: nexalware.agentos.v1.Engine.FinishSignIn:output_type -> nexalware.agentos.v1.FinishSignInResponse
+	74, // 103: nexalware.agentos.v1.Engine.ListSignIns:output_type -> nexalware.agentos.v1.ListSignInsResponse
+	76, // 104: nexalware.agentos.v1.Engine.SignOut:output_type -> nexalware.agentos.v1.SignOutResponse
+	87, // [87:105] is the sub-list for method output_type
+	69, // [69:87] is the sub-list for method input_type
+	69, // [69:69] is the sub-list for extension type_name
+	69, // [69:69] is the sub-list for extension extendee
+	0,  // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_nexalware_agentos_v1_engine_proto_init() }
@@ -6236,15 +7016,20 @@ func file_nexalware_agentos_v1_engine_proto_init() {
 		(*AgentEvent_ToolCall)(nil),
 		(*AgentEvent_Approval)(nil),
 		(*AgentEvent_Completed)(nil),
+		(*AgentEvent_SignInRequired)(nil),
 	}
-	file_nexalware_agentos_v1_engine_proto_msgTypes[51].OneofWrappers = []any{}
+	file_nexalware_agentos_v1_engine_proto_msgTypes[52].OneofWrappers = []any{}
+	file_nexalware_agentos_v1_engine_proto_msgTypes[62].OneofWrappers = []any{
+		(*SignInMcpEvent_Ask)(nil),
+		(*SignInMcpEvent_Done)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexalware_agentos_v1_engine_proto_rawDesc), len(file_nexalware_agentos_v1_engine_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   64,
+			NumMessages:   75,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

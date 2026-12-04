@@ -115,6 +115,8 @@ func systemFolders() []string {
 //	locks: One lock per file being changed, so agents of the run never change a file at the same time.
 //	changes: Lets one command run alone, or file changes side by side, so a command of one agent never
 //	  changes files while another agent's command or file tool does.
+//	user, userSecrets: The run's user and their secrets for MCP servers, kept in memory for this run.
+//	signIn: Shows a sign-in link to the person; nil when nobody can be asked.
 type Session struct {
 	start, shown string
 	free         bool
@@ -144,6 +146,7 @@ type Session struct {
 
 	user        string
 	userSecrets map[string]string
+	signIn      func(SignInAsk) error
 }
 
 // SetUser names the run's user and the secrets given for this run only, for MCP servers.
@@ -151,6 +154,24 @@ func (s *Session) SetUser(user string, secrets map[string]string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.user, s.userSecrets = user, secrets
+}
+
+// SetSignIn sets how the run shows a sign-in link to the person; without it, servers that need a
+// sign-in explain how to sign in instead.
+func (s *Session) SetSignIn(ask func(SignInAsk) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.signIn = ask
+}
+
+// signInAsker returns how the run shows a sign-in link, or nil.
+func (s *Session) signInAsker() func(SignInAsk) error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.signIn
 }
 
 // account returns the run's user and their secrets for this run.

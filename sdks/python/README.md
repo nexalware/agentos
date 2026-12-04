@@ -414,6 +414,23 @@ github.for_user("ada", {"GITHUB_TOKEN": token}).call("get_me")   # with one user
 
 The same from the terminal: `nexalware agentos mcp check` checks every server in `mcp.json`, `nexalware agentos mcp tools github` lists one server's tools, and `nexalware agentos mcp install -- npx <package>` says what will be downloaded, asks, and downloads it.
 
+**Signing in.** Servers on the internet that need an account (GitHub, Slack and others) need no token in code. The first time an agent uses one, the person gets a link, signs in in the browser, and the agent carries on. The sign-in is kept encrypted on this computer and renewed by itself, so they are asked once.
+
+```python
+from nexalware_agentos import MCP, Agent, Labels, SignInRequest
+
+def send_link(request: SignInRequest) -> None:        # optional: by default the browser opens
+    my_chat.send(request.user, f"Sign in to {request.server} at {request.site}: {request.link}")
+
+github = MCP("github", url="https://api.githubcopilot.com/mcp/", each_user_has_own_account=True)
+agent = Agent(tools=[github], ask_to_sign_in=send_link)
+agent.run("List my open pull requests", labels=Labels(user="ada"))   # Ada signs in with her account
+```
+
+- `github.sign_in()` signs in now instead; `github.sign_out()` removes it; `sign_ins()` lists them. From the terminal: `nexalware agentos mcp sign-in github`, `mcp sign-ins`, `mcp sign-out github`.
+- Some services do not let apps register themselves. Register an app with them once and name its id and secret in `.env`: `MCP(..., sign_in_app_id="GITHUB_APP_ID", sign_in_app_secret="GITHUB_APP_SECRET")`. The error message gives these steps and the return address to register.
+- Apps on a server set their own return address under `[tools.mcp]` in `nexalware.toml` (`sign_in_return_address = "https://myapp.com/signed-in"`) and pass the address the browser came back to: `finish_sign_in(request.url)`.
+
 `MCP.load("mcp.json")` reads the `mcp.json` file that Claude Desktop, Cursor and VS Code use, so a server's README snippet works as it is: `Agent(tools=[*MCP.load()])`. Keys typed into that file are never used; they are read from `.env` by name.
 
 Nothing is downloaded by itself: `npx` runs with `--no`, `uvx` offline and `docker` without pulling. When the program or its package is missing, `check()` and the agent explain how to install it, step by step. Programs get only the variables they need and their own keys, never your other keys. To start the agent somewhere else than your program's folder, e.g. a project it works on, use `Agent(start_in_folder="~/projects/site")`.

@@ -1,17 +1,22 @@
 package agents
 
 import (
+	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
+	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 	"github.com/nexalware/agentos/engine/internal/modules/tools"
+	"github.com/nexalware/agentos/engine/internal/oauth/oauthtest"
 )
 
 // notesServer is an MCP server on the internet with three tools: search, delete_note and secret.
@@ -99,5 +104,53 @@ func TestMCPToolsAskInPlainWordsAndAreLoggedAsMCP(t *testing.T) {
 	at := slices.IndexFunc(logged, func(a actions.Action) bool { return a.Tool == "notes__delete_note" })
 	if at < 0 || !slices.Contains(logged[at].Effects, "mcp") || logged[at].Status != actions.Done {
 		t.Errorf("action log = %+v", logged)
+	}
+}
+
+func TestARunAsksThePersonToSignInFirst(t *testing.T) {
+	fake := oauthtest.New(t)
+	script := steps("Done.", []models.ToolCall{call("w1", "hub__whoami", nil)})
+	h := newHarness(t, script, say("unused"))
+	withActions(t, h)
+	box := tools.NewModule()
+	box.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
+	box.SetScratch()
+	key := tools.NewSecretsKey()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "http://" + ln.Addr().String() + "/signed-in"
+	ln.Close()
+	settings := &tools.Settings{MCP: tools.MCPSettings{SignInReturnAddress: address}}
+	if err := box.Reload(kernel.Env{Settings: settings, Getenv: func(n string) string {
+		if n == tools.SecretsKeyName {
+			return key
+		}
+		return ""
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = box.Stop(context.Background()) })
+	h.module.toolbox = box
+	agent := agentSpec("worker")
+	agent.Tools = append(agent.Tools, &agentosv1.ToolSpec{Name: "hub", Kind: &agentosv1.ToolSpec_Mcp{Mcp: &agentosv1.McpServer{
+		Url: fake.URL, RunWithoutAsking: []string{"whoami"},
+	}}})
+	stream := start(t, t.Context(), h, agent, "Who am I on the hub?")
+	first, err := stream.Recv()
+	ask := first.GetSignInRequired()
+	if err != nil || ask.GetServer() != "hub" || ask.GetSite() == "" || !strings.HasPrefix(ask.GetLink(), "http") {
+		t.Fatalf("first event = %v, %v", first, err)
+	}
+	if page, err := oauthtest.Click(t, ask.GetLink(), "ada"); err != nil || !strings.Contains(page, "You are signed in to hub") {
+		t.Fatalf("the return page said %q, %v", page, err)
+	}
+	out, _, _ := driveApproving(stream, approveAs("ada"), receipt)
+	if out.err != nil {
+		t.Fatal(out.err)
+	}
+	if !strings.Contains(toolText(h, "w1"), "signed in as ada") {
+		t.Errorf("whoami = %s", toolText(h, "w1"))
 	}
 }

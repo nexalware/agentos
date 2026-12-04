@@ -33,6 +33,10 @@ const (
 	Engine_ResolveAction_FullMethodName    = "/nexalware.agentos.v1.Engine/ResolveAction"
 	Engine_InspectMcpServer_FullMethodName = "/nexalware.agentos.v1.Engine/InspectMcpServer"
 	Engine_CallMcpTool_FullMethodName      = "/nexalware.agentos.v1.Engine/CallMcpTool"
+	Engine_SignInMcp_FullMethodName        = "/nexalware.agentos.v1.Engine/SignInMcp"
+	Engine_FinishSignIn_FullMethodName     = "/nexalware.agentos.v1.Engine/FinishSignIn"
+	Engine_ListSignIns_FullMethodName      = "/nexalware.agentos.v1.Engine/ListSignIns"
+	Engine_SignOut_FullMethodName          = "/nexalware.agentos.v1.Engine/SignOut"
 )
 
 // EngineClient is the client API for Engine service.
@@ -72,6 +76,16 @@ type EngineClient interface {
 	// CallMcpTool calls one tool of an MCP server from the developer's own code, with no agent and
 	// no model.
 	CallMcpTool(ctx context.Context, in *CallMcpToolRequest, opts ...grpc.CallOption) (*CallMcpToolResponse, error)
+	// SignInMcp signs an account in to an MCP server on the internet: it sends the link to show the
+	// person, then waits until they signed in, up to 10 minutes.
+	SignInMcp(ctx context.Context, in *SignInMcpRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SignInMcpEvent], error)
+	// FinishSignIn completes a sign-in with what the sign-in service sent to an app's own return
+	// address, for apps on a server that set sign_in_return_address.
+	FinishSignIn(ctx context.Context, in *FinishSignInRequest, opts ...grpc.CallOption) (*FinishSignInResponse, error)
+	// ListSignIns lists the sign-ins this engine keeps; tokens are never sent.
+	ListSignIns(ctx context.Context, in *ListSignInsRequest, opts ...grpc.CallOption) (*ListSignInsResponse, error)
+	// SignOut removes sign-ins to a server and closes their connections.
+	SignOut(ctx context.Context, in *SignOutRequest, opts ...grpc.CallOption) (*SignOutResponse, error)
 }
 
 type engineClient struct {
@@ -234,6 +248,55 @@ func (c *engineClient) CallMcpTool(ctx context.Context, in *CallMcpToolRequest, 
 	return out, nil
 }
 
+func (c *engineClient) SignInMcp(ctx context.Context, in *SignInMcpRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SignInMcpEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Engine_ServiceDesc.Streams[2], Engine_SignInMcp_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SignInMcpRequest, SignInMcpEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Engine_SignInMcpClient = grpc.ServerStreamingClient[SignInMcpEvent]
+
+func (c *engineClient) FinishSignIn(ctx context.Context, in *FinishSignInRequest, opts ...grpc.CallOption) (*FinishSignInResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FinishSignInResponse)
+	err := c.cc.Invoke(ctx, Engine_FinishSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *engineClient) ListSignIns(ctx context.Context, in *ListSignInsRequest, opts ...grpc.CallOption) (*ListSignInsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSignInsResponse)
+	err := c.cc.Invoke(ctx, Engine_ListSignIns_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *engineClient) SignOut(ctx context.Context, in *SignOutRequest, opts ...grpc.CallOption) (*SignOutResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignOutResponse)
+	err := c.cc.Invoke(ctx, Engine_SignOut_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // EngineServer is the server API for Engine service.
 // All implementations must embed UnimplementedEngineServer
 // for forward compatibility.
@@ -271,6 +334,16 @@ type EngineServer interface {
 	// CallMcpTool calls one tool of an MCP server from the developer's own code, with no agent and
 	// no model.
 	CallMcpTool(context.Context, *CallMcpToolRequest) (*CallMcpToolResponse, error)
+	// SignInMcp signs an account in to an MCP server on the internet: it sends the link to show the
+	// person, then waits until they signed in, up to 10 minutes.
+	SignInMcp(*SignInMcpRequest, grpc.ServerStreamingServer[SignInMcpEvent]) error
+	// FinishSignIn completes a sign-in with what the sign-in service sent to an app's own return
+	// address, for apps on a server that set sign_in_return_address.
+	FinishSignIn(context.Context, *FinishSignInRequest) (*FinishSignInResponse, error)
+	// ListSignIns lists the sign-ins this engine keeps; tokens are never sent.
+	ListSignIns(context.Context, *ListSignInsRequest) (*ListSignInsResponse, error)
+	// SignOut removes sign-ins to a server and closes their connections.
+	SignOut(context.Context, *SignOutRequest) (*SignOutResponse, error)
 	mustEmbedUnimplementedEngineServer()
 }
 
@@ -322,6 +395,18 @@ func (UnimplementedEngineServer) InspectMcpServer(context.Context, *InspectMcpSe
 }
 func (UnimplementedEngineServer) CallMcpTool(context.Context, *CallMcpToolRequest) (*CallMcpToolResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CallMcpTool not implemented")
+}
+func (UnimplementedEngineServer) SignInMcp(*SignInMcpRequest, grpc.ServerStreamingServer[SignInMcpEvent]) error {
+	return status.Error(codes.Unimplemented, "method SignInMcp not implemented")
+}
+func (UnimplementedEngineServer) FinishSignIn(context.Context, *FinishSignInRequest) (*FinishSignInResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method FinishSignIn not implemented")
+}
+func (UnimplementedEngineServer) ListSignIns(context.Context, *ListSignInsRequest) (*ListSignInsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSignIns not implemented")
+}
+func (UnimplementedEngineServer) SignOut(context.Context, *SignOutRequest) (*SignOutResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignOut not implemented")
 }
 func (UnimplementedEngineServer) mustEmbedUnimplementedEngineServer() {}
 func (UnimplementedEngineServer) testEmbeddedByValue()                {}
@@ -578,6 +663,71 @@ func _Engine_CallMcpTool_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Engine_SignInMcp_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(SignInMcpRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(EngineServer).SignInMcp(m, &grpc.GenericServerStream[SignInMcpRequest, SignInMcpEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Engine_SignInMcpServer = grpc.ServerStreamingServer[SignInMcpEvent]
+
+func _Engine_FinishSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).FinishSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_FinishSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).FinishSignIn(ctx, req.(*FinishSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Engine_ListSignIns_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSignInsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).ListSignIns(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_ListSignIns_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).ListSignIns(ctx, req.(*ListSignInsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Engine_SignOut_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignOutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).SignOut(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_SignOut_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).SignOut(ctx, req.(*SignOutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Engine_ServiceDesc is the grpc.ServiceDesc for Engine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -633,6 +783,18 @@ var Engine_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "CallMcpTool",
 			Handler:    _Engine_CallMcpTool_Handler,
 		},
+		{
+			MethodName: "FinishSignIn",
+			Handler:    _Engine_FinishSignIn_Handler,
+		},
+		{
+			MethodName: "ListSignIns",
+			Handler:    _Engine_ListSignIns_Handler,
+		},
+		{
+			MethodName: "SignOut",
+			Handler:    _Engine_SignOut_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -645,6 +807,11 @@ var Engine_ServiceDesc = grpc.ServiceDesc{
 			Handler:       _Engine_RunAgent_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "SignInMcp",
+			Handler:       _Engine_SignInMcp_Handler,
+			ServerStreams: true,
 		},
 	},
 	Metadata: "nexalware/agentos/v1/engine.proto",

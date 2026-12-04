@@ -6,12 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
+	"github.com/nexalware/agentos/engine/internal/dotenv"
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 	"github.com/nexalware/agentos/engine/internal/termui"
 )
 
@@ -224,4 +227,42 @@ func TestTheGuideIsWrittenOnceAndNeverOverwritten(t *testing.T) {
 	if kept, _ := os.ReadFile(guidePath); string(kept) != "my own notes" {
 		t.Error("the guide overwrote the user's file")
 	}
+}
+
+func TestInitMakesTheSecretsKeyOnceAndFillsAnEmptyOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if _, _, err := writeEnv(path); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := dotenv.Parse(strings.NewReader(readFile(t, path)))
+	key := first[tools.SecretsKeyName]
+	if len(key) < 40 {
+		t.Fatalf("key = %q", key)
+	}
+	if added, _, err := writeEnv(path); err != nil || len(added) != 0 {
+		t.Fatalf("a second run added %v, %v", added, err)
+	}
+	again, _ := dotenv.Parse(strings.NewReader(readFile(t, path)))
+	if again[tools.SecretsKeyName] != key {
+		t.Error("the key changed")
+	}
+	if err := os.WriteFile(path, []byte("GROQ_API_KEY=abc\n"+tools.SecretsKeyName+"=\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	added, _, err := writeEnv(path)
+	filled, _ := dotenv.Parse(strings.NewReader(readFile(t, path)))
+	if err != nil || !slices.Contains(added, tools.SecretsKeyName) || len(filled[tools.SecretsKeyName]) < 40 || filled["GROQ_API_KEY"] != "abc" ||
+		strings.Count(readFile(t, path), tools.SecretsKeyName+"=") != 1 {
+		t.Errorf("an empty key: added %v, %v:\n%s", added, err, readFile(t, path))
+	}
+}
+
+// readFile reads a file as text.
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }

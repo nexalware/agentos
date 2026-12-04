@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
@@ -26,6 +27,8 @@ const (
 	codeMCPReach     = "mcp_unavailable"
 	codeMCPNoTool    = "mcp_tool_not_offered"
 	codeMCPArguments = "mcp_arguments"
+	codeMCPSignIn    = "mcp_sign_in_needed"
+	codeSignIn       = "sign_in_failed"
 )
 
 // serverName matches an MCP server's name, as for every tool of an agent.
@@ -44,7 +47,7 @@ func MCPServerFrom(name string, m *agentosv1.McpServer) MCPServer {
 
 // Register serves the MCP calls developers make from their own code.
 func (m *Module) Register(r *kernel.Registrar) {
-	r.Engine(&mcpRPC{module: m}, "InspectMcpServer", "CallMcpTool")
+	r.Engine(&mcpRPC{module: m}, "InspectMcpServer", "CallMcpTool", "SignInMcp", "FinishSignIn", "ListSignIns", "SignOut")
 }
 
 // mcpRPC serves InspectMcpServer and CallMcpTool.
@@ -100,6 +103,11 @@ func (r *mcpRPC) InspectMcpServer(ctx context.Context, req *agentosv1.InspectMcp
 		return out, nil
 	}
 	listed, err := t.list(ctx)
+	var need *SignInNeeded
+	if errors.As(err, &need) {
+		out.SignInNeeded = err.Error()
+		return out, nil
+	}
 	if err != nil {
 		out.Problems = []string{err.Error()}
 		return out, nil
@@ -137,6 +145,10 @@ func (r *mcpRPC) CallMcpTool(ctx context.Context, req *agentosv1.CallMcpToolRequ
 		return nil, transport.Error(codes.FailedPrecondition, code, err.Error())
 	}
 	listed, err := t.list(ctx)
+	var need *SignInNeeded
+	if errors.As(err, &need) {
+		return nil, transport.Error(codes.FailedPrecondition, codeMCPSignIn, err.Error())
+	}
 	if err != nil {
 		return nil, transport.Error(codes.FailedPrecondition, codeMCPReach, err.Error())
 	}
@@ -202,4 +214,89 @@ func callAnswer(r mcp.Result) *agentosv1.CallMcpToolResponse {
 		out.StructuredJson = string(r.Structured)
 	}
 	return out
+}
+
+// SignInMcp signs an account in to a server: it sends the link, waits, then says it is done.
+func (r *mcpRPC) SignInMcp(req *agentosv1.SignInMcpRequest, stream grpc.ServerStreamingServer[agentosv1.SignInMcpEvent]) error {
+	ctx := stream.Context()
+	target := req.GetTarget()
+	if target.GetServer().GetUrl() == "" {
+		return transport.Error(codes.InvalidArgument, codeMCPSettings, "only servers on the internet (url=...) are signed in to; programs get their keys with secrets")
+	}
+	t, code, err := r.module.open(target)
+	if err != nil {
+		return transport.Error(codes.FailedPrecondition, code, err.Error())
+	}
+	done := &agentosv1.SignInDone{Server: t.server.Name, User: target.GetUser()}
+	_, err = t.list(ctx)
+	var need *SignInNeeded
+	switch {
+	case err == nil:
+		done.Already = true
+	case errors.As(err, &need):
+		ask := func(a SignInAsk) error {
+			return stream.Send(&agentosv1.SignInMcpEvent{Event: &agentosv1.SignInMcpEvent_Ask{Ask: signInEvent(a)}})
+		}
+		if err := r.module.SignInFor(ctx, need, ask); err != nil {
+			if ctx.Err() != nil {
+				return transport.Error(codes.Canceled, "client_disconnected", "client disconnected")
+			}
+			return transport.Error(codes.FailedPrecondition, codeSignIn, err.Error())
+		}
+		if _, err := t.list(ctx); err != nil {
+			return transport.Error(codes.FailedPrecondition, codeMCPReach, "signed in, but the server still cannot be used: "+err.Error())
+		}
+	default:
+		return transport.Error(codes.FailedPrecondition, codeMCPReach, err.Error())
+	}
+	return stream.Send(&agentosv1.SignInMcpEvent{Event: &agentosv1.SignInMcpEvent_Done{Done: done}})
+}
+
+// SignInEvent is a sign-in link as the protocol sends it.
+func SignInEvent(a SignInAsk) *agentosv1.SignInRequired {
+	return signInEvent(a)
+}
+
+// signInEvent is a sign-in link as the protocol sends it.
+func signInEvent(a SignInAsk) *agentosv1.SignInRequired {
+	return &agentosv1.SignInRequired{Server: a.Server, Link: a.Link, Site: a.Site, User: a.User}
+}
+
+// FinishSignIn completes a sign-in that came back to an app's own return address.
+func (r *mcpRPC) FinishSignIn(ctx context.Context, req *agentosv1.FinishSignInRequest) (*agentosv1.FinishSignInResponse, error) {
+	server, user, err := r.module.FinishSignIn(ctx, req.GetState(), req.GetCode(), req.GetError())
+	if err != nil {
+		return nil, transport.Error(codes.FailedPrecondition, codeSignIn, err.Error())
+	}
+	return &agentosv1.FinishSignInResponse{Server: server, User: user}, nil
+}
+
+// ListSignIns lists the kept sign-ins without their tokens.
+func (r *mcpRPC) ListSignIns(context.Context, *agentosv1.ListSignInsRequest) (*agentosv1.ListSignInsResponse, error) {
+	list, err := r.module.ListSignIns()
+	if err != nil {
+		return nil, transport.Error(codes.FailedPrecondition, codeSignIn, err.Error())
+	}
+	out := &agentosv1.ListSignInsResponse{}
+	for _, s := range list {
+		info := &agentosv1.SignInInfo{Server: s.Server, Url: s.Found.Resource, User: s.Account, Site: s.Found.Service.Issuer,
+			Scope: s.Token.Scope, SignedInMs: s.SignedIn.UnixMilli()}
+		if !s.Token.Expires.IsZero() {
+			info.ExpiresMs = s.Token.Expires.UnixMilli()
+		}
+		out.SignIns = append(out.SignIns, info)
+	}
+	return out, nil
+}
+
+// SignOut removes sign-ins to a server.
+func (r *mcpRPC) SignOut(_ context.Context, req *agentosv1.SignOutRequest) (*agentosv1.SignOutResponse, error) {
+	if strings.TrimSpace(req.GetServer()) == "" {
+		return nil, transport.Error(codes.InvalidArgument, codeMCPSettings, "name the server to sign out of, by its name or address")
+	}
+	removed, err := r.module.SignOut(req.GetServer(), req.GetUser(), req.GetAllUsers())
+	if err != nil {
+		return nil, transport.Error(codes.FailedPrecondition, codeSignIn, err.Error())
+	}
+	return &agentosv1.SignOutResponse{Removed: int32(removed)}, nil
 }

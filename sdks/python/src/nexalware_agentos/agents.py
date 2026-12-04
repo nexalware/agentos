@@ -25,7 +25,7 @@ from nexalware_agentos import actions as _actions
 from nexalware_agentos._engine import Engine, StreamCall, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
 from nexalware_agentos._schema import ToolDefinitionError, convert, describe, parameters
-from nexalware_agentos.mcp import MCP
+from nexalware_agentos.mcp import MCP, SignInAsker, SignInRequest, _sign_in_request, open_in_browser
 from nexalware_agentos.models import ImageInput, Labels, Message, Usage, _labels, _message, _usage
 from nexalware_agentos.toolbox import BuiltinTool
 
@@ -554,7 +554,8 @@ class AgentEvent:
     """One event of a run, from ``stream(..., events=True)``.
 
     Attributes:
-        kind: ``started``, ``text``, ``progress``, ``tool_call``, ``approval`` or ``done``.
+        kind: ``started``, ``text``, ``progress``, ``tool_call``, ``approval``, ``sign_in`` or
+            ``done``.
         text: The agent's words, for ``text``.
         progress: What happened, for ``progress``: ``tool_started``, ``tool_finished``,
             ``message_received``, ``message_refused``, ``system_asking`` (the operating system
@@ -567,10 +568,11 @@ class AgentEvent:
         agent: The agent that asked, for ``tool_call`` and ``approval``.
         arguments: The tool's arguments, for ``tool_call`` and ``approval``.
         approval: What the approver is being asked, for ``approval``.
+        sign_in: The server and link a person is asked to sign in with, for ``sign_in``.
         reply: The finished run, for ``done``.
     """
 
-    kind: Literal["started", "text", "progress", "tool_call", "approval", "done"]
+    kind: Literal["started", "text", "progress", "tool_call", "approval", "sign_in", "done"]
     text: str = ""
     progress: str = ""
     message: str = ""
@@ -580,6 +582,7 @@ class AgentEvent:
     agent: str = ""
     arguments: dict[str, Any] | None = None
     approval: ApprovalRequest | None = None
+    sign_in: SignInRequest | None = None
     reply: AgentReply | None = None
 
 
@@ -623,6 +626,11 @@ class Agent:
             ``False`` or an :class:`Approval`. Without one, such calls are rejected.
         approval_timeout: Seconds to wait for each answer, at most 3600; the engine's default
             is 300. Time spent waiting does not count towards ``timeout``.
+        ask_to_sign_in: Shows a person the link to sign in to an MCP server on the internet, the
+            first time the agent uses it for them: a function, or ``async`` function, given a
+            :class:`SignInRequest`. By default it is printed and opened in the browser; pass
+            your own to send it where the person is, e.g. a chat message. The run waits up to
+            10 minutes for them.
         notifier: Tells the person what they should know while the agent works, such as a
             window of the operating system waiting for their answer: a function, or ``async``
             function, given a :class:`Notice`. By default :func:`tell_in_terminal`; pass your
@@ -651,6 +659,7 @@ class Agent:
         approver: Approver | None = None,
         approval_timeout: int | None = None,
         notifier: Notifier | None = tell_in_terminal,
+        ask_to_sign_in: SignInAsker = open_in_browser,
         stream: bool = False,
         engine: Engine | None = None,
     ) -> None:
@@ -664,6 +673,7 @@ class Agent:
             )
         self.approver = approver
         self.notifier = notifier
+        self.ask_to_sign_in = ask_to_sign_in
         self.approval_timeout = approval_timeout
         self.name = name
         self.helpers = helpers
@@ -1172,6 +1182,10 @@ class AgentRun(Generic[T]):
                 message=request.summary,
                 approval=request,
             )
+        if kind == "sign_in_required":
+            sign_in = _sign_in_request(event.sign_in_required)
+            self._notices.submit(self._ask_sign_in, sign_in)
+            return AgentEvent("sign_in", sign_in=sign_in) if self._want_events else None
         if kind == "completed":
             self._reply = _reply(event.completed, self.model)
             self._finish()
@@ -1290,6 +1304,19 @@ class AgentRun(Generic[T]):
         except Exception as error:
             _log.warning(
                 "the notifier failed (%s: %s): %s", type(error).__name__, error, notice.message
+            )
+
+    def _ask_sign_in(self, request: SignInRequest) -> None:
+        """Show a sign-in link with the agent's ask_to_sign_in; a failure is logged, never fatal."""
+        ask = self._agent.ask_to_sign_in
+        try:
+            self._invoke(lambda: ask(request))
+        except Exception as error:
+            _log.warning(
+                "ask_to_sign_in failed (%s: %s); the link was %s",
+                type(error).__name__,
+                error,
+                request.link,
             )
 
     def _invoke(self, function: Callable[[], Any]) -> Any:

@@ -15,6 +15,7 @@ import (
 	_ "image/png"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os/exec"
 	"regexp"
 	"runtime/debug"
@@ -26,6 +27,7 @@ import (
 	"time"
 
 	"github.com/nexalware/agentos/engine/internal/mcp"
+	"github.com/nexalware/agentos/engine/internal/oauth"
 )
 
 const (
@@ -62,6 +64,7 @@ type mcpPool struct {
 //	used: When it was last used, in Unix nanoseconds.
 //	busy: Calls running now; a busy connection is never closed for being unused.
 //	tools: The server's tools as last listed; nil when they must be listed again.
+//	resource, account: For a signed-in server on the internet: its address and whose account.
 type mcpConn struct {
 	mu     sync.Mutex
 	client *mcp.Client
@@ -70,6 +73,9 @@ type mcpConn struct {
 	used   atomic.Int64
 	busy   atomic.Int32
 	tools  []mcp.Tool
+
+	resource string
+	account  string
 }
 
 // touch marks the connection as used now.
@@ -177,6 +183,22 @@ func (p *mcpPool) get(key string, local bool, open func(ctx context.Context) (*m
 	return c
 }
 
+// closeSignedIn closes the connections that use one account's sign-in to a server.
+func (p *mcpPool) closeSignedIn(resource, account string) {
+	p.mu.Lock()
+	var gone []*mcpConn
+	for k, c := range p.conns {
+		if c.resource == resource && c.account == account {
+			gone = append(gone, c)
+			delete(p.conns, k)
+		}
+	}
+	p.mu.Unlock()
+	for _, c := range gone {
+		c.close()
+	}
+}
+
 // janitor closes connections unused for idleTime, every minute, until the pool closes.
 func (p *mcpPool) janitor() {
 	ticker := time.NewTicker(janitorEvery)
@@ -264,8 +286,19 @@ func (m *Module) BuildMCP(ctx context.Context, server MCPServer, s *Session) ([]
 		return nil, err
 	}
 	conn.busy.Add(1)
+	defer conn.busy.Add(-1)
 	listed, err := conn.listTools(ctx)
-	conn.busy.Add(-1)
+	var need *SignInNeeded
+	if errors.As(err, &need) {
+		ask := s.signInAsker()
+		if ask == nil {
+			return nil, err
+		}
+		if err := m.SignInFor(ctx, need, ask); err != nil {
+			return nil, err
+		}
+		listed, err = conn.listTools(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -285,13 +318,28 @@ func (m *Module) connect(server MCPServer, s *Session, user string, userSecrets 
 		if err != nil {
 			return nil, err
 		}
+		keyGiven := slices.ContainsFunc(slices.Collect(maps.Keys(headers)), func(h string) bool { return strings.EqualFold(h, "Authorization") })
+		remote := mcp.Remote{URL: server.URL, Headers: headers}
+		resource := ""
+		if !keyGiven {
+			if server.EachUserHasOwnAccount && user == "" {
+				return nil, fmt.Errorf("each user signs in to the %q server with their own account, so the run needs a user: "+
+					"pass labels=Labels(user=...) to run", server.Name)
+			}
+			if resource, err = oauth.Resource(server.URL); err != nil {
+				return nil, err
+			}
+			remote.Token = m.tokenFor(resource, account)
+		}
 		key := connKey("url", server.URL, sortedPairs(headers), account)
-		return m.pool.get(key, false, func(ctx context.Context) (*mcp.Client, error) {
+		conn := m.pool.get(key, false, func(ctx context.Context) (*mcp.Client, error) {
 			ctx, cancel := context.WithTimeout(ctx, connectTime)
 			defer cancel()
-			client, err := mcp.Connect(ctx, mcp.Remote{URL: server.URL, Headers: headers}, engineVersion(), log)
-			return client, remoteProblem(server, err)
-		}), nil
+			client, err := mcp.Connect(ctx, remote, engineVersion(), log)
+			return client, remoteProblem(server, account, keyGiven, err)
+		})
+		conn.resource, conn.account = resource, account
+		return conn, nil
 	}
 	env, err := k.env(server)
 	if err != nil {
@@ -312,13 +360,13 @@ func (m *Module) connect(server MCPServer, s *Session, user string, userSecrets 
 }
 
 // remoteProblem explains in plain words why a server on the internet could not be used.
-func remoteProblem(server MCPServer, err error) error {
+func remoteProblem(server MCPServer, account string, keyGiven bool, err error) error {
 	var signIn *mcp.NeedsSignIn
 	switch {
 	case err == nil:
 		return nil
 	case errors.As(err, &signIn):
-		return fmt.Errorf("the %q server needs you to sign in, which is not built yet; give it a key with headers for now", server.Name)
+		return signInNeeded(server, account, keyGiven, err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return fmt.Errorf("the %q server at %s did not answer within %d seconds; check the address and your internet connection",
 			server.Name, server.URL, int(connectTime.Seconds()))

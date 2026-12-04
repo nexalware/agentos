@@ -50,6 +50,20 @@ service Engine {
   // CallMcpTool calls one tool of an MCP server from the developer's own code, with no agent and
   // no model.
   rpc CallMcpTool(CallMcpToolRequest) returns (CallMcpToolResponse);
+
+  // SignInMcp signs an account in to an MCP server on the internet: it sends the link to show the
+  // person, then waits until they signed in, up to 10 minutes.
+  rpc SignInMcp(SignInMcpRequest) returns (stream SignInMcpEvent);
+
+  // FinishSignIn completes a sign-in with what the sign-in service sent to an app's own return
+  // address, for apps on a server that set sign_in_return_address.
+  rpc FinishSignIn(FinishSignInRequest) returns (FinishSignInResponse);
+
+  // ListSignIns lists the sign-ins this engine keeps; tokens are never sent.
+  rpc ListSignIns(ListSignInsRequest) returns (ListSignInsResponse);
+
+  // SignOut removes sign-ins to a server and closes their connections.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse);
 }
 
 // HelloRequest identifies the SDK.
@@ -684,7 +698,22 @@ message AgentEvent {
     ToolCallRequested tool_call = 4;
     ApprovalRequired approval = 5;
     RunCompleted completed = 6;
+    SignInRequired sign_in_required = 7;
   }
+}
+
+// SignInRequired asks the person to sign in to an MCP server; the run waits up to 10 minutes.
+//
+// Fields:
+//   server: The server's name.
+//   link: Where to sign in; open it in the person's browser.
+//   site: The sign-in page's host, e.g. github.com, to tell people where they are going.
+//   user: The user who should sign in (labels.user); empty for the owner of the engine.
+message SignInRequired {
+  string server = 1;
+  string link = 2;
+  string site = 3;
+  string user = 4;
 }
 
 // RunStarted is the first event of a run.
@@ -886,9 +915,12 @@ message McpTool {
 // Fields:
 //   tools: Every tool the server offers, in its order; empty when it could not be reached.
 //   problems: What stops an agent from using it, each in plain words with steps to fix it.
+//   sign_in_needed: When the server needs someone to sign in first, how to; agents ask for it
+//     themselves, so it is not a problem.
 message InspectMcpServerResponse {
   repeated McpTool tools = 1;
   repeated string problems = 2;
+  string sign_in_needed = 3;
 }
 
 // CallMcpToolRequest is one call of one tool.
@@ -916,4 +948,87 @@ message CallMcpToolResponse {
   repeated Image images = 3;
   repeated string also = 4;
   bool failed = 5;
+}
+
+// SignInMcpRequest names the server and account to sign in.
+message SignInMcpRequest {
+  McpTarget target = 1;
+}
+
+// SignInMcpEvent is a step of signing in: first the link, then done.
+//
+// Fields:
+//   ask: Show this link to the person.
+//   done: They signed in; already is true when they were signed in before.
+message SignInMcpEvent {
+  oneof event {
+    SignInRequired ask = 1;
+    SignInDone done = 2;
+  }
+}
+
+// SignInDone ends a sign-in.
+message SignInDone {
+  string server = 1;
+  string user = 2;
+  bool already = 3;
+}
+
+// FinishSignInRequest is what the sign-in service sent to the return address: its state and code,
+// or an error when the person said no.
+message FinishSignInRequest {
+  string state = 1;
+  string code = 2;
+  string error = 3;
+}
+
+// FinishSignInResponse says who signed in to which server.
+message FinishSignInResponse {
+  string server = 1;
+  string user = 2;
+}
+
+// ListSignInsRequest lists every sign-in.
+message ListSignInsRequest {}
+
+// SignInInfo is one kept sign-in, without its tokens.
+//
+// Fields:
+//   server: The server's name when it was signed in.
+//   url: The server's address.
+//   user: Whose account; empty for the owner's.
+//   site: The sign-in service's address.
+//   scope: The permissions given.
+//   signed_in_ms, expires_ms: When they signed in, and when the access token ends (0 when unknown);
+//     it is renewed by itself when it can be.
+message SignInInfo {
+  string server = 1;
+  string url = 2;
+  string user = 3;
+  string site = 4;
+  string scope = 5;
+  int64 signed_in_ms = 6;
+  int64 expires_ms = 7;
+}
+
+// ListSignInsResponse is every kept sign-in.
+message ListSignInsResponse {
+  repeated SignInInfo sign_ins = 1;
+}
+
+// SignOutRequest names the sign-ins to remove.
+//
+// Fields:
+//   server: The server's name or address.
+//   user: Whose account; empty for the owner's.
+//   all_users: Every account's sign-in to the server.
+message SignOutRequest {
+  string server = 1;
+  string user = 2;
+  bool all_users = 3;
+}
+
+// SignOutResponse says how many sign-ins were removed.
+message SignOutResponse {
+  int32 removed = 1;
 }
