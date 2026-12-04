@@ -59,7 +59,7 @@ _LATE_NOTE = (
 )
 _NEVER_STARTED = "the tool never started: the run ended first"
 _log = logging.getLogger("nexalware_agentos")
-_MAX_HELPERS = 16
+_MAX_CREW_AGENTS = 16
 _MAX_DEPTH = 3
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _TOOL_WORKERS = 8
@@ -68,10 +68,10 @@ _MAX_TEXT = 256
 _PROGRESS = {
     pb.PROGRESS_KIND_TOOL_STARTED: "tool_started",
     pb.PROGRESS_KIND_TOOL_FINISHED: "tool_finished",
-    pb.PROGRESS_KIND_HELPER_STARTED: "helper_started",
-    pb.PROGRESS_KIND_HELPER_FINISHED: "helper_finished",
-    pb.PROGRESS_KIND_HELPER_FAILED: "helper_failed",
-    pb.PROGRESS_KIND_HELPER_CANCELLED: "helper_cancelled",
+    pb.PROGRESS_KIND_CREW_AGENT_STARTED: "crew_agent_started",
+    pb.PROGRESS_KIND_CREW_AGENT_FINISHED: "crew_agent_finished",
+    pb.PROGRESS_KIND_CREW_AGENT_FAILED: "crew_agent_failed",
+    pb.PROGRESS_KIND_CREW_AGENT_CANCELLED: "crew_agent_cancelled",
     pb.PROGRESS_KIND_MESSAGE_RECEIVED: "message_received",
     pb.PROGRESS_KIND_MESSAGE_REFUSED: "message_refused",
     pb.PROGRESS_KIND_SYSTEM_ASKING: "system_asking",
@@ -86,7 +86,7 @@ _NOTICES = (
 
 
 class AgentAdvice(UserWarning):
-    """Advice for the developer about an agent, e.g. that its model cannot lead helpers.
+    """Advice for the developer about an agent, e.g. that its model cannot lead crew agents.
 
     It also warns when an agent that runs commands uses a model that has not passed the
     commands test of ``nexalware agentos models check``.
@@ -316,7 +316,7 @@ class ApprovalRequest:
 
     Attributes:
         id: The approval's id; also the action's id in the action log.
-        run_id: The run that asked: the agent's or a helper's.
+        run_id: The run that asked: the agent's or a crew agent's.
         tool: The tool to be called.
         arguments: The exact arguments that will run if approved.
         summary: The call in plain words, e.g. ``send_money(to="Ada", amount=120)``.
@@ -391,7 +391,7 @@ class Notice:
             when a built-in tool made, changed, moved or deleted a file or folder (``message``
             says which, e.g. "Edited ~/app/main.py"); ``command_ran`` when it started a command
             (``message`` is the command).
-        run_id: The run it is about: the agent's or a helper's.
+        run_id: The run it is about: the agent's or a crew agent's.
         tool: The tool that was running.
         path: ``file_changed``: the file or folder, from the folder the agent started in when it
             is inside it, else with the home folder as ``~``.
@@ -451,7 +451,7 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
 
     It says what the agent wants to do and the exact call, and offers yes once, yes for the rest
     of the task, yes always (typed in full, as it lasts beyond this task), no, and no for the rest
-    of the task. Pressing Enter, or having no terminal, is no. Questions from helpers working at
+    of the task. Pressing Enter, or having no terminal, is no. Questions from crew agents working at
     the same time are asked one after another.
 
     Args:
@@ -532,8 +532,8 @@ class _Screen:
 
 
 @dataclass(frozen=True, slots=True)
-class HelperSummary:
-    """One helper the agent brought in for part of a big task.
+class CrewAgentSummary:
+    """One crew agent the agent brought in for part of a big task.
 
     Attributes:
         task: The part it worked on, in a few words.
@@ -568,7 +568,7 @@ class AgentReply:
         incomplete: A limit was reached; the text says what is missing.
         run_id: The engine's id for this run, as written in its logs.
         model: The model that started the run.
-        helpers: Each helper the agent brought in, in the order it started them.
+        crew_agents: Each crew agent the agent brought in, in the order it started them.
     """
 
     text: str
@@ -580,7 +580,7 @@ class AgentReply:
     incomplete: bool
     run_id: str
     model: str
-    helpers: tuple[HelperSummary, ...] = ()
+    crew_agents: tuple[CrewAgentSummary, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -594,10 +594,10 @@ class AgentEvent:
         progress: What happened, for ``progress``: ``tool_started``, ``tool_finished``,
             ``message_received``, ``message_refused``, ``system_asking`` (the operating system
             may be asking the person something in its own window; show ``message``),
-            ``file_changed``, ``command_ran`` or a ``helper_...`` kind.
+            ``file_changed``, ``command_ran`` or a ``crew_agent_...`` kind.
         message: Plain words fit for the end user, for ``progress``.
-        task: A helper's part in a few words, e.g. ``"Nigeria"``, for helper progress.
-        run_id: The run it is about, for ``progress``: the agent's or a helper's.
+        task: A crew agent's part in a few words, e.g. ``"Nigeria"``, for crew agent progress.
+        run_id: The run it is about, for ``progress``: the agent's or a crew agent's.
         tool: The tool's name, for ``tool_call`` and tool progress.
         agent: The agent that asked, for ``tool_call`` and ``approval``.
         arguments: The tool's arguments, for ``tool_call`` and ``approval``.
@@ -640,7 +640,7 @@ class Agent:
 
     Args:
         model: A model or tier; by default ``nexalware/agent``, models that are good at
-            using tools and splitting big tasks among helpers.
+            using tools and splitting big tasks among crew agents.
         instructions: How the agent should behave, e.g. its role and tone.
         tools: Functions it may call, plain or made with :func:`tool`, other agents from
             :meth:`as_tool`, built-in tools from :mod:`nexalware_agentos.toolbox`, such as
@@ -649,8 +649,9 @@ class Agent:
         start_in_folder: The folder the agent starts in, and MCP programs run in; the folder
             your program runs in by default. It must exist.
         name: Names the agent in logs and usage records.
-        helpers: How many helpers the agent may run at once for big tasks, at most 16;
+        crew_agents: How many crew agents the agent may run at once for big tasks, at most 16;
             0 turns them off and hides the advice about models that cannot lead them.
+            ``helpers`` is its old name and still works, with a warning.
         max_steps: Model calls per message; the engine's default is 8.
         timeout: Seconds for the whole run; the engine's default is 120.
         max_cost_usd: Stop the run before it costs more; models without a price are skipped.
@@ -688,7 +689,7 @@ class Agent:
         tools: Sequence[Callable[..., Any] | Tool | AgentTool | BuiltinTool | MCP | Driver] = (),
         start_in_folder: str | os.PathLike[str] | None = None,
         name: str = "agent",
-        helpers: int = 4,
+        crew_agents: int = 4,
         max_steps: int | None = None,
         timeout: float | None = None,
         max_cost_usd: float | None = None,
@@ -700,11 +701,19 @@ class Agent:
         stream: bool = False,
         title: str = "Nexalware AgentOS",
         engine: Engine | None = None,
+        helpers: int | None = None,
     ) -> None:
+        if helpers is not None:
+            warnings.warn(
+                "Agent(helpers=...) is now Agent(crew_agents=...); the old name will be removed",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            crew_agents = helpers
         if not _NAME.match(name):
             raise ValueError("name must be 1-64 letters, digits, - or _")
-        if not 0 <= helpers <= _MAX_HELPERS:
-            raise ValueError(f"helpers must be between 0 and {_MAX_HELPERS}")
+        if not 0 <= crew_agents <= _MAX_CREW_AGENTS:
+            raise ValueError(f"crew_agents must be between 0 and {_MAX_CREW_AGENTS}")
         if approval_timeout is not None and not 1 <= approval_timeout <= _MAX_APPROVAL_TIMEOUT:
             raise ValueError(
                 f"approval_timeout must be between 1 and {_MAX_APPROVAL_TIMEOUT} seconds"
@@ -714,7 +723,7 @@ class Agent:
         self.ask_to_sign_in = ask_to_sign_in
         self.approval_timeout = approval_timeout
         self.name = name
-        self.helpers = helpers
+        self.crew_agents = crew_agents
         self.memory = memory
         self._advised = False
         self.model = model
@@ -1090,7 +1099,7 @@ class Agent:
             name=self.name,
             model=self.model or "",
             instructions=self.instructions,
-            helpers=self.helpers,
+            crew_agents=self.crew_agents,
             memory=self.memory if memory is None else memory,
         )
         limits = pb.AgentLimits()
@@ -1608,19 +1617,19 @@ def _reply(done: pb.RunCompleted, model: str) -> AgentReply:
         incomplete=done.incomplete,
         run_id=done.run_id,
         model=model,
-        helpers=tuple(_helper(h) for h in done.helpers),
+        crew_agents=tuple(_crew_agent(h) for h in done.crew_agents),
     )
 
 
-_OUTCOMES: dict[pb.HelperOutcome, Literal["completed", "failed", "cancelled"]] = {
-    pb.HELPER_OUTCOME_COMPLETED: "completed",
-    pb.HELPER_OUTCOME_FAILED: "failed",
+_OUTCOMES: dict[pb.CrewAgentOutcome, Literal["completed", "failed", "cancelled"]] = {
+    pb.CREW_AGENT_OUTCOME_COMPLETED: "completed",
+    pb.CREW_AGENT_OUTCOME_FAILED: "failed",
 }
 
 
-def _helper(h: pb.HelperSummary) -> HelperSummary:
-    """Convert one helper's summary."""
-    return HelperSummary(
+def _crew_agent(h: pb.CrewAgentSummary) -> CrewAgentSummary:
+    """Convert one crew agent's summary."""
+    return CrewAgentSummary(
         task=h.task,
         outcome=_OUTCOMES.get(h.outcome, "cancelled"),
         model=h.model,

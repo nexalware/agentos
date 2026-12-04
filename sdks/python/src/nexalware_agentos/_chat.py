@@ -385,7 +385,7 @@ class Conversation:
                     elif event.kind == "approval" and written.strip():
                         self._speak(written)
                         written = ""
-                    elif event.kind == "progress" and event.progress.startswith("helper_"):
+                    elif event.kind == "progress" and event.progress.startswith("crew_agent_"):
                         self._step(_ask.safe_text(event.message))
                     elif event.kind == "done" and event.reply is not None:
                         if written.strip():
