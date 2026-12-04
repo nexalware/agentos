@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import json
 import queue
+import re
 import threading
 import time
 import warnings
@@ -420,7 +421,7 @@ def test_the_terminal_approver_shows_each_argument_and_real_lines(
     ask_in_terminal(_write_request("import json\nprint('hi')\n"))
     shown = capsys.readouterr().out
     assert "path     rates.py" in shown
-    assert "│ import json" in shown and "│ print('hi')" in shown
+    assert "+ import json" in shown and "+ print('hi')" in shown and "Changes files" in shown
     assert "\\n" not in shown and "\033[" not in shown
 
 
@@ -438,7 +439,7 @@ def test_the_terminal_approver_shows_long_values_in_full_on_request(
     decision = ask_in_terminal(_write_request("\n".join(f"line {i}" for i in range(50))))
     shown = capsys.readouterr().out
     assert decision.approved and len(prompts) == 2 and "/v," in prompts[0]
-    assert "30 more lines" in shown and "│ line 49" in shown
+    assert "38 more lines" in shown and "+ line 49" in shown
 
 
 def test_the_terminal_approver_cannot_be_rewritten_by_the_arguments(
@@ -449,3 +450,63 @@ def test_the_terminal_approver_cannot_be_rewritten_by_the_arguments(
     shown = capsys.readouterr().out
     assert "\033" not in shown and "\r" not in shown and "‮" not in shown and "​" not in shown
     assert "\\x1b[2K" in shown and "\\x0d" in shown and "\\u202e" in shown
+
+
+def test_the_terminal_approver_shows_edits_commands_and_risk_plainly() -> None:
+    from nexalware_agentos import _ask
+
+    plain = _ask.Style()
+    choices = [("y", "yes"), ("n", "no")]
+
+    def text(tool: str, arguments: dict[str, object], effects: tuple[str, ...] = ()) -> str:
+        return _ask.question(
+            tool=tool,
+            wants="do it",
+            arguments=arguments,
+            effects=effects,
+            repeat=False,
+            amount=None,
+            choices=choices,
+            style=plain,
+        )[0]
+
+    edit = text("edit_file", {"path": "a.py", "old_text": "x = 1", "new_text": "x = 2\ny = 3"})
+    assert "- x = 1" in edit and "+ x = 2" in edit and "+ y = 3" in edit
+    many = text(
+        "edit_files",
+        {
+            "changes": [
+                {"path": "a.py", "content": "new"},
+                {"path": "b.py", "old_text": "o", "new_text": "n"},
+            ]
+        },
+    )
+    assert re.search(r"file 1 +a\.py", many) and re.search(r"file 2 +b\.py", many)
+    assert "+ new" in many and "- o" in many
+    command = text("run_command", {"command": "python3 rates.py", "folder": "~/work"})
+    assert (
+        "$ python3 rates.py" in command and "Runs a command" in command and "CAREFUL" not in command
+    )
+    assert "CAREFUL: Deletes files" in text("delete", {"path": "a.py"})
+    assert "CAREFUL: Spends money" in text("pay", {"to": "Ada"}, ("money",))
+
+
+def test_a_huge_file_is_cut_short_and_opens_in_a_viewer() -> None:
+    from nexalware_agentos import _ask
+
+    huge = "\n".join(f"line {i}" for i in range(5000))
+    files = {"changes": [{"path": f"f{i}.py", "content": huge} for i in range(3)]}
+    short, cut = _ask.question(
+        tool="edit_files",
+        wants="change files",
+        arguments=files,
+        effects=(),
+        repeat=False,
+        amount=None,
+        choices=[("y", "yes")],
+        style=_ask.Style(),
+    )
+    assert cut and len(short.splitlines()) < 80 and "(5,000 lines)" in short
+    paged: list[str] = []
+    _ask.show_in_full("every line", True, paged.append)
+    assert paged == ["every line"]
