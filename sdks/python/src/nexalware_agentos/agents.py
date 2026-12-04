@@ -11,6 +11,7 @@ import logging
 import os
 import queue
 import re
+import shutil
 import sys
 import threading
 import warnings
@@ -429,7 +430,11 @@ def tell_in_terminal(notice: Notice) -> None:
         return f"\033[{code}m{text}\033[0m" if color else text
 
     if notice.kind == "command_ran":
-        text = f"{paint('●', '36')} Ran {paint(notice.message, '1')}"
+        width = max(shutil.get_terminal_size((100, 24)).columns - 8, 20)
+        first, more = _ask.first_line(notice.message, width)
+        text = f"{paint('●', '36')} Ran {paint(first, '1')}"
+        if more:
+            text += " " + paint(_ask.more_lines(more), "2")
     elif notice.kind == "file_changed":
         counts = f" (+{notice.added} -{notice.removed})" if notice.added or notice.removed else ""
         text = f"{paint('●', '32')} {notice.message}{paint(counts, '2')}"
