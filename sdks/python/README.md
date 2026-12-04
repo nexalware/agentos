@@ -8,7 +8,7 @@ What this SDK gives you:
 
 - **Models:** one API for OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint; quality tiers (`nexalware/frontier`, `nexalware/standard`, `nexalware/small`, plus `nexalware/agent`); automatic fallback so the conversation continues; circuit breakers; streaming that stops billing when you stop reading; images
 - **Voice:** speech to text and text to speech, with your own order of fallback voices
-- **Agents:** your functions as tools, streaming, messages during a run, limits on steps, time and cost, helpers and teams
+- **Agents:** your functions as tools, streaming, messages during a run, limits on steps, time and cost, crew agents and teams
 - **Memory:** conversations kept per thread, deleted on request
 - **Approvals and the action log:** tools that ask a person first, amount limits, a record of every sensitive call
 - **The toolbox:** `toolbox.computer` lets an agent use the terminal, files, screen, clipboard and web, in a sandbox
@@ -210,7 +210,7 @@ for text in run:
 
 `run.cancel()` stops a run you no longer need. `stream(..., events=True)` gives every step of the run, such as tool calls and progress messages, for apps that show them.
 
-With no model given, an agent uses `nexalware/agent`: models that are good with tools and at splitting big tasks among helpers. If you pick a model that cannot lead helpers, you get a one-time `AgentAdvice` warning saying so; your users never see it, and `helpers=0` hides it.
+With no model given, an agent uses `nexalware/agent`: models that are good with tools and at splitting big tasks among crew agents. If you pick a model that cannot lead crew agents, you get a one-time `AgentAdvice` warning saying so; your users never see it, and `crew_agents=0` hides it.
 
 To make an agent remember a conversation, turn on memory and say which conversation each message belongs to:
 
@@ -247,9 +247,9 @@ writer.run("Write a short brief on soil sensors.")
 - The writer's `approver` decides on every tool of the team that asks for approval.
 - Each agent needs its own `name`, and teams can be nested at most 3 levels deep.
 
-#### Helpers for big tasks
+#### Crew agents for big tasks
 
-An agent can split a big task by itself. For a request with independent parts, it starts helpers that work at the same time, tells the user what each one found as it comes back, and combines the answers. You write no extra code:
+An agent can split a big task by itself. For a request with independent parts, it starts crew agents that work at the same time, tells the user what each one found as it comes back, and combines the answers. You write no extra code:
 
 ```python
 agent = Agent(tools=[search_web, weather], max_cost_usd=0.50)
@@ -258,18 +258,18 @@ with agent.stream("Compare the solar market in Nigeria, Kenya and Ghana and reco
     for event in run:
         if event.kind == "text":
             print(event.text, end="", flush=True)
-        elif event.kind == "progress" and event.progress.startswith("helper"):
-            show_status(event.message)        # "Started a helper: Kenya", "Finished: Kenya"
+        elif event.kind == "progress" and event.progress.startswith("crew_agent"):
+            show_status(event.message)        # "Started a crew agent: Kenya", "Finished: Kenya"
 
-for h in run.result().helpers:
+for h in run.result().crew_agents:
     print(h.task, h.outcome, h.seconds, h.cost_usd)
 ```
 
-- Simple requests get no helpers: the agent does them itself.
-- A helper sees only its part, never the conversation, and uses only the agent's own tools, on the agent's model or a cheaper one.
-- Helpers share the agent's `timeout`, `max_cost_usd` and approver. A tool's `max_total` counts every helper's calls, and calls that need a yes are asked one at a time.
-- At most `helpers` work at once (default 4, at most 16; `helpers=0` turns them off). When the agent finishes, any helper still working is stopped.
-- Only models that passed the live tests for leading helpers get them. The default model is one of those; with another model you get a one-time `AgentAdvice` warning instead.
+- Simple requests get no crew agents: the agent does them itself.
+- A crew agent sees only its part, never the conversation, and uses only the agent's own tools, on the agent's model or a cheaper one.
+- Crew agents share the agent's `timeout`, `max_cost_usd` and approver. A tool's `max_total` counts every crew agent's calls, and calls that need a yes are asked one at a time.
+- At most `crew_agents` work at once (default 4, at most 16; `crew_agents=0` turns them off). When the agent finishes, any crew agent still working is stopped.
+- Only models that passed the live tests for leading crew agents get them. The default model is one of those; with another model you get a one-time `AgentAdvice` warning instead.
 
 #### Actions that need a yes first
 
@@ -292,7 +292,7 @@ agent = Agent(tools=[send_money], approver=ask_manager)
 
 - The approver gets the exact call and returns `True`, `False` or an `Approval` with a reason and who decided. It can be `async`. Without an approver, such calls are rejected, and the first run warns you.
 - For a terminal app, use the ready-made `ask_in_terminal`: it shows the exact call and offers **y** yes this once, **a** yes to every call of this tool in this run, **n** no, and **x** no to every call of this tool in this run. Enter, or no terminal, is no.
-- A no is remembered for the whole run, helpers included: the same call is never asked about again, and the model is told to stop and tell the user. `Approval(False, for_run=True)` says no to the whole tool for the run.
+- A no is remembered for the whole run, crew agents included: the same call is never asked about again, and the model is told to stop and tell the user. `Approval(False, for_run=True)` says no to the whole tool for the run.
 - The engine refuses amounts over `max_amount`, or over `max_total` for the run, before asking anyone. A `money` tool must ask first.
 - The same call twice in one run is flagged as a repeat (`request.repeat`) and only runs with `Approval(True, confirm_repeat=True)`. Money tools are never approved for the whole run.
 - Waiting for a person does not count towards `timeout`; `approval_timeout` (default 300 seconds) says how long to wait before the answer is no.
@@ -384,7 +384,7 @@ With `events=True` the same message is also a `system_asking` progress event.
 
 Agents with `toolbox.computer`, `toolbox.terminal` or `toolbox.files` get 50 steps and 30 minutes unless you set `max_steps` or `timeout`.
 
-Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder, under the same rules. The person's answers count for all of them, and no two of them change the same file at once: file changes wait for each other, and a command waits until no other command or file change is under way. Commands started with `start_command`, such as servers, are not part of this.
+Big jobs can be shared out: the agent can start crew agents that work at the same time, in the same folder, under the same rules. The person's answers count for all of them, and no two of them change the same file at once: file changes wait for each other, and a command waits until no other command or file change is under way. Commands started with `start_command`, such as servers, are not part of this.
 
 The person running the engine has the last word over every agent in `nexalware.toml`:
 

@@ -57,7 +57,7 @@ nexalware agentos init            # set up this folder and start the engine
 - [Use cases](#use-cases)
 - [What is ready](#what-is-ready)
 - [Quick start](#quick-start)
-- [Guides](#guides): [models](#talk-to-models) · [voice](#voice) · [agents](#agents) · [teams and helpers](#teams-and-helpers) · [approvals](#actions-that-need-a-yes-first) · [built-in tools](#built-in-tools) · [MCP servers](#mcp-servers) · [tool drivers](#tool-drivers) · [local models](#local-models-with-ollama) · [choosing models](#choosing-models)
+- [Guides](#guides): [models](#talk-to-models) · [voice](#voice) · [agents](#agents) · [teams and crew agents](#teams-and-crew-agents) · [approvals](#actions-that-need-a-yes-first) · [built-in tools](#built-in-tools) · [MCP servers](#mcp-servers) · [tool drivers](#tool-drivers) · [local models](#local-models-with-ollama) · [choosing models](#choosing-models)
 - [Configuration](#configuration)
 - [Safety and privacy](#safety-and-privacy)
 - [Command-line reference](#command-line-reference)
@@ -71,9 +71,9 @@ nexalware agentos init            # set up this folder and start the engine
 - **Assistants that talk and see:** an assistant people speak or type to, that looks at pictures or the screen and answers out loud.
 - **Agents that work on your computer:** run commands, fix failing tests, edit files, rename photos, convert videos, with a person's yes before anything risky.
 - **Agents connected to your tools:** GitHub, Slack, Notion, databases and thousands of other services through MCP servers, each person signing in with their own account.
-- **Apps for many users:** customer support, internal helpers and chat bots where each user has their own memory, accounts and limits.
+- **Apps for many users:** customer support, internal assistants and chat bots where each user has their own memory, accounts and limits.
 - **Agents that handle money or messages safely:** payments and messages that a person approves first, with a log that records every call and how it ended.
-- **Teams of agents:** a writer that asks a researcher, or an agent that splits a big task among helpers working at the same time.
+- **Teams of agents:** a writer that asks a researcher, or an agent that splits a big task among crew agents working at the same time.
 - **Products on your own hardware:** the engine runs on a laptop, a server or a Raspberry Pi, with local models when there is no internet.
 
 ## What is ready
@@ -85,7 +85,7 @@ nexalware agentos init            # set up this folder and start the engine
 | **Agents** | Your Python functions as tools, streaming, messages during a run, limits on steps, time and cost | Ready |
 | **Memory** | Conversations remembered per thread in SQLite, Postgres or not at all; delete one on request | Ready |
 | **Approvals and action log** | Tools that ask a person first, amount limits, a log of every sensitive call and its outcome | Ready |
-| **Teams and helpers** | Agents used as tools by other agents; helpers that split big tasks | Ready |
+| **Teams and crew agents** | Agents used as tools by other agents; crew agents that split big tasks | Ready |
 | **Built-in tools** | `toolbox.computer`: terminal, files, screen, clipboard, web search and reading, mouse and keyboard, with sandboxes on every system | Ready (0.2.0a2) |
 | **MCP servers** | Any MCP server in one line, tools chosen by name, every tool asking first, signing in with an account (OAuth), nothing downloaded by itself | Ready (0.2.0a2) |
 | **Model drivers** | Add any model with a small program in any language; driver kit and checker | Ready |
@@ -234,7 +234,7 @@ run.send("Make it a weekend trip", interrupt=True)                  # the person
 - **Tools:** use `@tool(parallel=False)` for a function that must never run twice at once. A `ToolContext` parameter tells a tool which user and conversation it works for.
 - **From the terminal:** `nexalware agentos run "task"` tries an agent and shows its steps and cost.
 
-### Teams and helpers
+### Teams and crew agents
 
 ```python
 researcher = Agent(name="researcher", instructions="Find facts and cite them.", tools=[search_web])
@@ -243,7 +243,7 @@ writer.run("Write a short brief on soil sensors.")
 ```
 
 - An agent used as a tool sees only the task it was given. Its time and cost count towards the caller's limits, and teams nest at most 3 levels deep.
-- **Helpers:** for a request with independent parts, an agent can start helpers that work at the same time and combine their answers, with no extra code. They share the agent's limits and approver. `helpers=0` turns them off.
+- **Crew agents:** for a request with independent parts, an agent can start crew agents that work at the same time and combine their answers, with no extra code. They share the agent's limits and approver. `crew_agents=0` turns them off.
 
 ### Actions that need a yes first
 
@@ -489,7 +489,7 @@ Every example is a complete project you can run. New examples are added next to 
 your code ──► SDK ──► AgentOS engine ──► OpenAI · Anthropic · Groq · Ollama · …
                          │
                          ├─ models: quality levels, fallback, circuit breakers, voice, images
-                         ├─ agents: the tool loop, helpers, teams, limits, memory
+                         ├─ agents: the tool loop, crew agents, teams, limits, memory
                          ├─ tools: the computer, the web, sandboxes, approvals, action log
                          ├─ MCP servers ──► programs on this computer · servers on the internet
                          └─ drivers ──► your own models and tools, in any language
