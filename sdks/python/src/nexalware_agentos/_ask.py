@@ -122,12 +122,16 @@ class Part:
         kind: How block lines are marked: ``plain``, ``add`` (green +), ``remove`` (red -) or
             ``command`` (bold $).
         block: Show the lines under the label even when there is only one.
+        marks: Each line's own mark, used instead of the kind's mark when given.
+        note: Words after the label instead of the line count, e.g. ``3 steps: cd, pip, ffmpeg``.
     """
 
     label: str
     lines: list[str] = field(default_factory=list)
     kind: Kind = "plain"
     block: bool = False
+    marks: list[str] | None = None
+    note: str = ""
 
 
 def _lines(value: Any) -> list[str]:
@@ -135,7 +139,9 @@ def _lines(value: Any) -> list[str]:
     if isinstance(value, str):
         text = safe_text(value)
     elif isinstance(value, (dict, list)):
-        text = safe_text(json.dumps(value, indent=2, ensure_ascii=False))
+        text = safe_text(json.dumps(value, ensure_ascii=False))
+        if len(text) > 80:
+            text = safe_text(json.dumps(value, indent=2, ensure_ascii=False))
     else:
         text = safe_text(json.dumps(value, ensure_ascii=False))
     lines = text.split("\n")
@@ -148,6 +154,129 @@ def _part(name: str, value: Any, kind: Kind = "plain") -> Part:
     """Make the part for one argument; many-line and marked values become blocks."""
     lines = _lines(value)
     return Part(safe_text(name), lines, kind, block=kind != "plain" or len(lines) > 1)
+
+
+_OPERATORS = ("&&", "||", ";", "|")
+_SHELL_WORDS = {
+    "for",
+    "while",
+    "until",
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "select",
+    "{",
+    "}",
+    "!",
+    "time",
+}
+
+
+def _pieces(command: str) -> list[tuple[str, str]]:
+    """Split a command at new lines and, outside quotes, at ``&&``, ``||``, ``;`` and ``|``.
+
+    Nothing is lost: only the spaces around an operator are dropped, and those mean nothing to
+    the shell. Commands that feed text in with ``<<`` are split only at new lines, since their
+    text may hold anything.
+
+    Args:
+        command: The command line, already made safe.
+
+    Returns:
+        Each piece with how it begins: ``start``, ``line`` (after a new line) or ``step`` (after
+        an operator, which the piece starts with).
+    """
+    split_steps = "<<" not in command
+    pieces: list[tuple[str, str]] = []
+    how, current = "start", ""
+    quote = ""
+    depth = 0
+    i = 0
+    while i < len(command):
+        char = command[i]
+        if char == "\\" and quote != "'" and i + 1 < len(command) and command[i + 1] != "\n":
+            current += command[i : i + 2]
+            i += 2
+            continue
+        if char == "\n":
+            pieces.append((how, current.rstrip(" ")))
+            how, current = "line", ""
+            i += 1
+            continue
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"`":
+            quote = char
+        elif command.startswith("$(", i):
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+        elif split_steps and depth == 0 and not command.startswith(";;", i):
+            found = next((op for op in _OPERATORS if command.startswith(op, i)), "")
+            if found and current.strip():
+                pieces.append((how, current.rstrip()))
+                i += len(found)
+                while i < len(command) and command[i] == " ":
+                    i += 1
+                how, current = "step", found + " "
+                continue
+        current += char
+        i += 1
+    pieces.append((how, current.rstrip(" ")))
+    return pieces
+
+
+def _wrap(text: str, width: int) -> list[str]:
+    """Break a long line at spaces, or inside a word too long to fit, keeping every character."""
+    rows = []
+    while len(text) > width:
+        cut = text.rfind(" ", 0, width + 1)
+        cut = cut + 1 if cut > 0 else width
+        rows.append(text[:cut])
+        text = text[cut:]
+    rows.append(text)
+    return rows
+
+
+def _command_part(command: str) -> Part:
+    """Show a command one step per line, long lines wrapped, and name the programs it runs.
+
+    The first line starts with ``$``, a new line inside the command with ``>``, as a shell shows
+    them; a step after ``&&``, ``||``, ``;`` or ``|`` and a wrapped line are indented instead.
+    """
+    width = max(40, min(shutil.get_terminal_size((100, 24)).columns, 120) - 10)
+    pieces = _pieces(safe_text(command))
+    lines: list[str] = []
+    marks: list[str] = []
+    for how, piece in pieces:
+        first_mark = {"start": "$ ", "line": "> ", "step": "    "}[how]
+        rows = _wrap(piece, width - len(first_mark) - 6)
+        lines += rows
+        marks += [first_mark] + [" " * (len(first_mark) + 6)] * (len(rows) - 1)
+    programs: list[str] = []
+    for how, piece in pieces:
+        if how == "line":
+            continue
+        words = [w for w in piece.split() if w not in _OPERATORS and "=" not in w]
+        while words and words[0] in _SHELL_WORDS:
+            words = [] if words[0] in ("for", "case", "select") else words[1:]
+        if words and words[0] not in programs:
+            programs.append(words[0])
+    real = command.count("\n") + 1
+    said = []
+    if real > 1:
+        said.append(f"{real:,} lines")
+    if programs and "<<" not in command:
+        said.append("runs " + ", ".join(programs))
+    note = ", ".join(said) or "1 line"
+    return Part("command", lines, "command", block=True, marks=marks, note=note)
 
 
 def _file_change(change: dict[str, Any], label: str) -> list[Part]:
@@ -194,7 +323,7 @@ def parts_of(tool: str, arguments: dict[str, Any]) -> list[Part]:
         return parts
     if tool in _COMMANDS and isinstance(arguments.get("command"), str):
         rest = [_part(k, v) for k, v in arguments.items() if k != "command"]
-        return [_part("command", arguments["command"], "command"), *rest]
+        return [_command_part(arguments["command"]), *rest]
     return [_part(k, v) for k, v in arguments.items()]
 
 
@@ -212,11 +341,13 @@ def _render(parts: list[Part], style: Style, full: bool) -> tuple[list[str], boo
             out.append(f"  {label}  {part.lines[0] if part.lines else ''}")
             continue
         count = len(part.lines)
-        out.append(f"  {label}  {style.dim(f'({count:,} line' + ('s)' if count != 1 else ')'))}")
+        note = part.note or f"{count:,} line" + ("s" if count != 1 else "")
+        out.append(f"  {label}  {style.dim(f'({note})')}")
         shown = part.lines if full else part.lines[: max(min(budget, BLOCK_LINES), LEAST_LINES)]
         budget -= len(shown)
         mark, code = _MARKS[part.kind]
-        out += [f"    {style.paint(code, mark + line)}" for line in shown]
+        marks = part.marks or [mark] * count
+        out += [f"    {style.paint(code, marks[n] + line)}" for n, line in enumerate(shown)]
         if len(shown) < count:
             cut = True
             out.append(f"    {style.dim(f'… {count - len(shown):,} more lines')}")
