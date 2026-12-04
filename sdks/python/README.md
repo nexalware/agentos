@@ -2,15 +2,19 @@
 
 Nexalware AgentOS is an open-source agent OS. A small engine runs on your own machine or server, and your code talks to it through this SDK. Your keys, prompts and data never pass through Nexalware.
 
-This preview (0.1) contains the **models** module:
+**Website:** [nexalware.com/agentos](https://www.nexalware.com/agentos) · **Documentation:** [docs.nexalware.com](https://docs.nexalware.com/docs)
 
-- one API for OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint
-- quality tiers: `nexalware/frontier`, `nexalware/standard` and `nexalware/small`, plus `nexalware/agent` for agents
-- automatic fallback to another model of the same quality, so the conversation continues
-- circuit breakers and rate-limit pauses for each provider
-- streaming that stops billing when you stop reading
+What this SDK gives you:
 
-Agents, tools, workflows, memory and channels are coming next.
+- **Models:** one API for OpenAI, Anthropic, Groq, Ollama and any OpenAI-compatible endpoint; quality tiers (`nexalware/frontier`, `nexalware/standard`, `nexalware/small`, plus `nexalware/agent`); automatic fallback so the conversation continues; circuit breakers; streaming that stops billing when you stop reading; images
+- **Voice:** speech to text and text to speech, with your own order of fallback voices
+- **Agents:** your functions as tools, streaming, messages during a run, limits on steps, time and cost, helpers and teams
+- **Memory:** conversations kept per thread, deleted on request
+- **Approvals and the action log:** tools that ask a person first, amount limits, a record of every sensitive call
+- **The toolbox:** `toolbox.computer` lets an agent use the terminal, files, screen, clipboard and web, in a sandbox
+- **MCP servers:** any MCP server in one line, with signing in to accounts
+
+Workflows, agent-to-agent (A2A) and the TypeScript and Go SDKs are coming next.
 
 ## Install
 

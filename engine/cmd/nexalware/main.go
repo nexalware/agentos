@@ -22,7 +22,7 @@ import (
 
 const productsText = `usage: nexalware <product> <command>
 
-  agentos   the open-source agent OS: init, engine, chat, transcribe, speak, voices, models, actions, approvals, searxng, ollama, conformance, driver
+  agentos   the open-source agent OS: init, engine, chat, run, transcribe, speak, voices, models, actions, approvals, mcp, searxng, ollama, conformance, driver
 
 Run nexalware agentos help for its commands.`
 

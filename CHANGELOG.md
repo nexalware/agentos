@@ -87,3 +87,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Python SDK 0.2.0a1: agents (`Agent`, tools from functions, memory, approvals, agents as tools, helpers), plus `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.
 - Python SDK 0.1.0a2: images in messages (`Message(..., images=[...])`, any number), usage `Labels` on chat, stream, transcribe and speak, `served_model` on replies and streams, and `status()` for the engine's providers, modules and drivers.
+
+### Documentation
+- The README covers everything built so far: use cases, guides for models, voice, agents, teams, approvals, the toolbox and MCP servers, configuration, safety, a command-line reference and troubleshooting, with links to the website (nexalware.com/agentos) and the documentation (docs.nexalware.com).
+- CONTRIBUTING, SECURITY and the Code of Conduct are written out in full, and a new SUPPORT.md says where to get help. The issue form links the documentation and SUPPORT.md.
+- The SDK and engine READMEs no longer say only the models module exists, and `nexalware help` lists `run` and `mcp`.

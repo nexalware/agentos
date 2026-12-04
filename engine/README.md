@@ -1,9 +1,11 @@
 # Nexalware AgentOS engine
 
 **Language:** Go 1.27, no C dependencies
-**Status:** v0.1: models module (chat, streaming, tiers, fallback, circuit breakers, images) over the AgentOS protocol
+**Status:** 0.2 preview: models (chat, streaming, tiers, fallback, circuit breakers, images, voice), agents (tools, helpers, teams, limits), memory, the action log and approvals, the built-in toolbox, and MCP servers with sign-in, over the AgentOS protocol
 
-The engine is the kernel of Nexalware AgentOS: one program that holds all of its logic and runs on the developer's own machine, server or edge device. SDKs in Python, TypeScript and Go are thin clients of it ([ADR 0003](../docs/adr/0003-go-engine-and-thin-sdks.md)). This version contains the models module; agents, tools, workflows, memory and channels follow.
+The engine is the kernel of Nexalware AgentOS: one program that holds all of its logic and runs on the developer's own machine, server or edge device. SDKs in Python, TypeScript and Go are thin clients of it ([ADR 0003](../docs/adr/0003-go-engine-and-thin-sdks.md)). This version contains the models, agents, memory, actions and tools modules; workflows and agent-to-agent (A2A) follow.
+
+**Website:** [nexalware.com/agentos](https://www.nexalware.com/agentos) · **Documentation:** [docs.nexalware.com](https://docs.nexalware.com/docs)
 
 ## Quick start
 
@@ -91,13 +93,16 @@ The `[tools]` section is the owner's last word over every tool agents use, built
 
 ```toml
 [tools.permissions]
-ask_first = ["commands", "screen", "money", "messages"]   # tools touching these ask the approver first
-never = []                                                # tools touching these are refused before a run
+ask_first = ["screen", "clipboard", "money", "messages"]   # tools touching these ask the approver first (the default)
+never = []                                                # tools touching these are refused before a run, e.g. ["mcp"]
+agents_can_only_use = ["~/projects"]                      # agents never read or change files outside these, even with a yes
 
-[tools.files]
-folders = ["~/notes"]                    # agents may use only folders inside these; unset lets each agent name its own
-ask_before_writing = true
+[tools.mcp]
+allowed = true                                            # false turns MCP servers off on this machine
+sign_in_return_address = ""                               # where the browser comes back after signing in; empty: http://127.0.0.1:47619/nexalware/signed-in
 ```
+
+What a tool touches is one of `files`, `network`, `screen`, `clipboard`, `commands`, `money`, `messages` and `mcp`. Sign-ins to MCP servers are kept encrypted in `.nexalware/sign-ins` with `NEXALWARE_SECRETS_KEY` from `.env`, which `init` creates ([ADR 0010](../docs/adr/0010-mcp-servers.md)).
 
 ## Drivers
 
@@ -191,10 +196,15 @@ The engine is a small kernel running modules ([ADR 0005](../docs/adr/0005-kernel
 | `engine.go` | The public `engine` package: embed the engine in a Go program |
 | `cmd/nexalware-engine` | The engine program: flags, then `engine.New` and `Run` |
 | `examples/embedded` | A program that embeds the engine and asks it one question |
-| `cmd/nexalware` | Command-line client: `init`, `engine`, `chat`, `run`, `transcribe`, `speak`, `models`, `models check`, `ollama`, `conformance`, `driver` |
+| `cmd/nexalware` | Command-line client: `init`, `engine`, `chat`, `run`, `transcribe`, `speak`, `voices`, `models`, `models check`, `actions`, `approvals`, `mcp`, `searxng`, `ollama`, `conformance`, `driver` |
 | `internal/kernel` | Starts drivers, then modules in order, and stops them in reverse; settings, the `[drivers]` manifest and hot reload; assembles the protocol from module methods; `Hello` and `Status` |
 | `internal/modules/models` | The models module: providers, model drivers, catalog, images and audio, health, router, runner, Ollama supervisor, its `[models]` settings and protocol methods |
-| `internal/modules/tools` | The toolbox: built-in tools (`files`, `web_fetch`, `clock`) and the owner's `[tools]` rules |
+| `internal/modules/agents` | The agents module: the tool loop, helpers, teams, limits, approvals during a run |
+| `internal/modules/memory` | Conversations kept per thread in SQLite, Postgres or nowhere, and its `[memory]` settings |
+| `internal/modules/actions` | The action log of sensitive tool calls and their outcomes |
+| `internal/modules/tools` | The toolbox: built-in tools (terminal, files, screen, clipboard, web, mouse and keyboard), sandboxes, MCP servers, sign-ins, and the owner's `[tools]` rules |
+| `internal/mcp` | The MCP client: programs on this computer (stdio) and servers on the internet (Streamable HTTP) |
+| `internal/oauth` | Signing in to MCP servers: discovery, registration, PKCE, tokens; a fake sign-in service in `oauthtest/` |
 | `internal/driverhost` | Starts drivers in a clean environment, handshakes, health checks and restarts; a test driver in `testdriver/` |
 | `driverkit` | The public Go driver kit, versioned with the driver protocol |
 | `internal/drivercheck` | The checks behind `nexalware agentos driver test` |
