@@ -1,6 +1,6 @@
 # ADR 0010: MCP servers
 
-**Status:** Accepted; steps 1 to 4 built
+**Status:** Accepted; steps 1 to 5 built
 **Date:** 2026-12-04
 **Replaces:** section 3 and phase T3 of [ADR 0008](0008-built-in-tools-and-permissions.md)
 
@@ -165,6 +165,8 @@ The browser comes back to a page the engine serves at `http://127.0.0.1:47619/ne
 During a run, servers are connected while its tools are built, before the model is paid. A server that needs a sign-in sends `AgentEvent.sign_in_required` (server, link, the sign-in page's site, user), and the run waits up to 10 minutes. **Changed from the decision:** when nobody signs in, the run stops with a plain message instead of carrying on without the server, since an agent missing the tools its task needs only fails later and less clearly. `InspectMcpServer` reports a needed sign-in in `sign_in_needed`, not as a problem, so `.check()` stays empty for servers agents will ask about. `SignInMcp` streams the link and then done; `FinishSignIn`, `ListSignIns` (never tokens) and `SignOut` (which closes the connections using it) complete the protocol.
 
 Python: `SignInRequest`, `Agent(ask_to_sign_in=...)` (default `open_in_browser`: prints the link and opens the browser; async functions work; a failing one is logged), `AgentEvent(kind="sign_in")`, `MCP.sign_in()`, `MCP.sign_out()`, `sign_ins()` and `finish_sign_in(address)`. Command line: `nexalware agentos mcp sign-in`, `sign-ins` and `sign-out`. Tests sign in end to end in Go and Python with fake services: discovery, registration, PKCE, a forged return refused, renewal, each user with their own account, signing out, a developer's own app with a secret, and a missing key explained. Real GitHub and Slack are step 6.
+
+**As built (step 5).** `nexalware.toml` written by `init` now starts with how to change a setting in three steps, then the sections people change most: what agents may do (`[tools.permissions]` with `ask_first`, `never` and `agents_can_only_use`, and `[tools.mcp]`), models, memory and agents, with the engine, timeouts and the action log last. Six settings have plainer names: `longest_reply_seconds` (was `stream_max_seconds`), `skip_provider_after_failures` (`circuit_failure_threshold`), `skip_provider_for_seconds` (`circuit_open_seconds`), `download_missing_ollama_models` (`ollama_auto_pull`), `most_agents_at_once` (`max_runs`) and `database_address_in_env` (`url_env`, in `[memory]` and `[actions]`). A module lists its renames through the kernel's new `Renamer`; the kernel moves an old name to the new one before its strict reading, logs one line naming the new one, and refuses a file that sets both. `toolbox.computer(leave_out=...)`, never released, is now `never_use_these_tools`. Tests turn on every setting line of the file and check that the engine knows each one, and that old names still work.
 
 ## Consequences
 

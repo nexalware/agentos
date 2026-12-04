@@ -54,7 +54,7 @@ COMPUTER_PARTS = (
     "read_site",
     "clock",
 )
-"""The parts of ``toolbox.computer`` that ``leave_out`` can name."""
+"""The parts of ``toolbox.computer`` that ``never_use_these_tools`` can name."""
 
 
 @dataclass(frozen=True)
@@ -91,7 +91,7 @@ class AskingTool(BuiltinTool):
 
     Example:
         >>> toolbox.computer(can_only_use=["~/projects"], ask="everything")
-        >>> toolbox.computer(leave_out=["clipboard", "screenshot"])
+        >>> toolbox.computer(never_use_these_tools=["clipboard", "screenshot"])
     """
 
     def __call__(
@@ -99,7 +99,7 @@ class AskingTool(BuiltinTool):
         *,
         ask: Ask | None = None,
         can_only_use: str | os.PathLike[str] | Sequence[str | os.PathLike[str]] | None = None,
-        leave_out: Sequence[str] | None = None,
+        never_use_these_tools: Sequence[str] | None = None,
     ) -> AskingTool:
         """Return the same tool, asking more or less often, or kept to some folders.
 
@@ -111,7 +111,7 @@ class AskingTool(BuiltinTool):
                 one folder or a list. The folder the program runs in must be inside one of them.
                 When the computer's owner also set ``agents_can_only_use`` in nexalware.toml,
                 the agent may only use folders both allow.
-            leave_out: Only for ``toolbox.computer``: parts the agent does not get, e.g.
+            never_use_these_tools: Only for ``toolbox.computer``: parts the agent does not get, e.g.
                 ``["clipboard", "mouse_and_keyboard"]``. Any of ``terminal``, ``files``,
                 ``screenshot``, ``record_screen``, ``clipboard``, ``open``, ``notify``,
                 ``mouse_and_keyboard``, ``web_fetch``, ``web_search``, ``read_site`` and ``clock``.
@@ -121,7 +121,8 @@ class AskingTool(BuiltinTool):
 
         Raises:
             ValueError: When ask is neither "everything" nor "nothing", can_only_use is empty,
-                or leave_out is used on another tool, names an unknown part or leaves out all.
+                or never_use_these_tools is used on another tool, names an unknown part
+                or leaves no tools.
         """
         settings = dict(self.settings)
         if ask is not None:
@@ -135,19 +136,23 @@ class AskingTool(BuiltinTool):
             if not folders or any(not f.strip() for f in folders):
                 raise ValueError('can_only_use needs at least one folder, e.g. ["~/projects"]')
             settings["can_only_use"] = folders
-        if leave_out is not None:
+        if never_use_these_tools is not None:
             if self.name != "computer":
-                raise ValueError("leave_out is only for toolbox.computer")
-            if isinstance(leave_out, str):
-                leave_out = [leave_out]
-            parts = list(dict.fromkeys(leave_out))
+                raise ValueError("never_use_these_tools is only for toolbox.computer")
+            if isinstance(never_use_these_tools, str):
+                never_use_these_tools = [never_use_these_tools]
+            parts = list(dict.fromkeys(never_use_these_tools))
             unknown = [p for p in parts if p not in COMPUTER_PARTS]
             if unknown:
                 names = ", ".join(COMPUTER_PARTS)
-                raise ValueError(f"leave_out: there is no part {unknown[0]!r}; use any of {names}")
+                raise ValueError(
+                    f"never_use_these_tools: there is no part {unknown[0]!r}; use any of {names}"
+                )
             if len(parts) == len(COMPUTER_PARTS):
-                raise ValueError("leave_out leaves nothing; add only the tools you need instead")
-            settings["leave_out"] = parts
+                raise ValueError(
+                    "never_use_these_tools leaves no tools; add only the tools you need instead"
+                )
+            settings["never_use_these_tools"] = parts
         return AskingTool(self.name, MappingProxyType(settings), self.approval)
 
 
@@ -155,7 +160,7 @@ computer = AskingTool("computer")
 """Everything an agent needs to use this computer, in one line: the terminal, files,
 screenshots and screen recordings, the clipboard, apps, notifications, the mouse and keyboard,
 web search, web pages and the clock. Leave parts out with
-``toolbox.computer(leave_out=["clipboard", "mouse_and_keyboard"])``.
+``toolbox.computer(never_use_these_tools=["clipboard", "mouse_and_keyboard"])``.
 
 The agent learns which computer it is on, then works like a person at a terminal: it runs
 programs, writes and runs scripts, changes code across many files, and installs what is missing.

@@ -61,7 +61,7 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 		return models.ToStatus(models.Fail(models.CodeUnavailable, "the models module is not running"))
 	}
 	if !s.module.acquire() {
-		return models.ToStatus(models.Fail(models.CodeBusy, "the engine is running as many agents as max_runs allows; try again shortly"))
+		return models.ToStatus(models.Fail(models.CodeBusy, "the engine is running as many agents as most_agents_at_once allows; try again shortly"))
 	}
 	defer s.module.release()
 

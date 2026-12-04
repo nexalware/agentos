@@ -23,10 +23,10 @@ const (
 //
 // Fields:
 //
-//	MaxRuns: How many runs may be open at once; more are refused as busy, never slowed down.
+//	MaxRuns: How many agents may be open at once; more are refused as busy, never slowed down.
 //	Helpers: The most helpers any agent may run at once; 0 turns helpers off; unset leaves it to each agent.
 type Settings struct {
-	MaxRuns int  `toml:"max_runs"`
+	MaxRuns int  `toml:"most_agents_at_once"`
 	Helpers *int `toml:"helpers"`
 }
 
@@ -59,6 +59,11 @@ func (m *Module) Name() string {
 	return moduleName
 }
 
+// Renamed lists the [agents] settings that got plainer names.
+func (m *Module) Renamed() map[string]string {
+	return map[string]string{"max_runs": "most_agents_at_once"}
+}
+
 // Settings returns an empty [agents] section to decode into.
 func (m *Module) Settings() any {
 	return &Settings{}
@@ -77,7 +82,7 @@ func (m *Module) Reload(env kernel.Env) error {
 		limit = s.MaxRuns
 	}
 	if limit < 1 || limit > maxMaxRuns {
-		return fmt.Errorf("agents.max_runs must be between 1 and %d", maxMaxRuns)
+		return fmt.Errorf("agents.most_agents_at_once must be between 1 and %d", maxMaxRuns)
 	}
 	helpers := -1
 	if s != nil && s.Helpers != nil {

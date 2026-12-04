@@ -144,7 +144,7 @@ Each system uses its own programs, nothing to install on macOS or Windows: CoreG
 | 2 | The new approval answers and saved *always* approvals (built) |
 | 3 | Questions from the operating system, installs and administrator prompts (built for macOS) |
 | 4 | `screenshot`, `clipboard`, `open`, `notify` (built) |
-| 5 | `web_search`, the new `web_fetch`, `read_site`, `leave_out`, the Linux sandbox, mouse and keyboard (built) |
+| 5 | `web_search`, the new `web_fetch`, `read_site`, `leave_out` (renamed `never_use_these_tools` in ADR 0010 step 5), the Linux sandbox, mouse and keyboard (built) |
 | 6 | The commands test in `models check` and the warning |
 
 Each step is tested and committed on its own.

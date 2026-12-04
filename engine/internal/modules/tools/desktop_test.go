@@ -107,7 +107,7 @@ func TestComputerCanLeaveOutParts(t *testing.T) {
 	s := sessionIn(t, t.TempDir())
 	m := NewModule()
 	m.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
-	made, err := m.Build("computer", `{"leave_out":["clipboard","terminal","web_search"],"ask":"everything"}`, s)
+	made, err := m.Build("computer", `{"never_use_these_tools":["clipboard","terminal","web_search"],"ask":"everything"}`, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +126,9 @@ func TestComputerCanLeaveOutParts(t *testing.T) {
 		t.Error("ask was lost when leaving parts out")
 	}
 	for settings, want := range map[string]string{
-		`{"leave_out":["mouse"]}`: "no part",
-		`{"leave_out":"files"}`:   "list of names",
-		`{"leave_out":["` + strings.Join(computerParts, `","`) + `"]}`: "leaves nothing",
+		`{"never_use_these_tools":["mouse"]}`:                                      "no part",
+		`{"never_use_these_tools":"files"}`:                                        "list of names",
+		`{"never_use_these_tools":["` + strings.Join(computerParts, `","`) + `"]}`: "leaves no tools",
 	} {
 		if _, err := m.Build("computer", settings, s); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", settings, err)
@@ -153,8 +153,8 @@ func TestMouseAndKeyboardAskAndCheckFirst(t *testing.T) {
 	if all, _ := m.Build("computer", "", s); !byName(all)["click"].AsksFirst {
 		t.Error("computer cannot use the mouse")
 	}
-	if lean, _ := m.Build("computer", `{"leave_out":["mouse_and_keyboard"]}`, s); byName(lean)["click"].Name != "" {
-		t.Error("leave_out kept the mouse")
+	if lean, _ := m.Build("computer", `{"never_use_these_tools":["mouse_and_keyboard"]}`, s); byName(lean)["click"].Name != "" {
+		t.Error("never_use_these_tools kept the mouse")
 	}
 	d := &desktop{s: s}
 	ctx := context.Background()

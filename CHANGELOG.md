@@ -21,7 +21,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `nexalware agentos init` also writes `AGENTOS.md`, a step-by-step guide beside `.env` and `nexalware.toml`: what each file is, keys, models, a first program, agents, the toolbox, approvals, memory, permissions, engine commands and fixes for common problems. Like the other files, it is never overwritten.
 - `toolbox.web_search`: free web search with the model's own search when one of the run's models has it (Claude's, priced per search and added to the run's cost), or SearXNG on this computer. `nexalware agentos searxng install|start|stop|status|remove` runs SearXNG in Docker, on this computer only; nothing is downloaded until asked.
 - `toolbox.web_fetch` keeps headings, code, lists, tables and links as Markdown, reads PDFs (with `pdftotext`), and returns long pages in parts. `toolbox.read_site` reads up to 30 pages of one part of a site, following `robots.txt`.
-- `toolbox.computer(leave_out=[...])` gives every part but those named.
+- `toolbox.computer(never_use_these_tools=[...])` gives every part but those named.
 - `toolbox.mouse_and_keyboard`: `click` (on a point of the last screenshot), `type_text` and `press_keys`, each asking every time; part of `toolbox.computer`. macOS and Windows need nothing extra; Linux uses `xdotool` on X11 and `wtype` or `ydotool` on Wayland.
 - `toolbox.record_screen`: a video of the screen saved to a file, asking every time; part of `toolbox.computer`.
 - The person sees each change as it happens: every file made, edited (with the changed lines), moved or deleted, and every command run (`PROGRESS_KIND_FILE_CHANGED`, `PROGRESS_KIND_COMMAND_RAN`; `Notice(kind="file_changed" | "command_ran")`, printed by `tell_in_terminal`).
@@ -87,6 +87,11 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Python SDK 0.2.0a1: agents (`Agent`, tools from functions, memory, approvals, agents as tools, helpers), plus `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.
 - Python SDK 0.1.0a2: images in messages (`Message(..., images=[...])`, any number), usage `Labels` on chat, stream, transcribe and speak, `served_model` on replies and streams, and `status()` for the engine's providers, modules and drivers.
+
+### Changed
+- `nexalware.toml` written by `init` is reorganised for beginners: how to change a setting in three steps, the sections people change most first (what agents may do, MCP servers, models, memory, agents), advanced ones last. It now lists `ask_first`, `[tools.mcp]` and `[agents] helpers`.
+- Plainer setting names: `longest_reply_seconds` (was `stream_max_seconds`), `skip_provider_after_failures` (`circuit_failure_threshold`), `skip_provider_for_seconds` (`circuit_open_seconds`), `download_missing_ollama_models` (`ollama_auto_pull`), `most_agents_at_once` (`max_runs`) and `database_address_in_env` (`url_env`). The old names keep working; the engine log names the new one, and a file that sets both is refused.
+- `toolbox.computer(leave_out=...)` is now `toolbox.computer(never_use_these_tools=...)`, the same name MCP servers use.
 
 ### Documentation
 - The README covers everything built so far: use cases, guides for models, voice, agents, teams, approvals, the toolbox and MCP servers, configuration, safety, a command-line reference and troubleshooting, with links to the website (nexalware.com/agentos) and the documentation (docs.nexalware.com).

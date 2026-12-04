@@ -319,7 +319,7 @@ agent = Agent(tools=[toolbox.computer(can_only_use=["~/projects"])], approver=as
 
 | Tool | What the agent can do |
 |---|---|
-| `toolbox.computer` | Everything below, in one line. Leave parts out with `toolbox.computer(leave_out=["clipboard", "mouse_and_keyboard"])` |
+| `toolbox.computer` | Everything below, in one line. Take parts away with `toolbox.computer(never_use_these_tools=["clipboard", "mouse_and_keyboard"])` |
 | `toolbox.terminal` | `run_command` in the computer's own shell, `start_command`, `command_output`, `stop_command` for servers and long builds, and `install_program` for programs the tools need (asks first) |
 | `toolbox.files` | `read_file`, `read_files`, `list_folder`, `find_files`, `search_text`, `write_file`, `edit_file`, `edit_files` (many files, all or nothing), `make_folder`, `copy`, `move`, `delete` |
 | `toolbox.screenshot` | A picture of the screen, shown to the model; asks every time |

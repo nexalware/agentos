@@ -258,7 +258,7 @@ agent.run("Run the tests, fix what fails, and delete old log files.")
 
 | Tool | What the agent can do |
 |---|---|
-| `toolbox.computer` | Everything below, in one line. Leave parts out with `toolbox.computer(leave_out=["clipboard"])`. Limit folders with `can_only_use=["~/projects"]` |
+| `toolbox.computer` | Everything below, in one line. Take parts away with `toolbox.computer(never_use_these_tools=["clipboard"])`. Limit folders with `can_only_use=["~/projects"]` |
 | `toolbox.terminal` | Run commands in the computer's own shell, start and stop servers and long builds, install programs the tools need (asks first) |
 | `toolbox.files` | Read, list, find, search, write and edit files (many files at once, all or nothing), make folders, copy, move, delete to the trash |
 | `toolbox.screenshot` | Take a picture of the screen and show it to the model; asks every time |
@@ -361,7 +361,7 @@ api_key_env = "ACME_VLLM_KEY"
 use = [{ voice = "diana" }, { voice = "nova" }]
 
 [agents]
-max_runs = 256                                # agents at once; more are refused as busy
+most_agents_at_once = 256                     # more are refused as busy, never slowed down
 
 [memory]
 store = "sqlite"                              # sqlite, postgres or none

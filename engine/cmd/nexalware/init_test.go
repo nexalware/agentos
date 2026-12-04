@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/dotenv"
 	"github.com/nexalware/agentos/engine/internal/kernel"
+	"github.com/nexalware/agentos/engine/internal/modules/agents"
+	"github.com/nexalware/agentos/engine/internal/modules/memory"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 	"github.com/nexalware/agentos/engine/internal/modules/tools"
 	"github.com/nexalware/agentos/engine/internal/termui"
@@ -101,11 +104,71 @@ func TestSettingsFileChangesNothingUntilEdited(t *testing.T) {
 func TestSettingsLinesWorkWhenUncommented(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nexalware.toml")
 	edited := strings.NewReplacer("# timeout_seconds = 60", "timeout_seconds = 90",
-		"# ollama_auto_pull = false", "ollama_auto_pull = true", "# max_runs = 256", "max_runs = 10").Replace(settingsTemplate)
+		"# download_missing_ollama_models = false", "download_missing_ollama_models = true",
+		"# most_agents_at_once = 256", "most_agents_at_once = 10").Replace(settingsTemplate)
 	os.WriteFile(path, []byte(edited), 0o644)
 	cfg, err := resolveModels(path, func(string) string { return "" })
 	if err != nil || cfg.Timeout.Seconds() != 90 || !cfg.OllamaAutoPull {
 		t.Fatalf("cfg=%+v err=%v", cfg, err)
+	}
+}
+
+func TestEverySettingInTheFileIsKnown(t *testing.T) {
+	var lines []string
+	example, on := false, 0
+	setting := regexp.MustCompile(`^# [a-z_]+ = `)
+	for _, line := range strings.Split(settingsTemplate, "\n") {
+		switch {
+		case strings.HasPrefix(line, "# ["):
+			example = true
+		case strings.TrimSpace(line) == "":
+			example = false
+		case !example && setting.MatchString(line):
+			line = strings.TrimPrefix(line, "# ")
+			on++
+		}
+		lines = append(lines, line)
+	}
+	path := filepath.Join(t.TempDir(), "nexalware.toml")
+	os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644)
+	if _, err := kernel.ReadSettings(kernel.Files{Config: path}, append([]kernel.Module{models.NewModule()}, otherModules()...)); err != nil {
+		t.Fatalf("with every setting on: %v", err)
+	}
+	if on < 20 {
+		t.Fatalf("only %d settings were turned on", on)
+	}
+}
+
+func TestOldSettingNamesStillWork(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nexalware.toml")
+	os.WriteFile(path, []byte("[models]\nollama_auto_pull = true\ncircuit_failure_threshold = 7\n"+
+		"[[models.chat]]\nmodel = \"ollama/qwen3:8b\"\ntier = \"small\"\n[agents]\nmax_runs = 3\n[memory]\nurl_env = \"DB\"\n"), 0o644)
+	modules := append([]kernel.Module{models.NewModule()}, otherModules()...)
+	snap, err := kernel.ReadSettings(kernel.Files{Config: path}, modules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := snap.Section("models").(*models.Settings)
+	if !m.OllamaAutoPull || m.FailureThreshold != 7 || len(m.Chat) != 1 {
+		t.Errorf("models = %+v", m)
+	}
+	if got := snap.Section("agents").(*agents.Settings).MaxRuns; got != 3 {
+		t.Errorf("most_agents_at_once = %d", got)
+	}
+	if got := snap.Section("memory").(*memory.Settings).URLEnv; got != "DB" {
+		t.Errorf("database_address_in_env = %q", got)
+	}
+	notes := strings.Join(snap.Renamed, "\n")
+	for _, want := range []string{"models.ollama_auto_pull is now called models.download_missing_ollama_models",
+		"agents.max_runs is now called agents.most_agents_at_once", "memory.url_env is now called memory.database_address_in_env"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes lack %q:\n%s", want, notes)
+		}
+	}
+
+	os.WriteFile(path, []byte("[agents]\nmax_runs = 3\nmost_agents_at_once = 4\n"), 0o644)
+	if _, err := kernel.ReadSettings(kernel.Files{Config: path}, modules); err == nil || !strings.Contains(err.Error(), "keep only most_agents_at_once") {
+		t.Errorf("both names: %v", err)
 	}
 }
 

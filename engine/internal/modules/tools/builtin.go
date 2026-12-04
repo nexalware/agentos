@@ -58,7 +58,7 @@ var builders = map[string]builder{
 	"mouse_and_keyboard": buildMouse,
 }
 
-// computerParts are the parts of toolbox.computer, by the name leave_out uses.
+// computerParts are the parts of toolbox.computer, by the name never_use_these_tools uses.
 var computerParts = []string{"terminal", "files", "screenshot", "record_screen", "clipboard", "open", "notify", "mouse_and_keyboard",
 	"web_fetch", "web_search", "read_site", "clock"}
 
@@ -75,26 +75,26 @@ func computerPart(tool string) string {
 
 // buildComputer makes everything an agent needs to use this computer: commands, files, the screen,
 // recordings, clipboard, apps, notifications, mouse and keyboard, the web and the clock, without the
-// parts in leave_out.
+// parts in never_use_these_tools.
 func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error) {
 	var all map[string]json.RawMessage
 	if err := json.Unmarshal(settings, &all); err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	var leave []string
-	if raw, ok := all["leave_out"]; ok {
+	if raw, ok := all["never_use_these_tools"]; ok {
 		if err := json.Unmarshal(raw, &leave); err != nil {
-			return nil, errors.New("leave_out must be a list of names, e.g. [\"clipboard\", \"screenshot\"]")
+			return nil, errors.New("never_use_these_tools must be a list of names, e.g. [\"clipboard\", \"screenshot\"]")
 		}
-		delete(all, "leave_out")
+		delete(all, "never_use_these_tools")
 	}
 	for _, name := range leave {
 		if !slices.Contains(computerParts, name) {
-			return nil, fmt.Errorf("leave_out: there is no part %q; use any of %v", name, computerParts)
+			return nil, fmt.Errorf("never_use_these_tools: there is no part %q; use any of %v", name, computerParts)
 		}
 	}
 	if len(leave) == len(computerParts) {
-		return nil, errors.New("leave_out leaves nothing; add the parts you want one by one instead")
+		return nil, errors.New("never_use_these_tools leaves no tools; add the parts you want one by one instead")
 	}
 	rest, _ := json.Marshal(all)
 	kept := func(name string) bool { return !slices.Contains(leave, name) }
