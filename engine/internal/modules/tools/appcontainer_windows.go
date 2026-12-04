@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -348,6 +349,37 @@ func (t *terminal) containerArgs(args, writable []string, folder string, network
 	return append([]string{self}, args...), []string{containedEnv + "=" + mode}, nil
 }
 
+// engineJob holds the helpers the engine starts again, so they end when the engine does, even if it
+// is stopped or crashes; 0 when Windows would not make it.
+var engineJob = sync.OnceValue(func() windows.Handle {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 0
+	}
+	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)),
+		uint32(unsafe.Sizeof(limits))); err != nil {
+		_ = windows.CloseHandle(job)
+		return 0
+	}
+	return job
+})
+
+// endWithEngine ties a helper the engine started to the engine, so it ends when the engine does.
+func endWithEngine(p *os.Process) {
+	job := engineJob()
+	if job == 0 || p == nil {
+		return
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(p.Pid))
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(h)
+	_ = windows.AssignProcessToJobObject(job, h)
+}
+
 // longTemp makes a temporary folder and returns its long path.
 func longTemp() (string, error) {
 	dir, err := os.MkdirTemp("", "nexalware-sandbox-")
@@ -396,10 +428,16 @@ var containerProblem = sync.OnceValue(func() error {
 	cmd := exec.CommandContext(ctx, self, append(shellOf(), script)...)
 	cmd.Dir = allowed
 	cmd.Env = append(cleanEnvironment(), containedEnv+"=local")
-	out, runErr := cmd.CombinedOutput()
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("the sandbox check could not start: %w", err)
+	}
+	endWithEngine(cmd.Process)
+	runErr := cmd.Wait()
 	switch {
 	case !fileExists(filepath.Join(allowed, "ok.txt")):
-		return fmt.Errorf("a command in the sandbox could not write in its own folder (%v): %s", runErr, clip(string(out), 2000))
+		return fmt.Errorf("a command in the sandbox could not write in its own folder (%v): %s", runErr, clip(out.String(), 2000))
 	case fileExists(filepath.Join(other, "no.txt")):
 		return errors.New("a command in the sandbox could write outside its folders")
 	}
