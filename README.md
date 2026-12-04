@@ -47,7 +47,7 @@ nexalware agentos init            # set up this folder and start the engine
 
 **There is nothing else to install.** The engine is one Go program of about 13 MB, using around 10 MB of memory while it runs. There is no Docker, no database and no server to set up. It runs on macOS (Apple silicon and Intel), Linux (x86 and ARM, including a 64-bit Raspberry Pi) and Windows.
 
-> **Meet Alisa,** our first example. Talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/voice-assistant)
+> **Meet Alisa,** our first example. Talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/voice-assistant) Then [Alisa, the agent](examples/voice-assistant-agent): the same Alisa rebuilt as an agent that searches the web, looks at your screen, sets reminders and remembers you.
 
 > [!NOTE]
 > **Early preview (0.x).** The Python SDK is ready today. Names and settings may still change between previews; the [CHANGELOG](CHANGELOG.md) lists every change. The TypeScript and Go SDKs come next.
@@ -86,15 +86,14 @@ nexalware agentos init            # set up this folder and start the engine
 | **Memory** | Conversations remembered per thread in SQLite, Postgres or not at all; delete one on request | Ready |
 | **Approvals and action log** | Tools that ask a person first, amount limits, a log of every sensitive call and its outcome | Ready |
 | **Teams and helpers** | Agents used as tools by other agents; helpers that split big tasks | Ready |
-| **Built-in tools** | `toolbox.computer`: terminal, files, screen, clipboard, web search and reading, mouse and keyboard, with sandboxes on every system | Next release (0.2.0a2) |
-| **MCP servers** | Any MCP server in one line, tools chosen by name, every tool asking first, signing in with an account (OAuth), nothing downloaded by itself | Next release (0.2.0a2) |
+| **Built-in tools** | `toolbox.computer`: terminal, files, screen, clipboard, web search and reading, mouse and keyboard, with sandboxes on every system | Ready (0.2.0a2) |
+| **MCP servers** | Any MCP server in one line, tools chosen by name, every tool asking first, signing in with an account (OAuth), nothing downloaded by itself | Ready (0.2.0a2) |
 | **Model drivers** | Add any model with a small program in any language; driver kit and checker | Ready |
-| **Tool drivers** | Tools written in any language, used from every SDK, following the owner's rules | Next release (0.2.0a2) |
+| **Tool drivers** | Tools written in any language, used from every SDK, following the owner's rules | Ready (0.2.0a2) |
 | **Embedding** | Run the whole engine inside a Go program | Ready |
 | **TypeScript and Go SDKs** | The same API in more languages | Planned |
 | **Workflows, agent-to-agent (A2A)** | Long-running steps that survive restarts; agents on other machines | Planned ([ADR 0006](docs/adr/0006-workflows.md), [ADR 0007](docs/adr/0007-agent-to-agent.md)) |
 
-"Next release" means built and tested on the main branch; it reaches PyPI as version 0.2.0a2.
 
 ## Quick start
 
@@ -457,7 +456,8 @@ Every example is a complete project you can run. New examples are added next to 
 | Example | What it shows |
 |---|---|
 | [Voice assistant (Alisa)](examples/voice-assistant) | An assistant you talk or type to, that can see: speech to text, images, chat with fallback, text to speech |
-| [Voice GitHub and Slack agent](examples/voice-github-slack-agent) | Wakes when you say "agent", pushes your code to GitHub, tells your Slack community, and asks for approval by voice: `toolbox.computer`, MCP servers and signing in (0.2.0a2) |
+| [Alisa, the agent](examples/voice-assistant-agent) | The same Alisa rebuilt as an agent: web search and pages, the clock, your screen, reminders as a Python tool, memory between visits, and approvals by voice or typing |
+| [Voice GitHub and Slack agent](examples/voice-github-slack-agent) | Wakes when you say "agent", pushes your code to GitHub, tells your Slack community, and asks for approval by voice: `toolbox.computer`, MCP servers and signing in |
 | [Embedded engine](engine/examples/embedded) | Running the engine inside a Go program |
 
 ## How it works

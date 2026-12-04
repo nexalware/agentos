@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.0a2] - 2026-12-04
+
+Everything since the first open-source release; 0.2.0a1 was an early preview of agents.
+
 ### Security
 - A sign-in is refused when the browser comes back with an `iss` that is not the sign-in service's own address, or without one when the service says it always sends it (RFC 9207). This stops a sign-in being swapped for one from another service.
 - Once an agent of a run has read the web, changes and commands in the starting folder ask first, since a page can hide instructions.
@@ -98,6 +102,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `toolbox.computer(leave_out=...)` is now `toolbox.computer(never_use_these_tools=...)`, the same name MCP servers use.
 
 ### Documentation
+- New example, [Alisa, the agent](examples/voice-assistant-agent): the voice assistant rebuilt as an agent with web search, the clock, screenshots, reminders as a Python tool, memory and approvals by voice or typing. The first Alisa stays as it was.
 - The README covers everything built so far: use cases, guides for models, voice, agents, teams, approvals, the toolbox and MCP servers, configuration, safety, a command-line reference and troubleshooting, with links to the website (nexalware.com/agentos) and the documentation (docs.nexalware.com).
 - CONTRIBUTING, SECURITY and the Code of Conduct are written out in full, and a new SUPPORT.md says where to get help. The issue form links the documentation and SUPPORT.md.
 - The SDK and engine READMEs no longer say only the models module exists, and `nexalware help` lists `run` and `mcp`.

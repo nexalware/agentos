@@ -18,7 +18,7 @@ Agent:   "Done. I pushed three commits to main and posted an update in announcem
           about the new commands test and voice approvals."
 ```
 
-> **Needs AgentOS 0.2.0a2**, the release with MCP servers. It is not out yet; this example is written against it.
+> **Needs AgentOS 0.2.0a2 or newer**, the release with MCP servers.
 
 ## What it shows
 

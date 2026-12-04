@@ -5,7 +5,8 @@ Complete projects built on Nexalware AgentOS. Each one runs on its own: open its
 | Example | Language | What it shows |
 |---|---|---|
 | [Voice assistant (Alisa)](voice-assistant) | Python | An assistant you talk or type to, that can see: speech to text, images, chat with fallback, text to speech |
-| [Voice GitHub and Slack agent](voice-github-slack-agent) | Python | A Siri-style agent that wakes when you say "agent", pushes your code with `toolbox.computer`, posts in Slack through MCP, and asks for approval by voice (needs 0.2.0a2) |
+| [Alisa, the agent](voice-assistant-agent) | Python | The same Alisa rebuilt as an agent: she searches the web, reads pages, tells the time anywhere, looks at your screen, sets reminders, remembers you, and asks before acting |
+| [Voice GitHub and Slack agent](voice-github-slack-agent) | Python | A Siri-style agent that wakes when you say "agent", pushes your code with `toolbox.computer`, posts in Slack through MCP, and asks for approval by voice |
 | [Embedded engine](../engine/examples/embedded) | Go | Running the engine inside a Go program |
 
 ## Running an example
