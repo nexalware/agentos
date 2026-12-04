@@ -54,7 +54,11 @@ func TestRecordingAsksAndStaysInItsFolders(t *testing.T) {
 	if !rec.AsksFirst || rec.Touches != "screen" {
 		t.Fatalf("record_screen = %+v", rec)
 	}
-	if needs, err := rec.Needs(json.RawMessage(`{"seconds":3,"save_as":"/etc/demo.mov"}`)); err == nil && len(needs) == 0 {
+	system := "/etc/demo.mov"
+	if runtime.GOOS == "windows" {
+		system = filepath.Join(os.Getenv("SystemRoot"), "demo.mov")
+	}
+	if needs, err := rec.Needs(json.RawMessage(args(map[string]any{"seconds": 3, "save_as": system}))); err == nil && len(needs) == 0 {
 		t.Error("recording into a system folder did not ask")
 	}
 	if os.Getenv("NEXALWARE_TEST_RECORD") == "" {

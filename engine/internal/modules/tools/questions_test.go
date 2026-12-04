@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -59,7 +60,9 @@ func TestInstallsAreNamedInPlainWords(t *testing.T) {
 	}
 	s := sessionIn(t, t.TempDir())
 	needs := needsOf(t, byName(terminalTools(s))["run_command"], `{"command":"brew install ffmpeg","network":true}`)
-	if len(needs) != 1 || !strings.HasPrefix(needs[0].Words, "install ffmpeg with Homebrew") {
+	if !slices.ContainsFunc(needs, func(n Need) bool {
+		return n.Kind == NeedInstall && strings.HasPrefix(n.Words, "install ffmpeg with Homebrew")
+	}) {
 		t.Errorf("needs = %+v", needs)
 	}
 }

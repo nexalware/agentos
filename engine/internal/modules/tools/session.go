@@ -402,17 +402,29 @@ func (s *Session) resolve(name string) (shown, real string) {
 }
 
 // tilde writes a path with the home folder as ~, so the person's account name is never sent to a model.
+// It also matches the path's resolved form, e.g. on Windows a short name such as C:\Users\RUNNER~1.
 func (s *Session) tilde(path string) string {
 	home, _ := os.UserHomeDir()
+	homes := []string{home, s.home}
 	for _, h := range []string{home, s.home} {
-		if h == "" {
-			continue
+		if h != "" {
+			if r, err := filepath.EvalSymlinks(h); err == nil {
+				homes = append(homes, r)
+			}
 		}
-		if path == h {
-			return "~"
-		}
-		if rel, err := filepath.Rel(h, path); err == nil && filepath.IsLocal(rel) {
-			return "~/" + filepath.ToSlash(rel)
+	}
+	_, real := s.resolve(path)
+	for _, p := range []string{path, real} {
+		for _, h := range homes {
+			if h == "" {
+				continue
+			}
+			if p == h {
+				return "~"
+			}
+			if rel, err := filepath.Rel(h, p); err == nil && filepath.IsLocal(rel) {
+				return "~/" + filepath.ToSlash(rel)
+			}
 		}
 	}
 	return path

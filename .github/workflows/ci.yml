@@ -56,7 +56,7 @@ jobs:
       - run: go test ./...
 
   python:
-    name: Python SDK (${{ matrix.os }}, ${{ matrix.python }})
+    name: Python SDK (${{ matrix.os == 'ubuntu-latest' && matrix.python || format('{0}, {1}', matrix.os, matrix.python) }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

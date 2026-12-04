@@ -290,8 +290,8 @@ func TestWindowsCommandsRunInTheSandbox(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows only")
 	}
-	if os.Getenv("CI") != "" && !containerWorks() {
-		t.Fatal("the AppContainer sandbox does not work on this Windows")
+	if err := containerProblem(); os.Getenv("CI") != "" && err != nil {
+		t.Fatalf("the AppContainer sandbox does not work on this Windows: %v", err)
 	}
 	tools, project, s := sandboxed(t)
 	if s.boxed() != appContainer {

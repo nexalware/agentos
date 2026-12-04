@@ -171,7 +171,8 @@ func TestDeletingAsksAndGoesToTheTrash(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(project, "old")); err == nil {
 		t.Error("the folder is still there")
 	}
-	trashed := filepath.Join(s.trash, filepath.ToSlash(realPath(t, project)), "old", "a.txt")
+	kept := realPath(t, project)
+	trashed := filepath.Join(s.trash, strings.TrimPrefix(kept, filepath.VolumeName(kept)), "old", "a.txt")
 	if content, err := os.ReadFile(trashed); err != nil || string(content) != "old" {
 		t.Errorf("the trash holds %q, %v", content, err)
 	}
@@ -398,7 +399,7 @@ func TestSessionsAndAskSettings(t *testing.T) {
 	if s, err := m.Open(home, "worker"); err != nil || s.free {
 		t.Errorf("the home folder is free to change: %v", err)
 	}
-	if s, err := m.Open(string(filepath.Separator), "worker"); err != nil || s.free {
+	if s, err := m.Open(filepath.VolumeName(home)+string(filepath.Separator), "worker"); err != nil || s.free {
 		t.Errorf("the whole disk is free to change: %v", err)
 	}
 	s := sessionIn(t, t.TempDir())

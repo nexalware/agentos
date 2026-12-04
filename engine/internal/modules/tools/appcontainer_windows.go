@@ -333,31 +333,42 @@ func (t *terminal) containerArgs(args, writable []string, folder string, network
 
 // containerWorks checks once that a command in the AppContainer runs, can write where it was let,
 // and cannot write anywhere else.
-var containerWorks = sync.OnceValue(func() bool {
+func containerWorks() bool {
+	return containerProblem() == nil
+}
+
+// containerProblem is why the AppContainer sandbox does not work here, checked once; nil when it works.
+var containerProblem = sync.OnceValue(func() error {
 	if _, err := containerSID(); err != nil {
-		return false
+		return err
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return false
+		return fmt.Errorf("the engine's own program could not be found: %w", err)
 	}
 	allowed, err := os.MkdirTemp("", "nexalware-sandbox-")
 	if err != nil {
-		return false
+		return err
 	}
 	defer os.RemoveAll(allowed)
 	other, err := os.MkdirTemp("", "nexalware-sandbox-")
 	if err != nil {
-		return false
+		return err
 	}
 	defer os.RemoveAll(other)
-	if setAccess(allowed, allAccess, windows.GRANT_ACCESS) != nil {
-		return false
+	if err := setAccess(allowed, allAccess, windows.GRANT_ACCESS); err != nil {
+		return fmt.Errorf("the sandbox could not be let into a folder: %w", err)
 	}
 	script := "Set-Content -Path ok.txt -Value ok; Set-Content -Path '" + filepath.Join(other, "no.txt") + "' -Value no"
 	cmd := exec.Command(self, append(shellOf(), script)...)
 	cmd.Dir = allowed
 	cmd.Env = append(cleanEnvironment(), containedEnv+"=local")
-	_ = cmd.Run()
-	return fileExists(filepath.Join(allowed, "ok.txt")) && !fileExists(filepath.Join(other, "no.txt"))
+	out, runErr := cmd.CombinedOutput()
+	switch {
+	case !fileExists(filepath.Join(allowed, "ok.txt")):
+		return fmt.Errorf("a command in the sandbox could not write in its own folder (%v): %s", runErr, clip(string(out), 2000))
+	case fileExists(filepath.Join(other, "no.txt")):
+		return errors.New("a command in the sandbox could write outside its folders")
+	}
+	return nil
 })

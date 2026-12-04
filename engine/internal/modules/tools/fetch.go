@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -215,16 +216,25 @@ func getPage(ctx context.Context, client *http.Client, address string) (fetched,
 	return out, nil
 }
 
-// pdfText reads a PDF's text with pdftotext, which comes with Poppler.
+// pdfText reads a PDF's text with pdftotext, from Poppler or Xpdf, through a temporary file, since
+// not every pdftotext reads from its input.
 func pdfText(ctx context.Context, body []byte) (string, error) {
 	program, err := exec.LookPath("pdftotext")
 	if err != nil {
 		return "", needsProgram("poppler")
 	}
+	file, err := os.CreateTemp("", "nexalware-*.pdf")
+	if err != nil {
+		return "", errors.New("the PDF could not be saved to read it")
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(body)
+	if closeErr := file.Close(); err != nil || closeErr != nil {
+		return "", errors.New("the PDF could not be saved to read it")
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, program, "-layout", "-enc", "UTF-8", "-", "-")
-	cmd.Stdin = bytes.NewReader(body)
+	cmd := exec.CommandContext(ctx, program, "-layout", "-enc", "UTF-8", file.Name(), "-")
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {

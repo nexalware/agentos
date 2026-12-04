@@ -37,8 +37,12 @@ func TestOpenOpensOnlyFilesLinksAndApps(t *testing.T) {
 	write(t, filepath.Join(dir, "report.pdf"), "%PDF")
 	write(t, filepath.Join(dir, "run.sh"), "echo hi")
 	write(t, filepath.Join(dir, ".env"), "KEY=1")
-	write(t, filepath.Join(dir, "tool"), "binary")
-	_ = os.Chmod(filepath.Join(dir, "tool"), 0o755)
+	program := "tool"
+	if runtime.GOOS == "windows" {
+		program = "tool.exe"
+	}
+	write(t, filepath.Join(dir, program), "binary")
+	_ = os.Chmod(filepath.Join(dir, program), 0o755)
 	d := &desktop{s: sessionIn(t, dir)}
 	target := func(v map[string]any) ([]string, []Need, error) { return d.target(json.RawMessage(args(v))) }
 
@@ -52,7 +56,7 @@ func TestOpenOpensOnlyFilesLinksAndApps(t *testing.T) {
 		args(map[string]any{"link": "file:///etc/passwd"}):                "only http",
 		args(map[string]any{"link": "vscode://open?x"}):                   "only http",
 		args(map[string]any{"path": "run.sh"}):                            "program or script",
-		args(map[string]any{"path": "tool"}):                              "program or script",
+		args(map[string]any{"path": program}):                             "program or script",
 		args(map[string]any{"path": "missing.txt"}):                       "does not exist",
 		args(map[string]any{"path": "nexalware.toml"}):                    "belongs to the engine",
 		args(map[string]any{"path": "report.pdf", "link": "https://a.b"}): "exactly one",
