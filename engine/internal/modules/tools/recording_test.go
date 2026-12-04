@@ -49,10 +49,14 @@ func TestARecordingGoesOnInTheBackgroundUntilStopped(t *testing.T) {
 		t.Errorf("a later task is not told about the recording: %s", about)
 	}
 	out, err = tools["stop_recording"].Run(context.Background(), json.RawMessage(`{}`))
-	if err != nil || !strings.Contains(out, `"saved":"`) || !strings.Contains(out, "demo.mov") {
+	video := "demo.mp4"
+	if runtime.GOOS == "darwin" {
+		video = "demo.mov"
+	}
+	if err != nil || !strings.Contains(out, `"saved":"`) || !strings.Contains(out, video) {
 		t.Fatalf("stop_recording = %s, %v", out, err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(s.start, "demo.mov")); string(got) != "video\n" {
+	if got, _ := os.ReadFile(filepath.Join(s.start, video)); string(got) != "video\n" {
 		t.Errorf("the video was not saved: %q", got)
 	}
 	if strings.Contains(s.Describe(), "rec-1") {
