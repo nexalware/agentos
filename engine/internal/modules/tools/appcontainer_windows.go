@@ -244,10 +244,17 @@ func setAccess(path string, mask windows.ACCESS_MASK, mode windows.ACCESS_MODE) 
 
 // letPassThrough lets the AppContainer walk through every folder above path to reach it, as
 // Windows checks each folder on the way: it may not list, open or change anything in them, and the
-// permission is not passed down to what they hold. Folders the person may not change, such as C:\
-// and C:\Users, already let AppContainers through, so they are skipped.
+// permission is not passed down to what they hold. Only folders in the person's home folder, and the
+// home folder itself, are changed: C:\ and C:\Users already let AppContainers through.
 func letPassThrough(path string) {
-	for dir := filepath.Dir(path); dir != path; path, dir = dir, filepath.Dir(dir) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return
+	}
+	if long, err := filepath.EvalSymlinks(home); err == nil {
+		home = long
+	}
+	for dir := filepath.Dir(path); dir != path && inside(home, dir); path, dir = dir, filepath.Dir(dir) {
 		_ = setAccessOn(dir, passThrough, windows.GRANT_ACCESS, false)
 	}
 }
@@ -290,11 +297,39 @@ func setAccessOn(path string, mask windows.ACCESS_MASK, mode windows.ACCESS_MODE
 	if err != nil {
 		return err
 	}
-	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil); err != nil {
+	if inherit {
+		if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil); err != nil {
+			return err
+		}
+	} else if err := setOwnDACL(path, acl); err != nil {
 		return err
 	}
 	grantedThisStart[key] = true
 	return nil
+}
+
+// setOwnDACL sets the permissions of one file or folder alone. SetNamedSecurityInfo would also go
+// through everything inside a folder to update what it passes down, which on a home folder takes
+// minutes and touches every file in it.
+func setOwnDACL(path string, acl *windows.ACL) error {
+	sd, err := windows.NewSecurityDescriptor()
+	if err != nil {
+		return err
+	}
+	if err := sd.SetDACL(acl, true, false); err != nil {
+		return err
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	h, err := windows.CreateFile(name, windows.WRITE_DAC|windows.READ_CONTROL, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
+	return windows.SetKernelObjectSecurity(h, windows.DACL_SECURITY_INFORMATION, sd)
 }
 
 // hasRule reports whether a DACL already gives or denies the AppContainer this access explicitly.
