@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -157,6 +159,54 @@ func TestChangesAskAfterTheWebWasRead(t *testing.T) {
 	s.Grant(needs)
 	if len(s.Missing(needsOf(t, write, `{"path":"b.txt","content":"x"}`))) != 0 {
 		t.Error("a yes for the task did not cover later changes")
+	}
+}
+
+func TestWhatWasAllowedBeforeTheWebAsksAgain(t *testing.T) {
+	dir := t.TempDir()
+	m := NewModule()
+	m.dataDir = filepath.Join(t.TempDir(), ".nexalware")
+	_, real := (&Session{}).resolve(dir)
+	if err := WriteSaved(m.dataDir, []Saved{{Agent: "worker", Kind: NeedDelete, Place: real, Words: "delete files in it"}}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := m.Open(dir, "worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.temp = nil
+	t.Cleanup(s.Close)
+	write(t, filepath.Join(dir, "a.txt"), "x")
+	write(t, filepath.Join(dir, "b.txt"), "x")
+	remove := byName(fileTools(s))["delete"]
+	if missing := s.Missing(needsOf(t, remove, `{"path":"a.txt"}`)); len(missing) != 0 {
+		t.Fatalf("an always answer did not hold before the web was read: %+v", missing)
+	}
+	_, other := s.resolve(t.TempDir())
+	s.Grant([]Need{{Kind: NeedNetwork, Place: "internet"}, {Kind: NeedChange, Place: other}})
+	if !s.networkAllowed() || !slices.Contains(s.changeFolders(), other) {
+		t.Fatal("the internet and another folder were not allowed for the task")
+	}
+	s.markWeb()
+	missing := s.Missing(needsOf(t, remove, `{"path":"a.txt"}`))
+	if len(missing) != 1 || !missing[0].AfterWeb || !strings.Contains(missing[0].Words, "read the web since") {
+		t.Fatalf("an always answer from before the web did not ask again: %+v", missing)
+	}
+	if CanSave(missing) {
+		t.Error("a question asked because of the web can be answered always")
+	}
+	if s.networkAllowed() {
+		t.Error("commands kept the internet allowed before the web was read")
+	}
+	if slices.Contains(s.changeFolders(), other) {
+		t.Error("commands may still change a folder allowed before the web was read")
+	}
+	if needs := needsOf(t, byName(fileTools(s))["write_file"], `{"path":"c.txt","content":"x"}`); CanSave(needs) {
+		t.Errorf("changing the starting folder after the web can be answered always: %+v", needs)
+	}
+	s.Grant(missing)
+	if missing := s.Missing(needsOf(t, remove, `{"path":"b.txt"}`)); len(missing) != 0 {
+		t.Errorf("a yes after the web did not cover the rest of the task: %+v", missing)
 	}
 }
 

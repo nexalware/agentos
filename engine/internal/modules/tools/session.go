@@ -37,10 +37,25 @@ const (
 //	Kind: One of the Need kinds.
 //	Place: The real folder it is about, or the program for NeedCommand; empty for NeedNetwork and NeedInstall.
 //	Words: What the person is asked to allow, in plain words, e.g. "change files in ~/Videos".
+//	AfterWeb: It is asked because an agent of the run read the web; it can be allowed for the rest of
+//	  the run, never always, since an "always" answer stops counting once the web is read.
 type Need struct {
-	Kind  string
-	Place string
-	Words string
+	Kind     string
+	Place    string
+	Words    string
+	AfterWeb bool
+}
+
+// grant is one thing the person allowed for the rest of the run, or always.
+//
+// Fields:
+//
+//	place: The folder it covers, with the folders inside, or the program or "internet".
+//	afterWeb: It was allowed after an agent of the run read the web. Once the web is read, only these
+//	  count: a page can hide instructions, so what was allowed before, in this run or always, asks again.
+type grant struct {
+	place    string
+	afterWeb bool
 }
 
 // everyTime reports whether a need is asked about on every call, never allowed for the rest of a run.
@@ -104,11 +119,11 @@ func systemFolders() []string {
 //	agent: The name of the program's agent, which "always" answers are saved for.
 //	saved: Held while the saved "always" answers are changed.
 //	granted: What the person allowed for the rest of the run or always, by kind; folders cover the
-//	  folders inside.
+//	  folders inside. After the web is read, only what was allowed after it counts.
 //	jobs: Background commands, stopped when the run ends.
 //	refusedOS: What the operating system said no to in this run, so it is not asked again.
-//	readWeb: An agent of the run read the web, so changes in the starting folder ask first: pages can
-//	  hide instructions.
+//	readWeb: An agent of the run read the web, so changes in the starting folder ask first, and so does
+//	  everything allowed before it was read: pages can hide instructions.
 //	lastShot: The size of the last screenshot the model saw, so clicks land where it pointed.
 //	limit, limited: The only folders agents of the run may use, when limited: what every list, the
 //	  owner's and each tool's can_only_use, has in common.
@@ -134,7 +149,7 @@ type Session struct {
 
 	mu      sync.Mutex
 	locks   map[string]*sync.Mutex
-	granted map[string][]string
+	granted map[string][]grant
 	jobs    map[string]*job
 	jobSeq  int
 	closed  bool
@@ -205,7 +220,7 @@ func (m *Module) Open(folder, agent string) (*Session, error) {
 		return nil, fmt.Errorf("%s is not a folder", folder)
 	}
 	s := &Session{start: real, shown: filepath.Clean(folder), engine: m.dataDir,
-		changes: semaphore.NewWeighted(everyChange), agent: agent, saved: &m.saved, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}, refusedOS: map[string]bool{}}
+		changes: semaphore.NewWeighted(everyChange), agent: agent, saved: &m.saved, granted: map[string][]grant{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}, refusedOS: map[string]bool{}}
 	s.box.Store(m.box.Load())
 	s.module = m
 	if home, err := os.UserHomeDir(); err == nil {
@@ -236,7 +251,7 @@ func (m *Module) Open(folder, agent string) (*Session, error) {
 		}
 		for _, v := range saved {
 			if v.Agent == agent && CanSave([]Need{{Kind: v.Kind}}) {
-				s.granted[v.Kind] = append(s.granted[v.Kind], v.Place)
+				s.granted[v.Kind] = append(s.granted[v.Kind], grant{place: v.Place})
 			}
 		}
 	}
@@ -265,15 +280,21 @@ func (s *Session) Start() string {
 	return s.tilde(s.shown)
 }
 
-// Missing returns the needs the person has not allowed for the rest of the run.
+// Missing returns the needs the person has not allowed for the rest of the run. A need allowed only
+// before an agent of the run read the web is returned too, saying so.
 func (s *Session) Missing(needs []Need) []Need {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var missing []Need
 	for _, n := range needs {
-		if n.everyTime() || !s.covered(n) {
-			missing = append(missing, n)
+		if !n.everyTime() && s.covered(n) {
+			continue
 		}
+		if !n.everyTime() && !n.AfterWeb && s.readWeb && s.coveredBefore(n) {
+			n.AfterWeb = true
+			n.Words += " (allowed earlier, but it has read the web since, so this asks again)"
+		}
+		missing = append(missing, n)
 	}
 	return missing
 }
@@ -284,33 +305,46 @@ func (s *Session) Grant(needs []Need) {
 	defer s.mu.Unlock()
 	for _, n := range needs {
 		if !n.everyTime() && !s.covered(n) {
-			s.granted[n.Kind] = append(s.granted[n.Kind], n.Place)
+			s.granted[n.Kind] = append(s.granted[n.Kind], grant{place: n.Place, afterWeb: s.readWeb})
 		}
 	}
 }
 
-// covered reports whether a need was allowed for the rest of the run; s.mu is held.
-func (s *Session) covered(n Need) bool {
-	for _, place := range s.granted[n.Kind] {
-		switch n.Kind {
-		case NeedChange, NeedDelete:
-			if inside(place, n.Place) {
-				return true
-			}
-		default:
-			if place == n.Place {
-				return true
-			}
+// allowedNow lists the places allowed for kind that count now: all of them, or once the web was read,
+// only those allowed after it; s.mu is held.
+func (s *Session) allowedNow(kind string) []string {
+	var places []string
+	for _, g := range s.granted[kind] {
+		if !s.readWeb || g.afterWeb {
+			places = append(places, g.place)
 		}
 	}
-	return false
+	return places
+}
+
+// covers reports whether an allowed place covers a need.
+func covers(place string, n Need) bool {
+	if n.Kind == NeedChange || n.Kind == NeedDelete {
+		return inside(place, n.Place)
+	}
+	return place == n.Place
+}
+
+// covered reports whether a need is allowed for the rest of the run, as things stand now; s.mu is held.
+func (s *Session) covered(n Need) bool {
+	return slices.ContainsFunc(s.allowedNow(n.Kind), func(place string) bool { return covers(place, n) })
+}
+
+// coveredBefore reports whether a need was allowed before the web was read; s.mu is held.
+func (s *Session) coveredBefore(n Need) bool {
+	return slices.ContainsFunc(s.granted[n.Kind], func(g grant) bool { return !g.afterWeb && covers(g.place, n) })
 }
 
 // grantedFolder returns the folder allowed for kind that holds path, or "".
 func (s *Session) grantedFolder(kind, path string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, place := range s.granted[kind] {
+	for _, place := range s.allowedNow(kind) {
 		if inside(place, path) {
 			return place
 		}
@@ -328,14 +362,14 @@ func (s *Session) changeFolders() []string {
 		folders = append(folders, s.start)
 	}
 	folders = append(folders, s.temp...)
-	return append(folders, s.granted[NeedChange]...)
+	return append(folders, s.allowedNow(NeedChange)...)
 }
 
 // networkAllowed reports whether commands may use the internet for the rest of the run.
 func (s *Session) networkAllowed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.granted[NeedNetwork]) > 0
+	return len(s.allowedNow(NeedNetwork)) > 0
 }
 
 // resolve turns a path from the model into an absolute path as shown and the real path it leads to,
@@ -630,7 +664,7 @@ func (s *Session) webRead() bool {
 // afterWeb is the need to change the starting folder once the web was read; a yes for the task
 // covers every later change there.
 func (s *Session) afterWeb(verb string) Need {
-	return Need{Kind: NeedChange, Place: s.start, Words: verb + " (it has read the web, so changes here ask first)"}
+	return Need{Kind: NeedChange, Place: s.start, Words: verb + " (it has read the web, so changes here ask first)", AfterWeb: true}
 }
 
 // inside reports whether target is base or under it.

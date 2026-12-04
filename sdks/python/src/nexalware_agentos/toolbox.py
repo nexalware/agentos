@@ -168,7 +168,8 @@ Each file it makes, changes or deletes, and each command it runs, is shown to th
 happens (see ``Agent(notifier=...)``). Each command runs in a sandbox that keeps it inside its
 folders and off the internet until the person allows more: macOS's own, bubblewrap on Linux (the
 agent offers to install it), and an AppContainer on Windows; where none works, each command asks
-first. After the agent has read the web, changes in the starting folder ask first too. Deleted
+first. After the agent has read the web, changes in the starting folder ask first too, and so does
+anything allowed before, even "always" answers. Deleted
 files go to a trash folder in ``.nexalware/trash``. When a program is missing, the agent asks
 the person and installs it, or gives them simple steps and checks once they say they are done.
 """

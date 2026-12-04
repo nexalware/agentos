@@ -10,7 +10,7 @@ Everything since the first open-source release; 0.2.0a1 was an early preview of 
 
 ### Security
 - A sign-in is refused when the browser comes back with an `iss` that is not the sign-in service's own address, or without one when the service says it always sends it (RFC 9207). This stops a sign-in being swapped for one from another service.
-- Once an agent of a run has read the web, changes and commands in the starting folder ask first, since a page can hide instructions.
+- Once an agent of a run has read the web, changes and commands in the starting folder ask first, since a page can hide instructions. So does everything allowed before the web was read: "always" answers from earlier tasks and "yes for this task" answers, for changing and deleting files, commands and their use of the internet. A yes given after the web was read covers the rest of the task; such a question cannot be answered "always".
 - A run whose time ran out while it waited for a tool now always ends as out of time. Before, it could sometimes take one more step and end as completed.
 - Errors about a tool's arguments no longer show the engine's folder, which could hold the person's account name.
 - A no from the approver is remembered for the whole run, helpers and agents used as tools included: the same call is refused without asking again, and the model is told to stop and tell the user. `Approval(False, for_run=True)` refuses the whole tool for the run. Calls are compared with their arguments in a canonical form, so spacing or key order cannot get around a no or the repeat check.
