@@ -4,6 +4,17 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.0a4] - 2026-12-04
+
+### Added
+- In a conversation, **Shift+Enter** starts a new line and **Enter** sends. Option+Enter (Mac), Alt+Enter and a `\` before Enter also start a new line in every terminal. Pasted text arrives as one message instead of one message per line, and the up arrow brings back earlier messages. The SDK now depends on `prompt_toolkit` for this.
+- `/terminal-setup` in a conversation makes Shift+Enter work in the VS Code, Cursor and Windsurf terminals, which send the same key for Shift+Enter as for Enter. It shows the one keyboard shortcut it adds and asks first; a shortcuts file with comments is never rewritten, and the person is shown what to paste instead.
+
+### Changed
+- When macOS keeps the Desktop, Documents or Downloads folder or iCloud Drive private, the agent no longer gets a vague "not allowed" and guesses at a reason. The engine checks that macOS is the one refusing, opens System Settings at Files and Folders, tells the person which switch to turn on for their terminal app, and tells the model to explain this instead of trying again. The computer description given to the model names these folders too.
+- An approval question writes a long command once. Before, a command that also used the internet or came after reading the web was written in full in every reason, then again underneath. In the terminal, the question's first line shows the command's first line, with the whole command underneath.
+- "Ran …" lines show the command's first line and how many lines follow, instead of a whole script. In a conversation, commands and changed files appear as quiet steps under the agent's name, with at most 20 lines of each change.
+
 ## [0.2.0a3] - 2026-12-04
 
 ### Added

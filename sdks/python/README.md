@@ -1177,6 +1177,7 @@ In a conversation:
 - Answers are drawn with headings, lists, tables and coloured code.
 - The agent's steps show as they happen, and each answer ends with its model, steps and cost.
 - Questions use the approval box. With no `approver`, it asks in the terminal.
+- **Enter** sends. **Shift+Enter** starts a new line; in VS Code, Cursor or Windsurf, type `/terminal-setup` once to turn it on (until then use **Option+Enter** on a Mac, **Alt+Enter** elsewhere, or end the line with `\`). Pasted text arrives as one message, and the up arrow brings back earlier messages.
 - **Ctrl+C** stops an answer; `/new`, `/cost`, `/help` and `/exit` do what they say.
 - The conversation is forgotten when you leave, unless the agent has `memory=True`. Pass `thread="..."` to come back to it later.
 - With no person at a terminal (a server, a bot, a scheduled job), `run()` with no message stops at once with an error instead of waiting for typing that never comes.
