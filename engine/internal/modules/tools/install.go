@@ -138,7 +138,8 @@ func installTool(s *Session) Tool {
 		}
 	}
 	slices.Sort(names)
-	list, _ := json.Marshal(names)
+	schema, _ := json.Marshal(map[string]any{"type": "object", "required": []string{"program"}, "additionalProperties": false,
+		"properties": map[string]any{"program": map[string]any{"type": "string", "enum": names}}})
 	return Tool{Name: "install_program", Touches: "commands", Changes: true, Timeout: 15 * time.Minute,
 		Run: func(ctx context.Context, arguments json.RawMessage) (string, error) {
 			return installProgram(ctx, s, arg(arguments, "program"))
@@ -171,7 +172,7 @@ func installTool(s *Session) Tool {
 			"(screen recordings) or xdotool (mouse and keyboard on Linux). The person is asked first, and the computer asks for " +
 			"their password in its own window when it needs it; you never see it. If it cannot install, it returns steps to " +
 			"give the person: give them exactly, ask them to tell you when they are done, then call it again to check.",
-		Parameters: `{"type":"object","properties":{"program":{"type":"string","enum":` + string(list) + `}},"required":["program"],"additionalProperties":false}`,
+		Parameters: string(schema),
 	}
 }
 

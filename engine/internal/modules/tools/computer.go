@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -46,7 +45,7 @@ func learn() facts {
 	if time.Since(known.learned) < factsFor {
 		return known
 	}
-	f := facts{system: systemName(), chip: chipName(), shell: filepath.Base(shellOf()[0]), learned: time.Now()}
+	f := facts{system: systemName(), chip: chipName(), shell: shellName(), learned: time.Now()}
 	for _, p := range knownPrograms {
 		if _, err := exec.LookPath(p); err == nil {
 			f.programs = append(f.programs, p)

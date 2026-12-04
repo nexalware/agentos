@@ -24,6 +24,7 @@ const (
 	commandOutputChars = 40_000
 	jobBufferBytes     = 256 << 10
 	maxWriteFolders    = 8
+	outputGrace        = 2 * time.Second
 )
 
 // sandboxKind is how this computer keeps commands inside their folders.
@@ -135,6 +136,15 @@ func terminalTools(s *Session) []Tool {
 			Description: "Stops a command started with start_command and returns its last output.",
 			Parameters:  `{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":64}},"required":["id"],"additionalProperties":false}`},
 	}
+}
+
+// shellName names the shell commands run in for the model, with what it must know to write them.
+func shellName() string {
+	if runtime.GOOS == "windows" {
+		return "Windows PowerShell 5.1 (join commands with ; since && and || do not work in it; " +
+			"write text files with Set-Content -Encoding utf8, since > writes UTF-16)"
+	}
+	return filepath.Base(shellOf()[0])
 }
 
 // shellOf picks the shell commands run in: the person's zsh or bash, PowerShell on Windows.
@@ -339,6 +349,7 @@ func (t *terminal) launch(ctx context.Context, arguments json.RawMessage) (*exec
 	cmd.Dir = folder
 	cmd.Env = append(cleanEnvironment(), extraEnv...)
 	cmd.Stdin = nil
+	cmd.WaitDelay = outputGrace
 	detach(cmd)
 	return cmd, c, nil
 }

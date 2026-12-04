@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -84,7 +85,10 @@ def test_secrets_ask_and_the_engines_files_stay_closed(engine: Engine, project: 
 
 def test_commands_run_on_this_computer(engine: Engine, project: Path) -> None:
     agent = Agent(MODEL, tools=[toolbox.terminal], approver=lambda _: True, engine=engine)
-    reply = agent.run(calls(("run_command", {"command": "echo made > made.txt && cat notes.md"})))
+    command = "echo made > made.txt && cat notes.md"
+    if os.name == "nt":
+        command = "Set-Content -Encoding ascii made.txt made; Get-Content notes.md"
+    reply = agent.run(calls(("run_command", {"command": command})))
     assert "Buy rice." in reply.text
     assert (project / "made.txt").read_text().strip() == "made"
 
@@ -97,7 +101,8 @@ def test_ask_settings(engine: Engine) -> None:
     with pytest.raises(ValueError):
         toolbox.files(ask="sometimes")  # type: ignore[arg-type]
     both = toolbox.computer(ask="everything")(can_only_use=Path("~/projects"))
-    assert dict(both.settings) == {"ask": "everything", "can_only_use": ["~/projects"]}
+    projects = os.fspath(Path("~/projects"))
+    assert dict(both.settings) == {"ask": "everything", "can_only_use": [projects]}
     assert dict(toolbox.files(can_only_use=["a", "b"]).settings) == {"can_only_use": ["a", "b"]}
     for empty in ([], [" "]):
         with pytest.raises(ValueError, match="at least one folder"):

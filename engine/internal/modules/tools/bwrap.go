@@ -20,14 +20,14 @@ func bwrapWorks() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return exec.CommandContext(ctx, program, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-		"--unshare-net", "--die-with-parent", "--", "true").Run() == nil
+		"--unshare-net", "--unshare-pid", "--die-with-parent", "--", "true").Run() == nil
 }
 
 // bwrap returns the bubblewrap command that runs a command on Linux with the same rules as on macOS:
 // the whole computer read-only, changes only in the writable folders, temporary folders and caches,
 // never the engine's files or keys, no reading of keys, and no internet unless allowed.
 func (t *terminal) bwrap(writable []string, network bool, folder string) []string {
-	args := []string{"bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--die-with-parent", "--new-session"}
+	args := []string{"bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--die-with-parent", "--new-session"}
 	home := t.s.home
 	if folders, limited := t.s.usable(); limited && home != "" && !slices.ContainsFunc(folders, func(f string) bool { return inside(f, home) }) {
 		args = append(args, "--tmpfs", home)

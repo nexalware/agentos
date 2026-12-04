@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -189,6 +190,18 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 	}
 	if profile, _ := (&terminal{s: s}).profile(nil, true); strings.Contains(profile, "(deny network-outbound)\n") {
 		t.Error("with network allowed the internet is still blocked")
+	}
+}
+
+func TestACommandWhoseChildLeftItsSessionStillStopsOnTime(t *testing.T) {
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("setsid is not on this computer")
+	}
+	tools, _, _ := sandboxed(t)
+	began := time.Now()
+	out, err := call(t, tools["run_command"], `{"command":"echo started; setsid sleep 20","timeout_seconds":1}`)
+	if err != nil || out["stopped"] == nil || time.Since(began) > 10*time.Second {
+		t.Errorf("a command whose child left its session = %v, %v after %s", out, err, time.Since(began))
 	}
 }
 
