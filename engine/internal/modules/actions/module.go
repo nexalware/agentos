@@ -239,6 +239,7 @@ var effectName = map[string]agentosv1.Effect{
 	"commands": agentosv1.Effect_EFFECT_COMMANDS,
 	"money":    agentosv1.Effect_EFFECT_MONEY,
 	"messages": agentosv1.Effect_EFFECT_MESSAGES,
+	"mcp":      agentosv1.Effect_EFFECT_MCP,
 }
 
 // EffectName names a protocol effect for storage, or "" for an unknown one.

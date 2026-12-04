@@ -43,7 +43,8 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 		return models.ToStatus(bad("%s", err.Error()))
 	}
 	defer session.Close()
-	sp, err := parseSpec(start.GetAgent(), box, session)
+	session.SetUser(start.GetLabels().GetUser(), start.GetUserSecrets())
+	sp, err := parseSpec(stream.Context(), start.GetAgent(), box, session)
 	if err != nil {
 		return models.ToStatus(err)
 	}

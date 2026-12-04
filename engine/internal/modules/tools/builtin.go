@@ -20,6 +20,7 @@ import (
 //	Touches: What the tool can touch, for the owner's rules; empty for nothing.
 //	Changes: The tool changes something, so each call is written to the action log.
 //	AsksFirst: The tool asks the approver before every call, whatever the owner's ask_first says.
+//	Asks: What the person is asked to allow when it asks first, in plain words.
 //	Needs: What one call needs the person to allow first, from its arguments, e.g. changing files in
 //	  another folder; nil when the tool never needs more than it has. An error refuses the call.
 //	Timeout: How long one call may take, when longer than the engine's usual limit.
@@ -32,6 +33,7 @@ type Tool struct {
 	Touches     string
 	Changes     bool
 	AsksFirst   bool
+	Asks        string
 	Needs       func(arguments json.RawMessage) ([]Need, error)
 	Timeout     time.Duration
 	Run         func(ctx context.Context, arguments json.RawMessage) (string, error)

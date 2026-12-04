@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -161,7 +162,7 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action, missing []t
 		ApprovalId: a.ID, RunId: r.id, Tool: t.def.Name, ArgumentsJson: a.Arguments,
 		TimeoutSeconds: r.spec.approvalTimeout.Seconds(), Summary: summary(t.def.Name, a.Arguments),
 		Repeat: a.Repeat, Amount: a.Amount, CanApproveForRun: !t.money() && !a.Repeat && !onlyEveryTime(missing), Agent: r.spec.name,
-		Asks: asks(missing), CanApproveAlways: !t.approval && !a.Repeat && r.s.session != nil && tools.CanSave(missing),
+		Asks: cmp.Or(asks(missing), t.asking), CanApproveAlways: !t.approval && !a.Repeat && r.s.session != nil && tools.CanSave(missing),
 	}
 	for _, name := range t.effects {
 		request.Effects = append(request.Effects, actions.ToProto(actions.Action{Effects: []string{name}}).GetEffects()...)

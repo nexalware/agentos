@@ -143,16 +143,16 @@ func TestAgentsThatUseTheComputerGetMoreRoom(t *testing.T) {
 	defer session.Close()
 	agent := agentSpec("worker")
 	agent.Tools = append(agent.Tools, builtin("terminal", nil))
-	sp, err := parseSpec(agent, box, session)
+	sp, err := parseSpec(t.Context(), agent, box, session)
 	if err != nil || sp.maxSteps != computerMaxSteps || sp.timeout != computerTimeout {
 		t.Errorf("terminal agent = %d steps, %s, %v", sp.maxSteps, sp.timeout, err)
 	}
 	five := int32(5)
 	agent.Limits = &agentosv1.AgentLimits{MaxSteps: &five}
-	if sp, _ := parseSpec(agent, box, session); sp.maxSteps != 5 {
+	if sp, _ := parseSpec(t.Context(), agent, box, session); sp.maxSteps != 5 {
 		t.Errorf("the developer's max_steps was replaced: %d", sp.maxSteps)
 	}
-	if sp, _ := parseSpec(agentSpec("talker"), box, session); sp.maxSteps != defaultMaxSteps {
+	if sp, _ := parseSpec(t.Context(), agentSpec("talker"), box, session); sp.maxSteps != defaultMaxSteps {
 		t.Errorf("an agent without the computer got %d steps", sp.maxSteps)
 	}
 }

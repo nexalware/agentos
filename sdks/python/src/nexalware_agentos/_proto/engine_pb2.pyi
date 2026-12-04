@@ -43,6 +43,7 @@ class Effect(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EFFECT_COMMANDS: _ClassVar[Effect]
     EFFECT_MONEY: _ClassVar[Effect]
     EFFECT_MESSAGES: _ClassVar[Effect]
+    EFFECT_MCP: _ClassVar[Effect]
 
 class ProgressKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -90,6 +91,7 @@ EFFECT_SCREEN: Effect
 EFFECT_COMMANDS: Effect
 EFFECT_MONEY: Effect
 EFFECT_MESSAGES: Effect
+EFFECT_MCP: Effect
 PROGRESS_KIND_UNSPECIFIED: ProgressKind
 PROGRESS_KIND_HELPER_STARTED: ProgressKind
 PROGRESS_KIND_HELPER_FINISHED: ProgressKind
@@ -566,16 +568,25 @@ class AddMessage(_message.Message):
     def __init__(self, message: _Optional[_Union[Message, _Mapping]] = ..., interrupt: _Optional[bool] = ...) -> None: ...
 
 class StartRun(_message.Message):
-    __slots__ = ("agent", "input", "labels", "folder")
+    __slots__ = ("agent", "input", "labels", "folder", "user_secrets")
+    class UserSecretsEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
     AGENT_FIELD_NUMBER: _ClassVar[int]
     INPUT_FIELD_NUMBER: _ClassVar[int]
     LABELS_FIELD_NUMBER: _ClassVar[int]
     FOLDER_FIELD_NUMBER: _ClassVar[int]
+    USER_SECRETS_FIELD_NUMBER: _ClassVar[int]
     agent: AgentSpec
     input: Message
     labels: CallLabels
     folder: str
-    def __init__(self, agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., input: _Optional[_Union[Message, _Mapping]] = ..., labels: _Optional[_Union[CallLabels, _Mapping]] = ..., folder: _Optional[str] = ...) -> None: ...
+    user_secrets: _containers.ScalarMap[str, str]
+    def __init__(self, agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., input: _Optional[_Union[Message, _Mapping]] = ..., labels: _Optional[_Union[CallLabels, _Mapping]] = ..., folder: _Optional[str] = ..., user_secrets: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class AgentSpec(_message.Message):
     __slots__ = ("name", "model", "instructions", "memory", "limits", "tools", "helpers")
@@ -608,7 +619,7 @@ class AgentLimits(_message.Message):
     def __init__(self, max_steps: _Optional[int] = ..., timeout_seconds: _Optional[float] = ..., max_cost_usd: _Optional[float] = ..., approval_timeout_seconds: _Optional[int] = ...) -> None: ...
 
 class ToolSpec(_message.Message):
-    __slots__ = ("name", "description", "parameters_json", "requires_approval", "effects", "function", "agent", "builtin", "limits")
+    __slots__ = ("name", "description", "parameters_json", "requires_approval", "effects", "function", "agent", "builtin", "mcp", "limits")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     PARAMETERS_JSON_FIELD_NUMBER: _ClassVar[int]
@@ -617,6 +628,7 @@ class ToolSpec(_message.Message):
     FUNCTION_FIELD_NUMBER: _ClassVar[int]
     AGENT_FIELD_NUMBER: _ClassVar[int]
     BUILTIN_FIELD_NUMBER: _ClassVar[int]
+    MCP_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
     name: str
     description: str
@@ -626,8 +638,9 @@ class ToolSpec(_message.Message):
     function: FunctionTool
     agent: AgentSpec
     builtin: BuiltinTool
+    mcp: McpServer
     limits: ToolLimits
-    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., requires_approval: _Optional[bool] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., function: _Optional[_Union[FunctionTool, _Mapping]] = ..., agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., builtin: _Optional[_Union[BuiltinTool, _Mapping]] = ..., limits: _Optional[_Union[ToolLimits, _Mapping]] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., requires_approval: _Optional[bool] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., function: _Optional[_Union[FunctionTool, _Mapping]] = ..., agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., builtin: _Optional[_Union[BuiltinTool, _Mapping]] = ..., mcp: _Optional[_Union[McpServer, _Mapping]] = ..., limits: _Optional[_Union[ToolLimits, _Mapping]] = ...) -> None: ...
 
 class ToolLimits(_message.Message):
     __slots__ = ("amount_argument", "max_amount", "max_total")
@@ -650,6 +663,48 @@ class BuiltinTool(_message.Message):
     name: str
     settings_json: str
     def __init__(self, name: _Optional[str] = ..., settings_json: _Optional[str] = ...) -> None: ...
+
+class McpServer(_message.Message):
+    __slots__ = ("start_command", "url", "secrets", "headers", "use_only_these_tools", "never_use_these_tools", "run_without_asking", "each_user_has_own_account", "download_if_missing", "seconds_per_call", "sign_in_app_id", "sign_in_app_secret")
+    class SecretsEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    class HeadersEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    START_COMMAND_FIELD_NUMBER: _ClassVar[int]
+    URL_FIELD_NUMBER: _ClassVar[int]
+    SECRETS_FIELD_NUMBER: _ClassVar[int]
+    HEADERS_FIELD_NUMBER: _ClassVar[int]
+    USE_ONLY_THESE_TOOLS_FIELD_NUMBER: _ClassVar[int]
+    NEVER_USE_THESE_TOOLS_FIELD_NUMBER: _ClassVar[int]
+    RUN_WITHOUT_ASKING_FIELD_NUMBER: _ClassVar[int]
+    EACH_USER_HAS_OWN_ACCOUNT_FIELD_NUMBER: _ClassVar[int]
+    DOWNLOAD_IF_MISSING_FIELD_NUMBER: _ClassVar[int]
+    SECONDS_PER_CALL_FIELD_NUMBER: _ClassVar[int]
+    SIGN_IN_APP_ID_FIELD_NUMBER: _ClassVar[int]
+    SIGN_IN_APP_SECRET_FIELD_NUMBER: _ClassVar[int]
+    start_command: _containers.RepeatedScalarFieldContainer[str]
+    url: str
+    secrets: _containers.ScalarMap[str, str]
+    headers: _containers.ScalarMap[str, str]
+    use_only_these_tools: _containers.RepeatedScalarFieldContainer[str]
+    never_use_these_tools: _containers.RepeatedScalarFieldContainer[str]
+    run_without_asking: _containers.RepeatedScalarFieldContainer[str]
+    each_user_has_own_account: bool
+    download_if_missing: bool
+    seconds_per_call: float
+    sign_in_app_id: str
+    sign_in_app_secret: str
+    def __init__(self, start_command: _Optional[_Iterable[str]] = ..., url: _Optional[str] = ..., secrets: _Optional[_Mapping[str, str]] = ..., headers: _Optional[_Mapping[str, str]] = ..., use_only_these_tools: _Optional[_Iterable[str]] = ..., never_use_these_tools: _Optional[_Iterable[str]] = ..., run_without_asking: _Optional[_Iterable[str]] = ..., each_user_has_own_account: _Optional[bool] = ..., download_if_missing: _Optional[bool] = ..., seconds_per_call: _Optional[float] = ..., sign_in_app_id: _Optional[str] = ..., sign_in_app_secret: _Optional[str] = ...) -> None: ...
 
 class ToolResult(_message.Message):
     __slots__ = ("call_id", "output_json", "error")

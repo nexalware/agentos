@@ -18,7 +18,7 @@ import (
 const moduleName = "tools"
 
 // Touches lists what a tool can touch; the owner's rules name these.
-var Touches = []string{"files", "network", "screen", "clipboard", "commands", "money", "messages"}
+var Touches = []string{"files", "network", "screen", "clipboard", "commands", "money", "messages", "mcp"}
 
 // defaultAskFirst is what asks first when the owner says nothing.
 var defaultAskFirst = []string{"screen", "clipboard", "money", "messages"}
@@ -67,12 +67,17 @@ type Policy struct {
 //	box: How this computer keeps commands inside their folders, a sandboxKind.
 //	scratch: Folders where agents may change anything; nil means the computer's temporary folders.
 //	saved: Held while the saved "always" answers are changed.
+//	pool: Open connections to MCP servers.
+//	env, log: How to read .env, and the module's logger, as the engine gave them.
 type Module struct {
 	policy  atomic.Pointer[Policy]
 	dataDir string
 	box     atomic.Int32
 	scratch *[]string
 	saved   sync.Mutex
+	pool    mcpPool
+	env     atomic.Value
+	log     atomic.Value
 }
 
 // NewModule creates the toolbox with the default rules.
@@ -122,6 +127,12 @@ func (m *Module) Reload(env kernel.Env) error {
 		return err
 	}
 	m.policy.Store(p)
+	if env.Getenv != nil {
+		m.env.Store(env.Getenv)
+	}
+	if env.Log != nil {
+		m.log.Store(env.Log)
+	}
 	return nil
 }
 
@@ -187,7 +198,8 @@ func (m *Module) Health() kernel.Health {
 	return kernel.Health{State: kernel.Ready}
 }
 
-// Stop has nothing to release.
+// Stop closes every MCP server it started or connected to.
 func (m *Module) Stop(context.Context) error {
+	m.pool.closeAll()
 	return nil
 }

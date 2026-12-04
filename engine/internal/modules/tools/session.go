@@ -141,6 +141,26 @@ type Session struct {
 	search    Searcher
 	readWeb   bool
 	lastShot  shot
+
+	user        string
+	userSecrets map[string]string
+}
+
+// SetUser names the run's user and the secrets given for this run only, for MCP servers.
+func (s *Session) SetUser(user string, secrets map[string]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.user, s.userSecrets = user, secrets
+}
+
+// account returns the run's user and their secrets for this run.
+func (s *Session) account() (string, map[string]string) {
+	if s == nil {
+		return "", nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.user, s.userSecrets
 }
 
 // Open starts a session for the program's agent in folder, the folder the program runs in; empty means

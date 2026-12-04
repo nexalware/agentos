@@ -1,6 +1,6 @@
 # ADR 0010: MCP servers
 
-**Status:** Accepted; nothing built yet
+**Status:** Accepted; step 1 built
 **Date:** 2026-12-04
 **Replaces:** section 3 and phase T3 of [ADR 0008](0008-built-in-tools-and-permissions.md)
 
@@ -143,6 +143,12 @@ Text and structured results are returned to the model as the tool's result, mark
 | 6 | Live tests with GitHub and Slack, then the voice example for real |
 
 Each step is tested, written up here under "As built" and committed on its own.
+
+**As built (step 1).** `internal/mcp` is a client with no engine dependencies. It speaks JSON-RPC 2.0 over two transports: a program's standard input and output (one JSON message per line, lines up to 32 MB), and Streamable HTTP (JSON or server-sent-event replies, `Mcp-Session-Id`, `MCP-Protocol-Version`, a `DELETE` on close). It asks for protocol version 2025-06-18 and accepts 2025-11-25, 2025-03-26 or 2024-11-05 back. `tools/list` is read page by page, at most 1000 tools; a call whose context ends sends `notifications/cancelled`; the server's `ping` is answered; `tools/list_changed` marks the list for reading again. Programs start in their own process group with only the variables they need (`PATH`, `HOME` and the like, plus their secrets), never the engine's own `.env`; closing them shuts standard input, then sends SIGTERM, then kills the group (`taskkill /T` on Windows). The last 64 KB of a program's error output is kept for messages. URLs must be `https`, or `http` only on the loopback address; redirects may not leave `https`. A 401 becomes `NeedsSignIn` with the server's `WWW-Authenticate` challenge, which step 4 uses; until then it explains that signing in is not built yet.
+
+In the tools module, `MCPServer` holds the settings as the proto `McpServer` (field 10 of `ToolSpec`) carries them, and `check()` explains every mistake in plain words. Keys come from `.env` through `secrets` (variable to `.env` name) or `headers` (`{NAME}` placeholders); with `each_user_has_own_account` they come only from the run's `user_secrets`, so one user's key never reaches another. A missing key gives numbered steps. Connections are pooled by a SHA-256 of the settings, folder, keys and user; a pool holds at most 64, closes the least recently used past that and any idle for 10 minutes, and starts a program again when it has died. A missing program (`npx`, `uvx`, `docker`, `python`) explains how to install it on this system; a missing package says to run `nexalware agentos mcp install` or set `download_if_missing`. The download guard of step 3 came early, since it decides how programs start: `npx --no` (or `--yes` when allowed), `uvx --offline`, `uv run --offline`, `docker run --pull=never`.
+
+Each tool reaches the model as `<server>__<tool>`, made of letters, digits, `_` and `-`, at most 64 characters and unique. `use_only_these_tools` and `never_use_these_tools` choose what is offered; every tool asks first unless it is in `run_without_asking`, and the question reads *"use delete_note on the notes server"*. MCP tools touch the new owner category `mcp` and are logged with the new effect `EFFECT_MCP`. Results are text (at most 100,000 characters), structured content, and pictures, which go to the model as in ADR 0009 step 4; a result marked as an error is an error. `StartRun.user_secrets` (field 5) and the run's user label reach the tools session, which builds the server's tools before the run starts. Tests cover a fake program and a fake HTTP server in both packages, and an agent run that asks, runs, hides a tool and logs the effect.
 
 ## Consequences
 
