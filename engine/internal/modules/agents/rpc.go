@@ -116,6 +116,9 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 		case <-time.After(sendGrace):
 		}
 	} else {
+		if store != nil {
+			r.saveStopped(ctx, store, err)
+		}
 		r.ended(kindAgent, "failed", reasonOf(ctx, err), false)
 	}
 	close(r.events)

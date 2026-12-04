@@ -114,7 +114,9 @@ _HINTS = {
     "upstream_rate_limited": "The model's provider is busy. Try again in a minute.",
     "upstream_unavailable": "The model's provider is down. Try again in a minute.",
     "upstream_auth_failed": "The provider refused the key. Check it in .env.",
+    "upstream_timeout": "The model took too long to answer, so the task stopped.",
 }
+CARRY_ON = 'What it did so far is kept. Type "carry on" to continue from there.'
 
 
 def has_terminal() -> bool:
@@ -502,6 +504,8 @@ class Conversation:
         hint = _HINTS.get(error.code, "")
         if isinstance(error, EngineUnavailableError):
             hint = "Start the engine with `nexalware agentos start`, then send your message again."
+        if self.remember and not isinstance(error, EngineUnavailableError):
+            hint = f"{hint} {CARRY_ON}".strip()
         self.screen.show(words)
         if hint:
             self.screen.show(Text(hint, style="dim"))
