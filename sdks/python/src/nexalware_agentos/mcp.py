@@ -233,6 +233,7 @@ def finish_sign_in(address: str, engine: Engine | None = None) -> str:
         state=query.get("state", [""])[0],
         code=query.get("code", [""])[0],
         error=query.get("error", [""])[0],
+        iss=query.get("iss", [""])[0],
     )
     got = (engine or default_engine()).call("FinishSignIn", request, pb.FinishSignInResponse, 60)
     return got.server
@@ -307,13 +308,16 @@ class MCP:
         never_use_these_tools: Never give the agent these; the model does not even see them.
         run_without_asking: These run without asking; every other tool asks first.
         each_user_has_own_account: Each user of your app uses their own account: keys come only
-            from that user's ``user_secrets`` (or, later, their own sign-in), never from ``.env``.
+            from that user's ``user_secrets`` or their own sign-in, never from ``.env``.
         download_if_missing: Let ``npx``, ``uvx`` and ``docker`` download what the command
             needs. Off by default: nothing is downloaded unless someone asks.
         seconds_per_call: How long one call may take; 60 by default, at most 900.
         sign_in_app_id: For services that do not let apps register themselves: the variable in
             ``.env`` with the id of the app you registered with them.
         sign_in_app_secret: The variable in ``.env`` with that app's secret.
+        sign_in_permissions: What signing in asks the person to allow, e.g. ``["repo"]`` for
+            GitHub or ``["channels:read", "chat:write"]`` for Slack (OAuth scopes). Ask only for
+            what your agent needs. Empty asks for what the server says it needs.
         engine: A specific engine; the local one by default.
 
     Raises:
@@ -336,6 +340,7 @@ class MCP:
         seconds_per_call: float | None = None,
         sign_in_app_id: str | None = None,
         sign_in_app_secret: str | None = None,
+        sign_in_permissions: Sequence[str] = (),
         engine: Engine | None = None,
     ) -> None:
         if not _NAME.match(name):
@@ -385,6 +390,21 @@ class MCP:
                 raise ToolDefinitionError(
                     f"{setting!r} must be the name of a variable in .env, not its value"
                 )
+        if isinstance(sign_in_permissions, str):
+            raise ToolDefinitionError(
+                f'sign_in_permissions must be a list, e.g. ["{sign_in_permissions}"]'
+            )
+        for permission in sign_in_permissions:
+            if not permission or any(c in permission for c in ' \t\n,"'):
+                raise ToolDefinitionError(
+                    f"sign_in_permissions: {permission!r} is not one permission; give each as"
+                    ' its own name, e.g. ["repo", "read:org"]'
+                )
+        if sign_in_permissions and not self.url:
+            raise ToolDefinitionError(
+                "sign_in_permissions are for servers on the internet that you sign in to"
+            )
+        self.sign_in_permissions = tuple(dict.fromkeys(sign_in_permissions))
         self.each_user_has_own_account = each_user_has_own_account
         self.download_if_missing = download_if_missing
         self.seconds_per_call = seconds_per_call
@@ -624,6 +644,7 @@ class MCP:
             download_if_missing=self.download_if_missing,
             sign_in_app_id=self.sign_in_app_id,
             sign_in_app_secret=self.sign_in_app_secret,
+            sign_in_permissions=list(self.sign_in_permissions),
         )
         if self.seconds_per_call is not None:
             spec.seconds_per_call = self.seconds_per_call

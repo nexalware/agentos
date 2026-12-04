@@ -29,6 +29,10 @@ const mcpUsage = `usage: nexalware agentos mcp <command>
 Name a server from mcp.json in this folder, or give it here:
   --url https://example.com/mcp [--header "Authorization: Bearer {TOKEN_NAME}"]
   -- npx @modelcontextprotocol/server-filesystem ~/notes   (with --secret VAR=NAME_IN_ENV)
+  --name github   a name for it, shown in sign-ins
+Signing in to services that do not let apps register themselves, such as GitHub and Slack:
+  --app-id GITHUB_APP_ID --app-secret GITHUB_APP_SECRET   (names of variables in .env)
+  --permission repo --permission read:org                 (what signing in asks for)
 Other settings: --file mcp.json  --user ada (servers where each user has their own account)
 
 Examples:
@@ -36,7 +40,8 @@ Examples:
   nexalware agentos mcp tools github
   nexalware agentos mcp tools --url https://api.githubcopilot.com/mcp/ --header "Authorization: Bearer {GITHUB_TOKEN}"
   nexalware agentos mcp install -- npx @modelcontextprotocol/server-filesystem ~/notes
-  nexalware agentos mcp sign-in --url https://api.githubcopilot.com/mcp/`
+  nexalware agentos mcp sign-in --name github --url https://api.githubcopilot.com/mcp/ \
+      --app-id GITHUB_APP_ID --app-secret GITHUB_APP_SECRET --permission repo`
 
 // mcpInspectTime is how long inspecting one server may take: starting it, then listing its tools.
 const mcpInspectTime = 2 * time.Minute
@@ -99,7 +104,11 @@ func chooseServers(name string, args []string, all bool) (mcpChoice, error) {
 	file := flags.String("file", "mcp.json", "the mcp.json file to read servers from")
 	url := flags.String("url", "", "a server on the internet")
 	user := flags.String("user", "", "whose account, for servers where each user has their own")
-	var headers, secrets pairs
+	serverName := flags.String("name", "server", "a name for the server given with --url or after --")
+	appID := flags.String("app-id", "", "for --url: the variable in .env with the id of your app registered with its sign-in service")
+	appSecret := flags.String("app-secret", "", "for --url: the variable in .env with that app's secret")
+	var headers, secrets, permissions pairs
+	flags.Var(&permissions, "permission", `for --url: one permission signing in asks for, e.g. "repo"; repeat for more`)
 	flags.Var(&headers, "header", `a header for --url, e.g. "Authorization: Bearer {TOKEN_NAME}"`)
 	flags.Var(&secrets, "secret", "a key for a program: VAR=NAME_IN_ENV")
 	var command []string
@@ -123,7 +132,8 @@ func chooseServers(name string, args []string, all bool) (mcpChoice, error) {
 		if len(named) > 0 {
 			return choice, errors.New("name a server from mcp.json, or give --url or a start command, not both")
 		}
-		server := tools.MCPServer{Name: "server", URL: *url, StartCommand: command}
+		server := tools.MCPServer{Name: *serverName, URL: *url, StartCommand: command, SignInAppID: *appID,
+			SignInAppSecret: *appSecret, SignInPermissions: permissions}
 		if *url != "" && len(command) > 0 {
 			return choice, errors.New("give either --url or a start command after --, not both")
 		}
@@ -149,8 +159,8 @@ func chooseServers(name string, args []string, all bool) (mcpChoice, error) {
 		}
 		choice.servers = []tools.MCPServer{server}
 		return choice, nil
-	case len(headers) > 0 || len(secrets) > 0:
-		return choice, errors.New("--header and --secret are for a server given with --url or after --; in mcp.json, write them in the file")
+	case len(headers) > 0 || len(secrets) > 0 || len(permissions) > 0 || *appID != "" || *appSecret != "":
+		return choice, errors.New("--header, --secret, --permission, --app-id and --app-secret are for a server given with --url or after --; in mcp.json, write them in the file")
 	}
 	inFile, err := tools.LoadMCPFile(*file)
 	if err != nil {
@@ -202,7 +212,7 @@ func mcpTarget(s tools.MCPServer, user string) *agentosv1.McpTarget {
 		StartCommand: s.StartCommand, Url: s.URL, Secrets: s.Secrets, Headers: s.Headers,
 		UseOnlyTheseTools: s.UseOnlyTheseTools, NeverUseTheseTools: s.NeverUseTheseTools, RunWithoutAsking: s.RunWithoutAsking,
 		EachUserHasOwnAccount: s.EachUserHasOwnAccount, DownloadIfMissing: s.DownloadIfMissing, SecondsPerCall: s.SecondsPerCall,
-		SignInAppId: s.SignInAppID, SignInAppSecret: s.SignInAppSecret,
+		SignInAppId: s.SignInAppID, SignInAppSecret: s.SignInAppSecret, SignInPermissions: s.SignInPermissions,
 	}}
 }
 

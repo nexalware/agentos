@@ -634,6 +634,8 @@ message BuiltinTool {
 //   seconds_per_call: How long one call may take; 0 means 60, at most 900.
 //   sign_in_app_id, sign_in_app_secret: Names of variables in .env holding an app registered
 //     with the server's sign-in service, for services that do not let apps register themselves.
+//   sign_in_permissions: What signing in asks the person to allow (OAuth scopes), e.g. "repo";
+//     empty asks for what the server says it needs.
 message McpServer {
   repeated string start_command = 1;
   string url = 2;
@@ -647,6 +649,7 @@ message McpServer {
   double seconds_per_call = 10;
   string sign_in_app_id = 11;
   string sign_in_app_secret = 12;
+  repeated string sign_in_permissions = 13;
 }
 
 // ToolResult answers one ToolCallRequested.
@@ -975,11 +978,12 @@ message SignInDone {
 }
 
 // FinishSignInRequest is what the sign-in service sent to the return address: its state and code,
-// or an error when the person said no.
+// or an error when the person said no, and iss, the service's own address, when it sends one.
 message FinishSignInRequest {
   string state = 1;
   string code = 2;
   string error = 3;
+  string iss = 4;
 }
 
 // FinishSignInResponse says who signed in to which server.

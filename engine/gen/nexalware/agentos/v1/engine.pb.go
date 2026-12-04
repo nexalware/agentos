@@ -3847,6 +3847,8 @@ func (x *BuiltinTool) GetSettingsJson() string {
 //	seconds_per_call: How long one call may take; 0 means 60, at most 900.
 //	sign_in_app_id, sign_in_app_secret: Names of variables in .env holding an app registered
 //	  with the server's sign-in service, for services that do not let apps register themselves.
+//	sign_in_permissions: What signing in asks the person to allow (OAuth scopes), e.g. "repo";
+//	  empty asks for what the server says it needs.
 type McpServer struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	StartCommand          []string               `protobuf:"bytes,1,rep,name=start_command,json=startCommand,proto3" json:"start_command,omitempty"`
@@ -3861,6 +3863,7 @@ type McpServer struct {
 	SecondsPerCall        float64                `protobuf:"fixed64,10,opt,name=seconds_per_call,json=secondsPerCall,proto3" json:"seconds_per_call,omitempty"`
 	SignInAppId           string                 `protobuf:"bytes,11,opt,name=sign_in_app_id,json=signInAppId,proto3" json:"sign_in_app_id,omitempty"`
 	SignInAppSecret       string                 `protobuf:"bytes,12,opt,name=sign_in_app_secret,json=signInAppSecret,proto3" json:"sign_in_app_secret,omitempty"`
+	SignInPermissions     []string               `protobuf:"bytes,13,rep,name=sign_in_permissions,json=signInPermissions,proto3" json:"sign_in_permissions,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -3977,6 +3980,13 @@ func (x *McpServer) GetSignInAppSecret() string {
 		return x.SignInAppSecret
 	}
 	return ""
+}
+
+func (x *McpServer) GetSignInPermissions() []string {
+	if x != nil {
+		return x.SignInPermissions
+	}
+	return nil
 }
 
 // ToolResult answers one ToolCallRequested.
@@ -5799,12 +5809,13 @@ func (x *SignInDone) GetAlready() bool {
 }
 
 // FinishSignInRequest is what the sign-in service sent to the return address: its state and code,
-// or an error when the person said no.
+// or an error when the person said no, and iss, the service's own address, when it sends one.
 type FinishSignInRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
 	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Iss           string                 `protobuf:"bytes,4,opt,name=iss,proto3" json:"iss,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5856,6 +5867,13 @@ func (x *FinishSignInRequest) GetCode() string {
 func (x *FinishSignInRequest) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *FinishSignInRequest) GetIss() string {
+	if x != nil {
+		return x.Iss
 	}
 	return ""
 }
@@ -6494,7 +6512,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\fFunctionTool\"F\n" +
 	"\vBuiltinTool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
-	"\rsettings_json\x18\x02 \x01(\tR\fsettingsJson\"\xc2\x05\n" +
+	"\rsettings_json\x18\x02 \x01(\tR\fsettingsJson\"\xf2\x05\n" +
 	"\tMcpServer\x12#\n" +
 	"\rstart_command\x18\x01 \x03(\tR\fstartCommand\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12F\n" +
@@ -6508,7 +6526,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x10seconds_per_call\x18\n" +
 	" \x01(\x01R\x0esecondsPerCall\x12#\n" +
 	"\x0esign_in_app_id\x18\v \x01(\tR\vsignInAppId\x12+\n" +
-	"\x12sign_in_app_secret\x18\f \x01(\tR\x0fsignInAppSecret\x1a:\n" +
+	"\x12sign_in_app_secret\x18\f \x01(\tR\x0fsignInAppSecret\x12.\n" +
+	"\x13sign_in_permissions\x18\r \x03(\tR\x11signInPermissions\x1a:\n" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
@@ -6661,11 +6680,12 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"SignInDone\x12\x16\n" +
 	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x18\n" +
-	"\aalready\x18\x03 \x01(\bR\aalready\"U\n" +
+	"\aalready\x18\x03 \x01(\bR\aalready\"g\n" +
 	"\x13FinishSignInRequest\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"B\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x10\n" +
+	"\x03iss\x18\x04 \x01(\tR\x03iss\"B\n" +
 	"\x14FinishSignInResponse\x12\x16\n" +
 	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\"\x14\n" +

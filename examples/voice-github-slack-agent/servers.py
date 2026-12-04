@@ -4,9 +4,13 @@ Both are servers on the internet (``url=``), so nothing is installed on this com
 first time the assistant uses one, the person signs in with their own GitHub or Slack account
 in the browser (see ``sign_in.py``); the engine keeps that sign-in, encrypted, and renews it.
 
-Every tool asks before it runs, except those in ``run_without_asking``: here, tools that only
-read. To see every tool a server offers, run
-``nexalware agentos mcp tools --url <the server's url>``, or call ``servers.github.tools()``.
+GitHub and Slack do not let apps register themselves, so you register one app with each, once,
+and put its id and secret in ``.env`` (the README has the steps). ``sign_in_permissions`` is
+all the person is asked to allow.
+
+Every tool asks before it runs, except those in ``run_without_asking``: here, GitHub tools that
+only read. Every Slack tool asks. To see every tool a server offers after signing in, run
+``nexalware agentos mcp tools github``, or call ``servers.github.tools()``.
 """
 
 import settings
@@ -29,20 +33,17 @@ github = MCP(
         "delete_file",
         "merge_pull_request",
     ],
+    sign_in_app_id="GITHUB_APP_ID",
+    sign_in_app_secret="GITHUB_APP_SECRET",
+    sign_in_permissions=["repo"],
 )
 
 slack = MCP(
     "slack",
     url=settings.SLACK_MCP_URL,
-    use_only_these_tools=[
-        "slack_list_channels",
-        "slack_get_channel_history",
-        "slack_post_message",
-    ],
-    run_without_asking=[
-        "slack_list_channels",
-        "slack_get_channel_history",
-    ],
+    sign_in_app_id="SLACK_APP_ID",
+    sign_in_app_secret="SLACK_APP_SECRET",
+    sign_in_permissions=["channels:read", "channels:history", "chat:write"],
 )
 
 ALL = [github, slack]

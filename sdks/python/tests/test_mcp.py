@@ -125,6 +125,14 @@ def test_settings_are_checked_in_plain_words(engine: Engine, tmp_path: Path) -> 
         MCP("x", url="https://example.com", secrets={"TOKEN": "TOKEN"})
     with pytest.raises(ToolDefinitionError, match="both"):
         MCP("x", url="https://e.com", use_only_these_tools=["a"], never_use_these_tools=["a"])
+    with pytest.raises(ToolDefinitionError, match="must be a list"):
+        MCP("x", url="https://e.com", sign_in_permissions="repo")
+    with pytest.raises(ToolDefinitionError, match="not one permission"):
+        MCP("x", url="https://e.com", sign_in_permissions=["repo read:org"])
+    with pytest.raises(ToolDefinitionError, match="servers on the internet"):
+        MCP("x", start_command="a", sign_in_permissions=["repo"])
+    slack = MCP("x", url="https://e.com", sign_in_permissions=["chat:write", "chat:write"])
+    assert list(slack._spec().sign_in_permissions) == ["chat:write"]
     with pytest.raises(ToolDefinitionError, match="named 'notes'"):
         Agent(MODEL, tools=[notes(engine), notes(engine)], engine=engine)
     with pytest.raises(ValueError, match="not a folder"):

@@ -41,7 +41,7 @@ func MCPServerFrom(name string, m *agentosv1.McpServer) MCPServer {
 		UseOnlyTheseTools: m.GetUseOnlyTheseTools(), NeverUseTheseTools: m.GetNeverUseTheseTools(),
 		RunWithoutAsking: m.GetRunWithoutAsking(), EachUserHasOwnAccount: m.GetEachUserHasOwnAccount(),
 		DownloadIfMissing: m.GetDownloadIfMissing(), SecondsPerCall: m.GetSecondsPerCall(),
-		SignInAppID: m.GetSignInAppId(), SignInAppSecret: m.GetSignInAppSecret(),
+		SignInAppID: m.GetSignInAppId(), SignInAppSecret: m.GetSignInAppSecret(), SignInPermissions: m.GetSignInPermissions(),
 	}
 }
 
@@ -264,7 +264,7 @@ func signInEvent(a SignInAsk) *agentosv1.SignInRequired {
 
 // FinishSignIn completes a sign-in that came back to an app's own return address.
 func (r *mcpRPC) FinishSignIn(ctx context.Context, req *agentosv1.FinishSignInRequest) (*agentosv1.FinishSignInResponse, error) {
-	server, user, err := r.module.FinishSignIn(ctx, req.GetState(), req.GetCode(), req.GetError())
+	server, user, err := r.module.FinishSignIn(ctx, req.GetState(), req.GetCode(), req.GetError(), req.GetIss())
 	if err != nil {
 		return nil, transport.Error(codes.FailedPrecondition, codeSignIn, err.Error())
 	}

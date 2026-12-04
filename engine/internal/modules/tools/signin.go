@@ -447,6 +447,9 @@ func (m *Module) beginSignIn(ctx context.Context, need *SignInNeeded) (*pending,
 	if err != nil {
 		return nil, "", fmt.Errorf("the %q server needs a sign-in, but its sign-in service could not be used: %w", need.Server.Name, err)
 	}
+	if len(need.Server.SignInPermissions) > 0 {
+		found.Scope = strings.Join(need.Server.SignInPermissions, " ")
+	}
 	redirect := m.returnAddress()
 	var app oauth.App
 	if need.Server.SignInAppID != "" {
@@ -462,6 +465,7 @@ func (m *Module) beginSignIn(ctx context.Context, need *SignInNeeded) (*pending,
 			"  1. Register an app with that service once, with this return address: %s\n"+
 			"  2. Put its id and secret in .env, e.g. %s_APP_ID=... and %s_APP_SECRET=...\n"+
 			"  3. Name them in the server's settings: sign_in_app_id=%q, sign_in_app_secret=%q\n"+
+			"     (on the command line: --app-id %[6]s --app-secret %[7]s)\n"+
 			"  4. Run your program again",
 			need.Server.Name, found.Service.Issuer, redirect, envStem(need.Server.Name), envStem(need.Server.Name),
 			envStem(need.Server.Name)+"_APP_ID", envStem(need.Server.Name)+"_APP_SECRET")
@@ -511,7 +515,7 @@ func (m *Module) dropPending(p *pending) {
 
 // FinishSignIn completes a sign-in with what the sign-in service sent back to the return address,
 // and returns the server's name and the account.
-func (m *Module) FinishSignIn(ctx context.Context, state, code, refused string) (string, string, error) {
+func (m *Module) FinishSignIn(ctx context.Context, state, code, refused, issuer string) (string, string, error) {
 	m.signIns.mu.Lock()
 	p, ok := m.signIns.pending[state]
 	if ok {
@@ -523,6 +527,11 @@ func (m *Module) FinishSignIn(ctx context.Context, state, code, refused string) 
 	}
 	if refused != "" {
 		err := fmt.Errorf("signing in to the %q server was cancelled (%s)", p.server.Name, refused)
+		p.end(err)
+		return p.server.Name, p.account, err
+	}
+	if want := p.found.Service.Issuer; want != "" && (issuer != want && (issuer != "" || p.found.Service.SendsIssuer)) {
+		err := fmt.Errorf("signing in to the %q server was refused: the answer did not come from its sign-in service %s", p.server.Name, want)
 		p.end(err)
 		return p.server.Name, p.account, err
 	}
@@ -582,7 +591,7 @@ func (m *Module) servePage(address string) error {
 		q := r.URL.Query()
 		ctx, cancel := context.WithTimeout(r.Context(), signInCallTime)
 		defer cancel()
-		server, _, err := m.FinishSignIn(ctx, q.Get("state"), q.Get("code"), q.Get("error"))
+		server, _, err := m.FinishSignIn(ctx, q.Get("state"), q.Get("code"), q.Get("error"), q.Get("iss"))
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprint(w, signedInPage("Not signed in", err.Error()))

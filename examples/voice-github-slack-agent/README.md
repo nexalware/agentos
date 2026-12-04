@@ -52,7 +52,7 @@ The wake name is heard by a small offline model ([Vosk](https://alphacephei.com/
 
 ## Run it
 
-You need Python 3.10 or newer, a microphone and speakers.
+You need Python 3.11 or newer, a microphone and speakers.
 
 **Step 1.** Install:
 
@@ -77,12 +77,43 @@ ANTHROPIC_API_KEY=...     # the agent's thinking (any model that passed the comm
 
 No GitHub or Slack keys: you sign in with your own accounts the first time they are used.
 
-**Step 4.** Open `settings.py` and set:
+**Step 4.** Register an app with GitHub and with Slack, once. They do not let apps register themselves, so you tell them about yours. Nobody else uses these apps; they only let you sign in.
+
+*First,* in `nexalware.toml`, under `[tools.mcp]`, remove the `#` before `sign_in_return_address` and set it to:
+```toml
+sign_in_return_address = "http://localhost:47619/nexalware/signed-in"
+```
+This is where your browser comes back after signing in. Slack needs `localhost` here, so both apps use it.
+
+*GitHub:*
+1. Go to https://github.com/settings/applications/new (an "OAuth App").
+2. Application name: anything, e.g. `My voice agent`. Homepage URL: any address, e.g. `https://www.nexalware.com/agentos`.
+3. Authorization callback URL: `http://localhost:47619/nexalware/signed-in`
+4. Press **Register application**, then **Generate a new client secret**.
+5. Add both to `.env`:
+   ```
+   GITHUB_APP_ID=<the Client ID>
+   GITHUB_APP_SECRET=<the client secret>
+   ```
+
+*Slack:*
+1. Go to https://api.slack.com/apps, press **Create New App**, then **From scratch**. Name it and pick your workspace.
+2. Open **OAuth & Permissions**. Under **Redirect URLs**, add `http://localhost:47619/nexalware/signed-in` and save.
+3. Under **User Token Scopes**, add `channels:read`, `channels:history` and `chat:write`.
+4. Open **Basic Information** and add the **Client ID** and **Client Secret** to `.env`:
+   ```
+   SLACK_APP_ID=<the Client ID>
+   SLACK_APP_SECRET=<the Client Secret>
+   ```
+
+Slack lets only apps made inside your own workspace (or published in its Marketplace) use MCP, so make the app in the workspace you post to.
+
+**Step 5.** Open `settings.py` and set:
 - `PROJECT_FOLDER`: the project you want pushed
 - `SLACK_CHANNEL`: where your community updates go
 - `NAME` and `WAKE_WORDS`, if you want to wake it with another word
 
-**Step 5.** Start it:
+**Step 6.** Start it:
 
 ```bash
 python main.py
@@ -96,24 +127,21 @@ Say "agent", wait for "Yes?", then say what you want. Say "agent" again while it
 
 ## What it may do
 
-- **Without asking:** read files, run commands that only look (like `git status`), and read GitHub and Slack.
-- **Asks out loud first:** `git push` (it uses the internet), posting in Slack, deleting files, installing anything, and changes outside your project folder.
+- **Without asking:** read files, run commands that only look (like `git status`), and read GitHub.
+- **Asks out loud first:** `git push` (it uses the internet), everything in Slack, deleting files, installing anything, and changes outside your project folder.
 - **Never:** force-push (its instructions), and the GitHub tools in `never_use_these_tools` are not even offered to it.
 
 Answer "yes", "no", or "yes for this task" to allow the same kind of action until the task ends. Silence or anything unclear counts as no.
 
+Signing in only allows what `sign_in_permissions` in `servers.py` names: `repo` for GitHub, and reading channels and posting for Slack.
+
 To see every tool GitHub or Slack offers before choosing which run without asking:
 
 ```bash
-nexalware agentos mcp tools --url https://api.githubcopilot.com/mcp/
-nexalware agentos mcp tools --url https://mcp.slack.com/mcp
+python -c "import servers; [print(t.name, t.offered, t.asks_first) for t in servers.slack.tools()]"
 ```
 
-Or from Python, which also shows which tools the agent gets with the settings in `servers.py`:
-
-```bash
-python -c "import servers; [print(t.name, t.offered, t.asks_first) for t in servers.github.tools()]"
-```
+It signs you in first if you have not yet. Use `servers.github` for GitHub.
 
 ## When something goes wrong
 

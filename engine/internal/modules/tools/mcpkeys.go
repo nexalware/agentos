@@ -30,6 +30,8 @@ const (
 //	DownloadIfMissing: npx, uvx and docker may download what the command needs.
 //	SecondsPerCall: How long one call may take; 0 means 60.
 //	SignInAppID, SignInAppSecret: Names in .env of an app registered with the server's sign-in service.
+//	SignInPermissions: What signing in asks the person to allow (OAuth scopes); empty asks for what
+//	  the server says it needs.
 type MCPServer struct {
 	Name                  string
 	StartCommand          []string
@@ -44,6 +46,7 @@ type MCPServer struct {
 	SecondsPerCall        float64
 	SignInAppID           string
 	SignInAppSecret       string
+	SignInPermissions     []string
 }
 
 // envName matches the name of a variable in .env.
@@ -77,6 +80,14 @@ func (m MCPServer) check() error {
 		if name != "" && !envName.MatchString(name) {
 			return fmt.Errorf("%q is not the name of a variable in .env", name)
 		}
+	}
+	for _, p := range m.SignInPermissions {
+		if p == "" || strings.ContainsAny(p, " \t\n,\"") {
+			return fmt.Errorf("sign_in_permissions: %q is not one permission; give each as its own name, e.g. [\"repo\", \"read:org\"]", p)
+		}
+	}
+	if m.URL == "" && len(m.SignInPermissions) > 0 {
+		return errors.New("sign_in_permissions are for servers on the internet that you sign in to")
 	}
 	for _, list := range [][]string{m.UseOnlyTheseTools, m.NeverUseTheseTools, m.RunWithoutAsking} {
 		for i, name := range list {

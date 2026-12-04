@@ -212,6 +212,43 @@ func TestSignInProblemsAreExplained(t *testing.T) {
 	}
 }
 
+func TestSignInsWorkLikeSlacksAndGitHubs(t *testing.T) {
+	fake := oauthtest.New(t)
+	fake.NoRegistration, fake.ResourceAtRoot, fake.SendsIssuer, fake.TokenType = true, true, true, "user"
+	fake.AddApp("my-app", "s3cret")
+	m, _ := signInModule(t, map[string]string{"SLACK_APP_ID": "my-app", "SLACK_APP_SECRET": "s3cret"})
+	server := MCPServer{Name: "hub", URL: fake.URL, SignInAppID: "SLACK_APP_ID", SignInAppSecret: "SLACK_APP_SECRET",
+		SignInPermissions: []string{"channels:read", "chat:write"}}
+	var asked atomic.Int32
+	made, err := m.BuildMCP(t.Context(), server, session(t, m, "", person(t, "ada", &asked)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(whoami(t, made), "ada") || fake.Scope() != "channels:read chat:write" {
+		t.Errorf("scope %q", fake.Scope())
+	}
+	if s, err := m.loadSignIn(fake.URL, ""); err != nil || s == nil || s.Found.Resource != fake.URL {
+		t.Errorf("kept under %+v, %v", s, err)
+	}
+
+	forged := oauthtest.New(t)
+	forged.ForgedIssuer = true
+	m2, _ := signInModule(t, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	var never atomic.Int32
+	if _, err := m2.BuildMCP(ctx, MCPServer{Name: "hub", URL: forged.URL}, session(t, m2, "", person(t, "ada", &never))); err == nil ||
+		!strings.Contains(err.Error(), "did not come from its sign-in service") {
+		t.Errorf("a forged iss: %v", err)
+	}
+
+	for _, bad := range [][]string{{"repo read"}, {""}, {"a,b"}} {
+		if err := (MCPServer{Name: "x", URL: "https://x.example/mcp", SignInPermissions: bad}).check(); err == nil {
+			t.Errorf("permissions %q were accepted", bad)
+		}
+	}
+}
+
 func TestSealedSignInsCannotBeSwappedOrChanged(t *testing.T) {
 	key := make([]byte, 32)
 	sealed, err := seal(key, "a", []byte("secret"))

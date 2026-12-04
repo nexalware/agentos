@@ -665,7 +665,7 @@ class BuiltinTool(_message.Message):
     def __init__(self, name: _Optional[str] = ..., settings_json: _Optional[str] = ...) -> None: ...
 
 class McpServer(_message.Message):
-    __slots__ = ("start_command", "url", "secrets", "headers", "use_only_these_tools", "never_use_these_tools", "run_without_asking", "each_user_has_own_account", "download_if_missing", "seconds_per_call", "sign_in_app_id", "sign_in_app_secret")
+    __slots__ = ("start_command", "url", "secrets", "headers", "use_only_these_tools", "never_use_these_tools", "run_without_asking", "each_user_has_own_account", "download_if_missing", "seconds_per_call", "sign_in_app_id", "sign_in_app_secret", "sign_in_permissions")
     class SecretsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -692,6 +692,7 @@ class McpServer(_message.Message):
     SECONDS_PER_CALL_FIELD_NUMBER: _ClassVar[int]
     SIGN_IN_APP_ID_FIELD_NUMBER: _ClassVar[int]
     SIGN_IN_APP_SECRET_FIELD_NUMBER: _ClassVar[int]
+    SIGN_IN_PERMISSIONS_FIELD_NUMBER: _ClassVar[int]
     start_command: _containers.RepeatedScalarFieldContainer[str]
     url: str
     secrets: _containers.ScalarMap[str, str]
@@ -704,7 +705,8 @@ class McpServer(_message.Message):
     seconds_per_call: float
     sign_in_app_id: str
     sign_in_app_secret: str
-    def __init__(self, start_command: _Optional[_Iterable[str]] = ..., url: _Optional[str] = ..., secrets: _Optional[_Mapping[str, str]] = ..., headers: _Optional[_Mapping[str, str]] = ..., use_only_these_tools: _Optional[_Iterable[str]] = ..., never_use_these_tools: _Optional[_Iterable[str]] = ..., run_without_asking: _Optional[_Iterable[str]] = ..., each_user_has_own_account: _Optional[bool] = ..., download_if_missing: _Optional[bool] = ..., seconds_per_call: _Optional[float] = ..., sign_in_app_id: _Optional[str] = ..., sign_in_app_secret: _Optional[str] = ...) -> None: ...
+    sign_in_permissions: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, start_command: _Optional[_Iterable[str]] = ..., url: _Optional[str] = ..., secrets: _Optional[_Mapping[str, str]] = ..., headers: _Optional[_Mapping[str, str]] = ..., use_only_these_tools: _Optional[_Iterable[str]] = ..., never_use_these_tools: _Optional[_Iterable[str]] = ..., run_without_asking: _Optional[_Iterable[str]] = ..., each_user_has_own_account: _Optional[bool] = ..., download_if_missing: _Optional[bool] = ..., seconds_per_call: _Optional[float] = ..., sign_in_app_id: _Optional[str] = ..., sign_in_app_secret: _Optional[str] = ..., sign_in_permissions: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ToolResult(_message.Message):
     __slots__ = ("call_id", "output_json", "error")
@@ -1000,14 +1002,16 @@ class SignInDone(_message.Message):
     def __init__(self, server: _Optional[str] = ..., user: _Optional[str] = ..., already: _Optional[bool] = ...) -> None: ...
 
 class FinishSignInRequest(_message.Message):
-    __slots__ = ("state", "code", "error")
+    __slots__ = ("state", "code", "error", "iss")
     STATE_FIELD_NUMBER: _ClassVar[int]
     CODE_FIELD_NUMBER: _ClassVar[int]
     ERROR_FIELD_NUMBER: _ClassVar[int]
+    ISS_FIELD_NUMBER: _ClassVar[int]
     state: str
     code: str
     error: str
-    def __init__(self, state: _Optional[str] = ..., code: _Optional[str] = ..., error: _Optional[str] = ...) -> None: ...
+    iss: str
+    def __init__(self, state: _Optional[str] = ..., code: _Optional[str] = ..., error: _Optional[str] = ..., iss: _Optional[str] = ...) -> None: ...
 
 class FinishSignInResponse(_message.Message):
     __slots__ = ("server", "user")

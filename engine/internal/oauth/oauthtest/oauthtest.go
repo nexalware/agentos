@@ -3,6 +3,7 @@
 package oauthtest
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -23,10 +24,17 @@ import (
 //	URL: The MCP server's address.
 //	NoRegistration: The service does not let apps register themselves.
 //	Lifetime: Seconds an access token lasts; 0 means an hour.
+//	ResourceAtRoot: The server's metadata names the whole site as its resource, as Slack's does.
+//	SendsIssuer: The service sends iss back with the browser (RFC 9207); ForgedIssuer sends a wrong one.
+//	TokenType: The token_type answered; empty means Bearer.
 type Server struct {
 	URL            string
 	NoRegistration bool
 	Lifetime       int
+	ResourceAtRoot bool
+	SendsIssuer    bool
+	ForgedIssuer   bool
+	TokenType      string
 
 	mu        sync.Mutex
 	srv       *httptest.Server
@@ -155,7 +163,11 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 
 // resource is the server's protected resource metadata.
 func (s *Server) resource(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, map[string]any{"resource": s.URL, "authorization_servers": []string{s.srv.URL + "/auth"}})
+	resource := s.URL
+	if s.ResourceAtRoot {
+		resource = s.srv.URL
+	}
+	writeJSON(w, map[string]any{"resource": resource, "authorization_servers": []string{s.srv.URL + "/auth"}})
 }
 
 // metadata is the sign-in service's metadata.
@@ -164,6 +176,9 @@ func (s *Server) metadata(w http.ResponseWriter, _ *http.Request) {
 		"token_endpoint": s.srv.URL + "/auth/token", "code_challenge_methods_supported": []string{"S256"}}
 	if !s.NoRegistration {
 		md["registration_endpoint"] = s.srv.URL + "/auth/register"
+	}
+	if s.SendsIssuer {
+		md["authorization_response_iss_parameter_supported"] = true
 	}
 	writeJSON(w, md)
 }
@@ -191,7 +206,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	_, known := s.clients[q.Get("client_id")]
 	s.mu.Unlock()
-	if !known || q.Get("code_challenge_method") != "S256" || q.Get("resource") != s.URL || q.Get("state") == "" {
+	if !known || q.Get("code_challenge_method") != "S256" || q.Get("resource") != s.audience() || q.Get("state") == "" {
 		http.Error(w, "bad sign-in request", http.StatusBadRequest)
 		return
 	}
@@ -205,6 +220,12 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	bq := back.Query()
 	bq.Set("code", code)
 	bq.Set("state", q.Get("state"))
+	switch {
+	case s.ForgedIssuer:
+		bq.Set("iss", "https://evil.example")
+	case s.SendsIssuer:
+		bq.Set("iss", s.srv.URL+"/auth")
+	}
 	back.RawQuery = bq.Encode()
 	http.Redirect(w, r, back.String(), http.StatusFound)
 }
@@ -260,7 +281,15 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	if lifetime == 0 {
 		lifetime = 3600
 	}
-	writeJSON(w, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": lifetime, "refresh_token": refresh})
+	writeJSON(w, map[string]any{"access_token": access, "token_type": cmp.Or(s.TokenType, "Bearer"), "expires_in": lifetime, "refresh_token": refresh})
+}
+
+// audience is the resource tokens are asked for.
+func (s *Server) audience() string {
+	if s.ResourceAtRoot {
+		return s.srv.URL
+	}
+	return s.URL
 }
 
 // writeJSON writes a JSON answer.

@@ -88,6 +88,13 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.
 - Python SDK 0.1.0a2: images in messages (`Message(..., images=[...])`, any number), usage `Labels` on chat, stream, transcribe and speak, `served_model` on replies and streams, and `status()` for the engine's providers, modules and drivers.
 
+### Added (signing in to GitHub and Slack)
+- `MCP(sign_in_permissions=[...])` asks people to allow only what the agent needs, e.g. `["repo"]` for GitHub or `["channels:read", "chat:write"]` for Slack. `nexalware agentos mcp sign-in --url ... --name github --app-id GITHUB_APP_ID --app-secret GITHUB_APP_SECRET --permission repo` does the same from the terminal.
+- Sign-ins work with services that name their whole site as the resource, as Slack's does, and accept Slack's "user" tokens.
+
+### Security
+- A sign-in is refused when the browser comes back with an `iss` that is not the sign-in service's own address, or without one when the service says it always sends it (RFC 9207). This stops a sign-in being swapped for one from another service.
+
 ### Changed
 - `nexalware.toml` written by `init` is reorganised for beginners: how to change a setting in three steps, the sections people change most first (what agents may do, MCP servers, models, memory, agents), advanced ones last. It now lists `ask_first`, `[tools.mcp]` and `[agents] helpers`.
 - Plainer setting names: `longest_reply_seconds` (was `stream_max_seconds`), `skip_provider_after_failures` (`circuit_failure_threshold`), `skip_provider_for_seconds` (`circuit_open_seconds`), `download_missing_ollama_models` (`ollama_auto_pull`), `most_agents_at_once` (`max_runs`) and `database_address_in_env` (`url_env`). The old names keep working; the engine log names the new one, and a file that sets both is refused.

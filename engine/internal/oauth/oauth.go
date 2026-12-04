@@ -47,6 +47,7 @@ const (
 //	RegistrationEndpoint: Where apps register themselves; empty when they cannot.
 //	CodeChallengeMethods: The PKCE methods it accepts; empty when it does not say.
 //	TokenAuthMethods: How apps with a secret prove it; empty means client_secret_basic.
+//	SendsIssuer: The service names itself (iss) when it sends the browser back (RFC 9207).
 type Metadata struct {
 	Issuer                string   `json:"issuer"`
 	AuthorizationEndpoint string   `json:"authorization_endpoint"`
@@ -54,19 +55,44 @@ type Metadata struct {
 	RegistrationEndpoint  string   `json:"registration_endpoint,omitempty"`
 	CodeChallengeMethods  []string `json:"code_challenge_methods_supported,omitempty"`
 	TokenAuthMethods      []string `json:"token_endpoint_auth_methods_supported,omitempty"`
+	SendsIssuer           bool     `json:"authorization_response_iss_parameter_supported,omitempty"`
 }
 
 // Found is what discovery found for one server.
 //
 // Fields:
 //
-//	Resource: The server's address as tokens are made for it.
+//	Resource: The server's address, which sign-ins are kept under.
+//	Audience: The resource the sign-in service makes tokens for, as the server's metadata names it
+//	  when it covers the server's address, e.g. https://mcp.slack.com for https://mcp.slack.com/mcp;
+//	  empty means Resource.
 //	Service: Its sign-in service.
 //	Scope: The permissions to ask for; empty lets the service choose.
 type Found struct {
 	Resource string   `json:"resource"`
+	Audience string   `json:"audience,omitempty"`
 	Service  Metadata `json:"service"`
 	Scope    string   `json:"scope,omitempty"`
+}
+
+// audience is the resource sent to the sign-in service.
+func (f Found) audience() string {
+	if f.Audience != "" {
+		return f.Audience
+	}
+	return f.Resource
+}
+
+// covers reports whether a resource the server's metadata names is the server's address or a part
+// of the same site above it, so a server cannot ask for tokens meant for another site.
+func covers(named, resource string) bool {
+	n, err1 := url.Parse(named)
+	r, err2 := url.Parse(resource)
+	if err1 != nil || err2 != nil || n.Scheme != r.Scheme || n.Host != r.Host || n.RawQuery != "" {
+		return false
+	}
+	base := strings.TrimSuffix(n.Path, "/")
+	return r.Path == n.Path || base == "" || r.Path == base || strings.HasPrefix(r.Path, base+"/")
 }
 
 // App is the engine as registered with a sign-in service.
@@ -207,6 +233,9 @@ func Discover(ctx context.Context, hc *http.Client, server, challenge string) (F
 		u, _ := url.Parse(resource)
 		issuer = u.Scheme + "://" + u.Host
 	}
+	if prm.Resource != "" && prm.Resource != resource && covers(prm.Resource, resource) {
+		found.Audience = prm.Resource
+	}
 	if found.Scope == "" && len(prm.ScopesSupported) > 0 {
 		found.Scope = strings.Join(prm.ScopesSupported, " ")
 	}
@@ -339,7 +368,7 @@ func Link(f Found, app App, redirect, state, challenge string) string {
 	q.Set("state", state)
 	q.Set("code_challenge", challenge)
 	q.Set("code_challenge_method", pkceMethod)
-	q.Set("resource", f.Resource)
+	q.Set("resource", f.audience())
 	if f.Scope != "" {
 		q.Set("scope", f.Scope)
 	}
@@ -350,14 +379,14 @@ func Link(f Found, app App, redirect, state, challenge string) string {
 // Exchange swaps the code the person's sign-in returned for tokens.
 func Exchange(ctx context.Context, hc *http.Client, f Found, app App, code, verifier, redirect string) (Token, error) {
 	form := url.Values{"grant_type": {grantCode}, "code": {code}, "code_verifier": {verifier},
-		"redirect_uri": {redirect}, "resource": {f.Resource}}
+		"redirect_uri": {redirect}, "resource": {f.audience()}}
 	return token(ctx, hc, f.Service, app, form)
 }
 
 // Renew gets a new access token with a refresh token; the old refresh token is kept when the service
 // does not give a new one.
 func Renew(ctx context.Context, hc *http.Client, f Found, app App, refresh string) (Token, error) {
-	form := url.Values{"grant_type": {grantRefresh}, "refresh_token": {refresh}, "resource": {f.Resource}}
+	form := url.Values{"grant_type": {grantRefresh}, "refresh_token": {refresh}, "resource": {f.audience()}}
 	t, err := token(ctx, hc, f.Service, app, form)
 	if err == nil && t.Refresh == "" {
 		t.Refresh = refresh
@@ -401,7 +430,7 @@ func token(ctx context.Context, hc *http.Client, md Metadata, app App, form url.
 	if out.AccessToken == "" {
 		return Token{}, errors.New("the sign-in service gave no access token")
 	}
-	if out.TokenType != "" && !strings.EqualFold(out.TokenType, "bearer") {
+	if strings.EqualFold(out.TokenType, "dpop") || strings.EqualFold(out.TokenType, "mac") {
 		return Token{}, fmt.Errorf("the sign-in service gave a %s token, which MCP servers do not take", out.TokenType)
 	}
 	t := Token{Access: out.AccessToken, Refresh: out.RefreshToken, Scope: out.Scope}
