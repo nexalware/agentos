@@ -1,6 +1,6 @@
 # ADR 0008: Built-in tools, MCP and permissions
 
-**Status:** Accepted; T1 built
+**Status:** Accepted; T1 built. T2 is replaced by [ADR 0009](0009-agents-that-use-the-computer.md)
 **Date:** 2026-12-03
 
 ## In plain words
