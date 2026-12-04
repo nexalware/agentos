@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -105,9 +106,22 @@ type Module struct {
 func NewModule() *Module {
 	dir, _ := filepath.Abs(".nexalware")
 	m := &Module{dataDir: dir}
-	m.box.Store(int32(detectSandbox()))
+	if runtime.GOOS == "windows" {
+		m.box.Store(int32(noSandbox))
+		go m.checkContainer()
+	} else {
+		m.box.Store(int32(detectSandbox()))
+	}
 	m.policy.Store(&Policy{AskFirst: defaultAskFirst})
 	return m
+}
+
+// checkContainer turns Windows' AppContainer sandbox on once a command was seen working in it. The
+// check runs while the engine starts, so starting never waits for it; until then every command asks.
+func (m *Module) checkContainer() {
+	if containerWorks() {
+		m.box.CompareAndSwap(int32(noSandbox), int32(appContainer))
+	}
 }
 
 // SetDataDir sets the engine's own folder, which agents may never change and where deleted files go;

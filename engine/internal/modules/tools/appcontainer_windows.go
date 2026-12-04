@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,10 +12,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// containerCheckTime is the longest the check that the AppContainer works may take.
+const containerCheckTime = 30 * time.Second
 
 // containedEnv marks the engine started again to run one command inside the AppContainer; its value
 // is "net" when the command may use the internet.
@@ -186,18 +191,23 @@ func longFolder() {
 }
 
 // containedEnvironment is this process's environment for the command, with temporary folders it
-// may write to.
+// may write to. PowerShell keeps its list of commands in the person's AppData, which the AppContainer
+// may not read, so it gets its own place for that list and only Windows' own modules.
 func containedEnvironment(sid *windows.SID) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
-		if strings.EqualFold(key, containedEnv) || strings.EqualFold(key, "TEMP") || strings.EqualFold(key, "TMP") {
+		if slices.ContainsFunc([]string{containedEnv, "TEMP", "TMP", "PSModulePath", "PSModuleAnalysisCachePath"},
+			func(k string) bool { return strings.EqualFold(k, key) }) {
 			continue
 		}
 		env = append(env, kv)
 	}
 	if temp := containerTemp(sid); temp != "" {
-		env = append(env, "TEMP="+temp, "TMP="+temp)
+		env = append(env, "TEMP="+temp, "TMP="+temp, "PSModuleAnalysisCachePath="+filepath.Join(temp, "ModuleAnalysisCache"))
+	}
+	if root := os.Getenv("SystemRoot"); root != "" {
+		env = append(env, "PSModulePath="+filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "Modules"))
 	}
 	return env
 }
@@ -384,7 +394,9 @@ var containerProblem = sync.OnceValue(func() error {
 		return fmt.Errorf("the sandbox could not be let into a folder: %w", err)
 	}
 	script := "Set-Content -Path ok.txt -Value ok; Set-Content -Path '" + filepath.Join(other, "no.txt") + "' -Value no"
-	cmd := exec.Command(self, append(shellOf(), script)...)
+	ctx, cancel := context.WithTimeout(context.Background(), containerCheckTime)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, self, append(shellOf(), script)...)
 	cmd.Dir = allowed
 	cmd.Env = append(cleanEnvironment(), containedEnv+"=local")
 	out, runErr := cmd.CombinedOutput()
