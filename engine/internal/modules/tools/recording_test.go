@@ -16,11 +16,13 @@ func fakeRecorder(t *testing.T, script string) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in recorder is a shell script")
 	}
-	was := recordingArgs
+	was, screenWas, stateWas := recordingArgs, hasScreen, screenState
 	recordingArgs = func(_ int, file string) ([]string, error) {
 		return []string{"/bin/sh", "-c", script, "recorder", file}, nil
 	}
-	t.Cleanup(func() { recordingArgs = was })
+	hasScreen = func() bool { return true }
+	screenState = func(context.Context, bool) string { return "ready" }
+	t.Cleanup(func() { recordingArgs, hasScreen, screenState = was, screenWas, stateWas })
 }
 
 func recorderTools(t *testing.T) (*Session, map[string]Tool) {

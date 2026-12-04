@@ -219,7 +219,7 @@ var screen = sync.OnceValue(func() bool {
 
 // hasScreen reports whether this computer has a screen the engine can use: false on a server, or
 // when the engine runs over SSH or as a service without the person's desktop.
-func hasScreen() bool {
+var hasScreen = func() bool {
 	return screen()
 }
 
