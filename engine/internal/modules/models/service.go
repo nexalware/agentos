@@ -37,6 +37,7 @@ type ChatInput struct {
 	Labels         Labels
 	Tools          []ToolDef
 	RequirePrice   bool
+	WebSearch      bool
 }
 
 // Result is a completed chat call.
@@ -241,6 +242,7 @@ func (s *Service) plan(in ChatInput) (*routing, []Route, error) {
 	needs := NeedsOf(in.Messages, in.MaxTokens, in.Stop)
 	needs.Tools = len(in.Tools) > 0
 	needs.Priced = in.RequirePrice
+	needs.WebSearch = in.WebSearch
 	for _, t := range in.Tools {
 		needs.Tokens += int64(len(t.Name)+len(t.Description)+len(t.Parameters)) / charsPerToken
 	}
@@ -257,6 +259,7 @@ func (s *Service) request(in ChatInput, route Route) Request {
 		Temperature: in.Temperature,
 		Stop:        in.Stop,
 		Tools:       in.Tools,
+		WebSearch:   in.WebSearch,
 	}
 }
 

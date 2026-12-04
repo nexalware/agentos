@@ -149,6 +149,10 @@ func watchQuestions(ctx context.Context, asked []osQuestion) func() {
 	if len(asked) == 0 {
 		return func() {}
 	}
+	if !hasScreen() {
+		tell(ctx, "This computer has no screen the engine can see, so if macOS asks a question about this command, nobody can answer it.")
+		return func() {}
+	}
 	done, wait := make(chan struct{}), questionWait
 	go func() {
 		timer := time.NewTimer(wait)

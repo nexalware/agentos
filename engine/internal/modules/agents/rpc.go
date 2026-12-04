@@ -64,6 +64,21 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	defer cancel(nil)
 	r := newRun(sp, labelsOf(start.GetLabels()), service, s.module.log.Load())
 	r.s.session = session
+	session.SetSearch(func(ctx context.Context, query string) (tools.SearchAnswer, error) {
+		found, err := r.service.Search(ctx, query, r.labels)
+		if errors.Is(err, models.ErrNoWebSearch) {
+			return tools.SearchAnswer{}, tools.ErrNoModelSearch
+		}
+		if err != nil {
+			return tools.SearchAnswer{}, err
+		}
+		r.charge(found.Model, found.Completion)
+		answer := tools.SearchAnswer{Summary: found.Completion.Text}
+		for _, src := range found.Completion.Sources {
+			answer.Sources = append(answer.Sources, tools.SearchSource{URL: src.URL, Title: src.Title, Age: src.Age})
+		}
+		return answer, nil
+	})
 	r.formTeam(int(s.module.helpers.Load()))
 	ctx, stop := context.WithCancelCause(base)
 	defer stop(nil)

@@ -102,3 +102,74 @@ func TestDesktopToolsAskWhereTheyShould(t *testing.T) {
 		t.Errorf("computer = %d tools, %v", len(all), err)
 	}
 }
+
+func TestComputerCanLeaveOutParts(t *testing.T) {
+	s := sessionIn(t, t.TempDir())
+	m := NewModule()
+	m.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
+	made, err := m.Build("computer", `{"leave_out":["clipboard","terminal","web_search"],"ask":"everything"}`, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byName(made)
+	for _, gone := range []string{"read_clipboard", "write_clipboard", "run_command", "start_command", "web_search"} {
+		if _, ok := got[gone]; ok {
+			t.Errorf("%s was not left out", gone)
+		}
+	}
+	for _, kept := range []string{"write_file", "screenshot", "web_fetch", "read_site", "clock", "notify"} {
+		if _, ok := got[kept]; !ok {
+			t.Errorf("%s is missing", kept)
+		}
+	}
+	if !got["write_file"].AsksFirst {
+		t.Error("ask was lost when leaving parts out")
+	}
+	for settings, want := range map[string]string{
+		`{"leave_out":["mouse"]}`: "no part",
+		`{"leave_out":"files"}`:   "list of names",
+		`{"leave_out":["terminal","files","screenshot","clipboard","open","notify","web_fetch","web_search","read_site","clock"]}`: "leaves nothing",
+	} {
+		if _, err := m.Build("computer", settings, s); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", settings, err)
+		}
+	}
+}
+
+func TestMouseAndKeyboardAskAndCheckFirst(t *testing.T) {
+	s := sessionIn(t, t.TempDir())
+	m := NewModule()
+	m.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
+	made, err := m.Build("mouse_and_keyboard", "", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byName(made)
+	for _, name := range []string{"click", "type_text", "press_keys"} {
+		if !got[name].AsksFirst || got[name].Touches != "screen" {
+			t.Errorf("%s does not ask first", name)
+		}
+	}
+	if all, _ := m.Build("computer", "", s); byName(all)["click"].Name != "" {
+		t.Error("computer controls the mouse without being asked to")
+	}
+	d := &desktop{s: s}
+	ctx := context.Background()
+	if _, err := d.click(ctx, json.RawMessage(`{"x":5,"y":5}`)); err == nil || !strings.Contains(err.Error(), "screenshot") {
+		t.Errorf("clicked without a screenshot: %v", err)
+	}
+	s.rememberShot(100, 50)
+	if _, err := d.click(ctx, json.RawMessage(`{"x":120,"y":5}`)); err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Errorf("clicked outside the screenshot: %v", err)
+	}
+	for _, keys := range []string{"rm -rf", "cmd+", "ctrl+alt+delete+x+y", "hello"} {
+		if _, err := d.pressKeys(ctx, json.RawMessage(`{"keys":"`+keys+`"}`)); err == nil || !strings.Contains(err.Error(), "name keys") {
+			t.Errorf("%q was taken as keys: %v", keys, err)
+		}
+	}
+	for _, keys := range []string{"enter", "cmd+c", "Ctrl+Shift+T", "f5", "pagedown"} {
+		if !keyCombo.MatchString(strings.ToLower(keys)) {
+			t.Errorf("%q was refused", keys)
+		}
+	}
+}

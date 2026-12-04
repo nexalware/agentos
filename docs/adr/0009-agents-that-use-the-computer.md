@@ -58,10 +58,13 @@ It is part of the engine, not a tool, so it cannot be forgotten. Because it goes
 | `toolbox.open` | Opens a file, app or link in its usual app; asks |
 | `toolbox.notify` | A desktop notification |
 | `toolbox.clock` | Already built |
+| `toolbox.mouse_and_keyboard` | Click, type and press keys; asks every time. Not part of `toolbox.computer` |
+
+`toolbox.computer(leave_out=["clipboard", "screenshot"])` gives every part but those. The parts are `terminal`, `files`, `screenshot`, `clipboard`, `open`, `notify`, `web_fetch`, `web_search`, `read_site` and `clock`.
 
 **File tools:** read a file or some of its lines, read many files at once, list a folder as a tree, find files by pattern, search inside files, write, edit, change several files in one step (all or nothing), make a folder, move, delete. Deleted files go to a trash folder in `.nexalware/trash`, never straight away.
 
-Mouse and keyboard control comes later, with its own design.
+Mouse and keyboard control is its own built-in (section 10), so an agent never gets it without the developer naming it.
 
 ### 3. Where the agent may work
 
@@ -121,7 +124,16 @@ Web pages and search results reach the model marked as content from the web, not
 
 ### 9. `nexalware.toml`
 
-Permissions no longer need it. It keeps two optional lines for the person who runs the engine, as a last safety stop: `never = ["commands"]` and the like, and `agents_can_only_use = ["~/projects"]`, folders agents can never leave even with a yes. The generated file is shortened to the settings people actually change. `ask_first` is still read; `[tools.files]` was dropped before release.
+Permissions no longer need it: every setting is an argument in code first. It keeps two optional lines for the person who runs the engine, as a last safety stop: `never = ["commands"]` and the like, and `agents_can_only_use = ["~/projects"]`, folders agents can never leave even with a yes. The generated file is shortened to the settings people actually change. `ask_first` is still read; `[tools.files]` was dropped before release.
+
+### 10. Mouse and keyboard
+
+`toolbox.mouse_and_keyboard` adds three tools, each asking the person every time (`Touches: screen`):
+- `click(x, y, button, clicks)`: a point of the **last screenshot**, in its pixels. The engine keeps the screenshot's size and turns the point into a fraction of the screen, so it lands right on Retina and scaled displays. No screenshot yet, or a point outside it, is refused.
+- `type_text(text)`: types up to 2,000 characters where the cursor is.
+- `press_keys(keys)`: one key or shortcut from a fixed list (`enter`, `tab`, `escape`, arrows, `pagedown`, `f1`–`f12`, letters and digits, with `cmd`, `ctrl`, `alt`, `shift`). Anything else is refused, so no text can slip through as keys.
+
+Each system uses its own programs, nothing to install on macOS or Windows: CoreGraphics events and System Events through `osascript` on macOS (the Accessibility question is asked once, and a no is handled as in section 6), `user32` and `SendKeys` through PowerShell on Windows, `xdotool` on Linux with X11. Wayland is not supported yet, and the error says so. The model is told to take a screenshot after acting, and never to type passwords.
 
 ## Phases
 
@@ -131,7 +143,7 @@ Permissions no longer need it. It keeps two optional lines for the person who ru
 | 2 | The new approval answers and saved *always* approvals (built) |
 | 3 | Questions from the operating system, installs and administrator prompts (built for macOS) |
 | 4 | `screenshot`, `clipboard`, `open`, `notify` (built) |
-| 5 | `web_search`, the new `web_fetch`, `read_site` |
+| 5 | `web_search`, the new `web_fetch`, `read_site`, `leave_out`, the Linux sandbox, mouse and keyboard (built) |
 | 6 | The commands test in `models check` and the warning |
 
 Each step is tested and committed on its own.
@@ -152,18 +164,27 @@ Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal
 
 **Telling the person, wherever they are.** Messages for the person, such as a macOS window waiting for their answer, are `Progress` events, so every SDK receives them. In Python, `Agent(notifier=...)` receives each as a `Notice`; the default, `tell_in_terminal`, prints it, and a developer passes their own function to reach a web page, chat app or phone, or `None` for silence.
 
+**As built (step 5).**
+- **`web_search`** asks the run's models for their own search first: the cheapest tier whose model has the `web_search` feature (Anthropic's server tool, up to 3 searches a call) answers with a summary and its sources, and the search price (`web_search` in the catalog, per 1,000 searches) is added to the run's cost. When no model can search, it uses SearXNG at `127.0.0.1:8888` (or `NEXALWARE_SEARXNG_URL`, which must be on this computer). `nexalware agentos searxng install|start|stop|status|remove` runs it in Docker, bound to this computer only, and downloads nothing until asked. With neither, the error tells the person both choices.
+- **`web_fetch`** keeps headings, code blocks, lists, tables and links (as Markdown, with full addresses), drops hidden and script content, reads PDFs with `pdftotext` (poppler), and returns long pages in parts of 30,000 characters that the model asks for by number.
+- **`read_site`** reads up to 30 pages (default 10) under the starting address on the same site, four at a time, honouring `robots.txt`, at most 8,000 characters a page and 80,000 in all.
+- **After the web:** once any agent of the run has read the web (`web_fetch`, `web_search`, `read_site`), changes in the starting folder ask first, and so do commands there, since a page can hide instructions.
+- **`leave_out`** on `toolbox.computer`, checked in the SDK and the engine: unknown parts and leaving out everything are refused.
+- **Linux sandbox:** with bubblewrap installed and working, commands run with the whole system read-only, only their allowed folders writable, `.nexalware` and secret folders hidden, key files replaced with empty ones, `nexalware.toml` read-only, and no network unless allowed (which also cuts `localhost`). Bubblewrap cannot protect files that do not exist yet, so a `nexalware.toml`, `.nexalware` or `.env` a command creates in the starting or run folder is removed afterwards and the agent is told. Without bubblewrap, every command asks, as before. CI installs it.
+- **Administrator prompts:** `sudo`, `doas`, `pkexec`, `runas`, `gsudo` and PowerShell's `Start-Process -Verb RunAs` are recognised as needing an administrator and refused with the command shown; output such as "requires elevation" or "are you root?" gets a plain note to ask the person to run it themselves.
+- **No screen:** the engine checks for a desktop (`DISPLAY`/`WAYLAND_DISPLAY` on Linux, the Aqua session on macOS, `SESSIONNAME` on Windows). Without one, screenshots and clicks are refused with a note, and a command waiting for a system question tells the person at once.
+- **CI** runs the engine's tests on Linux, macOS and Windows, and the Python SDK on all three.
+
 ## Not done yet
 
 To come back to, with the user:
-- **Windows administrator prompts and computers with no screen** (step 3): nothing reliable to detect until a sandbox exists on those systems.
-- **A real macOS window test** (step 3): run an agent with `toolbox.computer` and ask it to "open Safari and tell me the title of the front tab"; the person should see the notice while the macOS window waits. Needs the person at the screen.
-- **A live screenshot test** (step 4): it sends a picture of the person's screen to a model provider, so it runs only when the person chooses to, e.g. "take a screenshot and tell me which apps are open".
-- **Linux sandbox** (bubblewrap or Landlock), so commands there stop asking every time.
-- **Mouse and keyboard control**, with its own design.
+- **Wayland** for mouse and keyboard on Linux (X11 works with `xdotool`).
+- **A Windows sandbox**: commands there still ask every time.
+- **The commands test** in `models check` and its warning (step 6).
 
 ## Consequences
 
 - AgentOS agents can do real work on a computer with one line of tools, and the developer writes no commands.
 - The engine now runs arbitrary commands for agents. Its safety rests on the sandbox, the approvals and the person's answers, and its tests must cover escapes from the folder, the network, secrets, deletes and denied prompts.
-- The sandbox differs by operating system: macOS and Linux limit commands to approved folders; Windows asks before every command. The docs say this plainly.
+- The sandbox differs by operating system: macOS (seatbelt) and Linux (bubblewrap) limit commands to approved folders; Windows, and Linux without bubblewrap, ask before every command. The docs say this plainly.
 - How well an agent uses the computer depends on its model. The commands test and the warning make that visible instead of surprising.

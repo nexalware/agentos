@@ -150,3 +150,23 @@ def test_the_person_is_told_wherever_they_are(engine: Engine, project: Path) -> 
     agent.run(calls(("run_command", {"command": waits})))
     assert len(told) == 1 and told[0].kind == "system_asking"
     assert "control Safari" in told[0].message and told[0].tool == "run_command"
+
+
+def test_the_computer_can_leave_out_parts(engine: Engine, project: Path) -> None:
+    lean = toolbox.computer(leave_out=["clipboard", "screenshot"])(ask="everything")
+    assert dict(lean.settings) == {"leave_out": ["clipboard", "screenshot"], "ask": "everything"}
+    with pytest.raises(ValueError, match=r"only for toolbox\.computer"):
+        toolbox.files(leave_out=["terminal"])
+    with pytest.raises(ValueError, match="no part 'mouse'"):
+        toolbox.computer(leave_out=["mouse"])
+    with pytest.raises(ValueError, match="leaves nothing"):
+        toolbox.computer(leave_out=list(toolbox.COMPUTER_PARTS))
+    agent = Agent(MODEL, tools=[toolbox.computer(leave_out=["terminal"])], engine=engine)
+    reply = agent.run(calls(("run_command", {"command": "echo hi"})))
+    assert "hi\n" not in reply.text
+
+
+def test_the_web_and_mouse_tools_are_in_the_toolbox(engine: Engine) -> None:
+    tools = [toolbox.web_search, toolbox.read_site, toolbox.web_fetch, toolbox.mouse_and_keyboard]
+    assert [t.name for t in tools] == ["web_search", "read_site", "web_fetch", "mouse_and_keyboard"]
+    Agent(MODEL, tools=[*tools, toolbox.screenshot], engine=engine)

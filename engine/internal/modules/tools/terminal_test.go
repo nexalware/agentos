@@ -31,6 +31,8 @@ func TestCommandsAreReadForWhatTheyDo(t *testing.T) {
 		{"/usr/bin/sudo apt install vlc", false, false, "sudo"},
 		{"echo $(sudo whoami)", false, false, "sudo"},
 		{"Remove-Item -Recurse old", true, false, ""},
+		{"Start-Process powershell -Verb RunAs", false, false, "Start-Process -Verb RunAs"},
+		{"gsudo choco install git", false, false, "gsudo"},
 	}
 	for _, c := range cases {
 		deletes, installs, admin := kinds(c.line)
@@ -96,12 +98,14 @@ func TestWhatACommandNeeds(t *testing.T) {
 // without a sandbox.
 func sandboxed(t *testing.T) (map[string]Tool, string, *Session) {
 	t.Helper()
-	if detectSandbox() != seatbelt {
+	kind := detectSandbox()
+	if kind == noSandbox {
 		t.Skip("this computer has no sandbox for commands")
 	}
 	project := filepath.Join(t.TempDir(), "project")
 	write(t, filepath.Join(project, "a.txt"), "a")
 	s := sessionIn(t, project)
+	s.sandbox = kind
 	return byName(terminalTools(s)), project, s
 }
 
@@ -136,7 +140,10 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out["exit_code"] == 0.0 || out["note"] == nil || !strings.Contains(out["note"].(string), "sandbox") {
+		note, _ := out["note"].(string)
+		blocked := out["exit_code"] != 0.0 && strings.Contains(note, "sandbox")
+		removed := s.sandbox == bubblewrap && strings.Contains(note, "were removed")
+		if !blocked && !removed {
 			t.Errorf("%s = %v", command, out)
 		}
 		if file != "" {
@@ -150,7 +157,8 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 	}
 	for _, command := range []string{"cat .env", "cat .nexalware/agentos.db"} {
 		out, _ := call(t, run, args(map[string]any{"command": command}))
-		if out["exit_code"] == 0.0 || strings.Contains(out["output"].(string), "sk-secret") {
+		if (s.sandbox == seatbelt && out["exit_code"] == 0.0) || strings.Contains(out["output"].(string), "sk-secret") ||
+			strings.TrimSpace(out["output"].(string)) == "db" {
 			t.Errorf("%s = %v", command, out)
 		}
 	}
@@ -164,6 +172,13 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 	}
 	if _, err := call(t, run, `{"command":"rm a.txt"}`); err == nil {
 		t.Error("a delete ran without asking")
+	}
+	if s.sandbox != seatbelt {
+		if out, _ := call(t, run, `{"command":"curl -sS -m 5 https://example.com || echo offline"}`); !strings.Contains(out["output"].(string), "offline") &&
+			!strings.Contains(out["output"].(string), "not found") {
+			t.Errorf("a command reached the internet: %v", out)
+		}
+		return
 	}
 	profile, err := (&terminal{s: s}).profile(nil, false)
 	if err != nil || !strings.Contains(profile, "(deny network-outbound)") {
@@ -218,6 +233,19 @@ func TestCommandsStopOnTimeAndRunInTheBackground(t *testing.T) {
 	}
 	if _, err := call(t, tools["start_command"], `{"command":"sleep 1"}`); err == nil {
 		t.Error("a command started after the run ended")
+	}
+}
+
+func TestAdministratorRefusalsAreExplained(t *testing.T) {
+	s := sessionIn(t, t.TempDir())
+	term := &terminal{s: s}
+	for _, output := range []string{"Install-Module : The requested operation requires elevation.", "E: Could not open lock file - open (13: Permission denied)\nE: Unable to acquire the dpkg frontend lock, are you root?"} {
+		if note := term.hint(output, command{}); !strings.Contains(note, "administrator") {
+			t.Errorf("%q gave %q", output, note)
+		}
+	}
+	if note := term.hint("Access is denied.", command{}); strings.Contains(note, "administrator") {
+		t.Error("any access denial was taken for an administrator prompt")
 	}
 }
 

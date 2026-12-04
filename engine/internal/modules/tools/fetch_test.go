@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,8 +18,22 @@ func onlyPort(server *httptest.Server) func(netip.AddrPort) bool {
 	return func(target netip.AddrPort) bool { return target == allowed }
 }
 
-// fetched fetches a page that must be read, and decodes the result.
-func fetched(t *testing.T, client *http.Client, address string, maxChars int) map[string]any {
+// fetch reads a page as web_fetch does, returning its first maxChars.
+func fetch(ctx context.Context, client *http.Client, address string, maxChars int) (string, error) {
+	got, err := getPage(ctx, client, address)
+	if err != nil {
+		return "", err
+	}
+	text, _, parts := partOf(got.text, 1, maxChars)
+	out := map[string]any{"url": got.url, "title": got.title, "text": text}
+	if parts > 1 {
+		out["more"] = "more parts"
+	}
+	return result(out)
+}
+
+// fetchPage fetches a page that must be read, and decodes the result.
+func fetchPage(t *testing.T, client *http.Client, address string, maxChars int) map[string]any {
 	t.Helper()
 	out, err := fetch(t.Context(), client, address, maxChars)
 	if err != nil {
@@ -72,7 +87,7 @@ func TestWebFetchChecksEveryRedirect(t *testing.T) {
 	defer public.Close()
 	client := guardedClient(onlyPort(public))
 
-	if out := fetched(t, client, public.URL+"/page", 1000); out["title"] != "Fine" || out["text"] != "ok" {
+	if out := fetchPage(t, client, public.URL+"/page", 1000); out["title"] != "Fine" || out["text"] != "ok" {
 		t.Errorf("page = %v", out)
 	}
 	if _, err := fetch(t.Context(), client, public.URL+"/to-private", 1000); err == nil || !strings.Contains(err.Error(), "private network") {
@@ -112,12 +127,12 @@ func TestWebFetchReturnsReadableTextWithinLimits(t *testing.T) {
 	defer server.Close()
 	client := guardedClient(onlyPort(server))
 
-	out := fetched(t, client, server.URL, 100000)
+	out := fetchPage(t, client, server.URL, 100000)
 	text := out["text"].(string)
 	if out["title"] != "Soil sensors" {
 		t.Errorf("title = %q", out["title"])
 	}
-	for _, want := range []string{"Soil sensors", "They measure moisture.", "• Cheap", "• Accurate", "After the image."} {
+	for _, want := range []string{"Soil sensors", "They measure moisture.", "- Cheap", "- Accurate", "After the image."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}
@@ -127,7 +142,7 @@ func TestWebFetchReturnsReadableTextWithinLimits(t *testing.T) {
 			t.Errorf("text holds %q:\n%s", unwanted, text)
 		}
 	}
-	long := fetched(t, client, server.URL+"/long", 1001)
+	long := fetchPage(t, client, server.URL+"/long", 1001)
 	if s := long["text"].(string); len(s) > 1001 || !strings.HasSuffix(s, "é") || long["more"] == nil {
 		t.Errorf("cut text = %d bytes, more = %v", len(s), long["more"])
 	}

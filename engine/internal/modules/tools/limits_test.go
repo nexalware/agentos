@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -182,6 +183,9 @@ func homeOf(t *testing.T) string {
 }
 
 func TestCommandsAndFileChangesTakeTurns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the command is written for a Unix shell")
+	}
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "count"), "0")
 	write(t, filepath.Join(dir, "log.md"), "END")

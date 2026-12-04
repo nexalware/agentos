@@ -22,6 +22,7 @@ type Needs struct {
 	UsesStop          bool
 	Tools             bool
 	Priced            bool
+	WebSearch         bool
 }
 
 // NeedsOf estimates a request's needs.
@@ -69,6 +70,8 @@ func (n Needs) unmetBy(m ChatModel) string {
 		return "context_too_small"
 	case n.Tools && !m.Has(FeatureTools):
 		return "no_tools"
+	case n.WebSearch && !m.Has(FeatureWebSearch):
+		return "no_web_search"
 	case n.Priced && m.Price == nil:
 		return "no_price"
 	}

@@ -33,13 +33,20 @@ type sandboxKind int
 const (
 	noSandbox sandboxKind = iota
 	seatbelt
+	bubblewrap
 )
 
-// detectSandbox finds the sandbox this computer offers.
+// detectSandbox finds the sandbox this computer offers: macOS's own, or bubblewrap on Linux when it
+// is installed and allowed to run.
 func detectSandbox() sandboxKind {
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		if _, err := os.Stat("/usr/bin/sandbox-exec"); err == nil {
 			return seatbelt
+		}
+	case "linux":
+		if bwrapWorks() {
+			return bubblewrap
 		}
 	}
 	return noSandbox
@@ -50,7 +57,7 @@ var (
 	assignment  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	secretEnv   = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH|COOKIE|SESSION|PRIVATE)`)
 	wrappers    = []string{"env", "time", "nice", "nohup", "command", "builtin", "exec", "xargs", "timeout", "caffeinate"}
-	admins      = []string{"sudo", "doas", "su", "pkexec", "runas"}
+	admins      = []string{"sudo", "doas", "su", "pkexec", "runas", "gsudo"}
 	deleters    = []string{"rm", "rmdir", "unlink", "shred", "srm", "trash", "del", "erase", "rd", "remove-item", "ri"}
 	installVerb = map[string][]string{
 		"brew": {"install", "reinstall", "upgrade", "tap"}, "pip": {"install"}, "pip3": {"install"}, "pipx": {"install"},
@@ -163,6 +170,8 @@ func kinds(line string) (deletes, installs bool, admin string) {
 		switch {
 		case slices.Contains(admins, name):
 			return false, false, name
+		case (name == "start-process" || name == "saps" || name == "start") && slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, "runas") }):
+			return false, false, "Start-Process -Verb RunAs"
 		case slices.Contains(deleters, name):
 			deletes = true
 		case name == "git" && slices.Contains(words, "clean"):
@@ -233,6 +242,9 @@ func (t *terminal) needs(arguments json.RawMessage) ([]Need, error) {
 	if deletes {
 		needs = append(needs, Need{Kind: NeedDelete, Place: folder, Words: "run " + shown + " in " + t.s.tilde(folder) + ", which deletes files"})
 	}
+	if t.s.sandbox != noSandbox && t.s.free && t.s.webRead() {
+		needs = append(needs, t.s.afterWeb("run "+shown+" in "+t.s.tilde(folder)))
+	}
 	if c.Network && !installs && t.s.sandbox != noSandbox {
 		needs = append(needs, Need{Kind: NeedNetwork, Place: "internet", Words: "let commands use the internet, starting with " + shown})
 	}
@@ -287,18 +299,22 @@ func (t *terminal) launch(ctx context.Context, arguments json.RawMessage) (*exec
 	}
 	_, installs, _ := kinds(c.Command)
 	args := append(slices.Clone(t.shell), c.Command)
-	if t.s.sandbox == seatbelt && !installs {
+	if t.s.sandbox != noSandbox && !installs {
 		writable := t.s.changeFolders()
 		for _, name := range c.WriteFolders {
 			_, real := t.s.resolve(name)
 			writable = append(writable, real)
 		}
 		network := t.s.networkAllowed() || c.Network && approved(ctx)
-		profile, err := t.profile(writable, network)
-		if err != nil {
-			return nil, c, err
+		if t.s.sandbox == bubblewrap {
+			args = append(t.bwrap(writable, network, folder), args...)
+		} else {
+			profile, err := t.profile(writable, network)
+			if err != nil {
+				return nil, c, err
+			}
+			args = append([]string{"/usr/bin/sandbox-exec", "-p", profile}, args...)
 		}
-		args = append([]string{"/usr/bin/sandbox-exec", "-p", profile}, args...)
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = folder
@@ -418,6 +434,7 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	}
 	out := &capped{limit: commandOutputChars}
 	cmd.Stdout, cmd.Stderr = out, out
+	absent := t.unguarded(cmd.Dir)
 	release, err := t.s.alone(ctx)
 	if err != nil {
 		return "", err
@@ -453,20 +470,61 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	}
 	if note := t.s.osRefused(asked, out.String()); note != "" {
 		answer["note"] = note
+	} else if note := removeCreated(absent); note != "" {
+		answer["note"] = note
 	} else if note := t.hint(out.String(), c); note != "" {
 		answer["note"] = note
 	}
 	return result(answer)
 }
 
+// unguarded lists the engine's files and key files that do not exist yet where a command runs:
+// bubblewrap can only protect files that exist, so any of these the command makes is removed after it.
+func (t *terminal) unguarded(folder string) []string {
+	if t.s.sandbox != bubblewrap {
+		return nil
+	}
+	var absent []string
+	for _, dir := range []string{t.s.start, folder} {
+		for _, name := range []string{"nexalware.toml", ".nexalware", ".env"} {
+			p := filepath.Join(dir, name)
+			if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) && !slices.Contains(absent, p) {
+				absent = append(absent, p)
+			}
+		}
+	}
+	return absent
+}
+
+// removeCreated removes the engine's files or key files a command made, and says so.
+func removeCreated(absent []string) string {
+	var made []string
+	for _, p := range absent {
+		if _, err := os.Lstat(p); err == nil {
+			_ = os.RemoveAll(p)
+			made = append(made, filepath.Base(p))
+		}
+	}
+	if len(made) == 0 {
+		return ""
+	}
+	return "The command made " + strings.Join(made, ", ") + ", which belong to the engine or hold keys, so they were removed. " +
+		"Agents may not make or change these; tell the person if the task needs them."
+}
+
 // hint explains output that shows the sandbox or the missing internet stopped a command.
 func (t *terminal) hint(output string, c command) string {
+	lower := strings.ToLower(output)
+	if adminRefused(lower) {
+		return "This needs an administrator, and the engine never acts as one. Show the person the exact command and ask them to run it " +
+			"themselves (on Windows in a terminal opened with Run as administrator), then carry on when they say it is done."
+	}
 	if t.s.sandbox == noSandbox {
 		return ""
 	}
-	lower := strings.ToLower(output)
 	switch {
-	case strings.Contains(lower, "operation not permitted") || strings.Contains(lower, "read-only file system"):
+	case strings.Contains(lower, "operation not permitted") || strings.Contains(lower, "read-only file system") ||
+		(t.s.sandbox == bubblewrap && strings.Contains(lower, "permission denied")):
 		return "The sandbox may have blocked this. Commands may change files only in " + t.s.Start() + " and temporary folders, " +
 			"and never the engine's files or files that hold keys. If the command must change another folder, run it again with " +
 			"write_folders; the person will be asked. If it is the operating system refusing, tell the person what was refused."
@@ -476,6 +534,17 @@ func (t *terminal) hint(output string, c command) string {
 		return "Commands have no internet unless you set network; run it again with network set and the person will be asked."
 	}
 	return ""
+}
+
+// adminRefused reports whether a command's output says it needed an administrator.
+func adminRefused(lower string) bool {
+	for _, said := range []string{"requires elevation", "run as administrator", "administrator privileges",
+		"must be run as root", "are you root?", "permission denied (are you root", "needs to be run as root", "requires root"} {
+		if strings.Contains(lower, said) {
+			return true
+		}
+	}
+	return false
 }
 
 // exitCode reads how a command ended; -1 when it was stopped or never ran.
@@ -549,8 +618,10 @@ func (t *terminal) start(ctx context.Context, arguments json.RawMessage) (string
 	j := &job{id: fmt.Sprintf("job_%d", t.s.jobSeq), command: c.Command, cmd: cmd, out: out, done: make(chan struct{})}
 	t.s.jobs[j.id] = j
 	t.s.mu.Unlock()
+	absent := t.unguarded(cmd.Dir)
 	go func() {
 		j.err = cmd.Wait()
+		removeCreated(absent)
 		close(j.done)
 	}()
 	return result(map[string]any{"id": j.id, "running": true, "note": "Read its output with command_output."})

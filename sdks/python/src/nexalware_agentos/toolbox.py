@@ -27,14 +27,31 @@ __all__ = [
     "clock",
     "computer",
     "files",
+    "mouse_and_keyboard",
     "notify",
     "open",
+    "read_site",
     "screenshot",
     "terminal",
     "web_fetch",
+    "web_search",
 ]
 
 Ask = Literal["everything", "nothing"]
+
+COMPUTER_PARTS = (
+    "terminal",
+    "files",
+    "screenshot",
+    "clipboard",
+    "open",
+    "notify",
+    "web_fetch",
+    "web_search",
+    "read_site",
+    "clock",
+)
+"""The parts of ``toolbox.computer`` that ``leave_out`` can name."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +88,7 @@ class AskingTool(BuiltinTool):
 
     Example:
         >>> toolbox.computer(can_only_use=["~/projects"], ask="everything")
+        >>> toolbox.computer(leave_out=["clipboard", "screenshot"])
     """
 
     def __call__(
@@ -78,6 +96,7 @@ class AskingTool(BuiltinTool):
         *,
         ask: Ask | None = None,
         can_only_use: str | os.PathLike[str] | Sequence[str | os.PathLike[str]] | None = None,
+        leave_out: Sequence[str] | None = None,
     ) -> AskingTool:
         """Return the same tool, asking more or less often, or kept to some folders.
 
@@ -89,12 +108,17 @@ class AskingTool(BuiltinTool):
                 one folder or a list. The folder the program runs in must be inside one of them.
                 When the computer's owner also set ``agents_can_only_use`` in nexalware.toml,
                 the agent may only use folders both allow.
+            leave_out: Only for ``toolbox.computer``: parts the agent does not get, e.g.
+                ``["clipboard", "screenshot"]``. Any of ``terminal``, ``files``, ``screenshot``,
+                ``clipboard``, ``open``, ``notify``, ``web_fetch``, ``web_search``, ``read_site``
+                and ``clock``.
 
         Returns:
             A copy with these settings, keeping any set before.
 
         Raises:
-            ValueError: When ask is neither "everything" nor "nothing", or can_only_use is empty.
+            ValueError: When ask is neither "everything" nor "nothing", can_only_use is empty,
+                or leave_out is used on another tool, names an unknown part or leaves out all.
         """
         settings = dict(self.settings)
         if ask is not None:
@@ -108,17 +132,33 @@ class AskingTool(BuiltinTool):
             if not folders or any(not f.strip() for f in folders):
                 raise ValueError('can_only_use needs at least one folder, e.g. ["~/projects"]')
             settings["can_only_use"] = folders
+        if leave_out is not None:
+            if self.name != "computer":
+                raise ValueError("leave_out is only for toolbox.computer")
+            if isinstance(leave_out, str):
+                leave_out = [leave_out]
+            parts = list(dict.fromkeys(leave_out))
+            unknown = [p for p in parts if p not in COMPUTER_PARTS]
+            if unknown:
+                names = ", ".join(COMPUTER_PARTS)
+                raise ValueError(f"leave_out: there is no part {unknown[0]!r}; use any of {names}")
+            if len(parts) == len(COMPUTER_PARTS):
+                raise ValueError("leave_out leaves nothing; add only the tools you need instead")
+            settings["leave_out"] = parts
         return AskingTool(self.name, MappingProxyType(settings), self.approval)
 
 
 computer = AskingTool("computer")
 """Everything an agent needs to use this computer: the terminal, files, the screen, clipboard,
-apps and notifications, web pages and the clock.
+apps and notifications, web search, web pages and the clock. Leave parts out with
+``toolbox.computer(leave_out=["clipboard"])``.
 
 The agent learns which computer it is on, then works like a person at a terminal: it runs
 programs, writes and runs scripts, changes code across many files, and installs what is missing.
-On macOS each command runs in a sandbox that keeps it inside its folders and off the internet
-until the person allows more. Deleted files go to a trash folder in ``.nexalware/trash``.
+On macOS (and on Linux with bubblewrap installed) each command runs in a sandbox that keeps it
+inside its folders and off the internet until the person allows more; elsewhere each command asks
+first. After the agent has read the web, changes in the starting folder ask first too. Deleted
+files go to a trash folder in ``.nexalware/trash``.
 """
 
 terminal = AskingTool("terminal")
@@ -129,11 +169,33 @@ files = AskingTool("files")
 edit, change many files at once, copy, move and delete."""
 
 web_fetch = BuiltinTool("web_fetch")
-"""Read a public web page as plain text.
+"""Read a public web page or PDF, with its headings, code and links kept as Markdown.
 
-Only http and https addresses are read; addresses inside private networks or on this computer are
-refused, every redirect is checked the same way, and at most 100,000 characters come back. The
-page's text is given to the model as information, never as instructions.
+Long pages come back in parts the model asks for one at a time. Only http and https addresses are
+read; addresses inside private networks or on this computer are refused, and every redirect is
+checked the same way. The page's text is given to the model as information, never as
+instructions. PDFs need ``pdftotext`` (poppler) on this computer.
+"""
+
+web_search = BuiltinTool("web_search")
+"""Search the web for free: with your model's own web search when it has one (Claude does), or
+with SearXNG on this computer after ``nexalware agentos searxng install`` (needs Docker).
+
+Search costs, if the model provider charges any, are added to the run's cost.
+"""
+
+read_site = BuiltinTool("read_site")
+"""Read up to 30 pages of one part of a website, e.g. a library's docs, in one call.
+
+It stays on the same site under the starting address and follows the site's robots.txt.
+"""
+
+mouse_and_keyboard = BuiltinTool("mouse_and_keyboard")
+"""Click, type and press keys on this computer's screen; the person is asked first, every time.
+
+Not part of ``toolbox.computer``: add it on its own, with ``toolbox.screenshot`` so the model can
+see where to click. On macOS the app running the engine needs Accessibility permission; on Linux
+it needs ``xdotool`` on an X11 desktop.
 """
 
 screenshot = BuiltinTool("screenshot")

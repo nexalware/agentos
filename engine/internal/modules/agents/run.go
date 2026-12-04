@@ -436,6 +436,11 @@ func (j *utf8Joiner) flush() string {
 // account adds one model call's usage and cost to the agent's own count and to the run's.
 func (r *run) account(model string, c models.Completion) {
 	r.steps++
+	r.charge(model, c)
+}
+
+// charge adds a model call's usage and cost, such as a web search's, without counting a step.
+func (r *run) charge(model string, c models.Completion) {
 	add(&r.usage, c.Usage)
 	entry, known := r.service.Router().Catalog().Lookup(model)
 	priced := known && entry.Price != nil
@@ -458,6 +463,7 @@ func add(total *models.Usage, u models.Usage) {
 	total.OutputTokens += u.OutputTokens
 	total.CacheReadTokens += u.CacheReadTokens
 	total.CacheWriteTokens += u.CacheWriteTokens
+	total.WebSearches += u.WebSearches
 }
 
 // pendingCall is a checked call of a sensitive tool, waiting its turn.

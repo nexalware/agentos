@@ -103,6 +103,9 @@ func systemFolders() []string {
 //	  folders inside.
 //	jobs: Background commands, stopped when the run ends.
 //	refusedOS: What the operating system said no to in this run, so it is not asked again.
+//	readWeb: An agent of the run read the web, so changes in the starting folder ask first: pages can
+//	  hide instructions.
+//	lastShot: The size of the last screenshot the model saw, so clicks land where it pointed.
 //	limit, limited: The only folders agents of the run may use, when limited: what every list, the
 //	  owner's and each tool's can_only_use, has in common.
 //	locks: One lock per file being changed, so agents of the run never change a file at the same time.
@@ -130,6 +133,9 @@ type Session struct {
 	closed  bool
 
 	refusedOS map[string]bool
+	search    Searcher
+	readWeb   bool
+	lastShot  shot
 }
 
 // Open starts a session for the program's agent in folder, the folder the program runs in; empty means
@@ -533,6 +539,9 @@ func (s *Session) forChanging(name, kind string) (shown, real, bound string, nee
 	case kind == NeedChange && s.inTemp(real):
 		return shown, real, folder, nil, nil
 	case kind == NeedChange && s.free && inside(s.start, real):
+		if s.webRead() {
+			return shown, real, s.start, []Need{s.afterWeb(verb)}, nil
+		}
 		return shown, real, s.start, nil, nil
 	}
 	if granted := s.grantedFolder(kind, real); granted != "" {
@@ -551,6 +560,29 @@ func (s *Session) allowed(ctx context.Context, needs []Need) error {
 		return fmt.Errorf("this needs the person's approval first: %s", missing[0].Words)
 	}
 	return nil
+}
+
+// markWeb notes that an agent of the run read the web.
+func (s *Session) markWeb() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.readWeb = true
+	s.mu.Unlock()
+}
+
+// webRead reports whether an agent of the run read the web.
+func (s *Session) webRead() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readWeb
+}
+
+// afterWeb is the need to change the starting folder once the web was read; a yes for the task
+// covers every later change there.
+func (s *Session) afterWeb(verb string) Need {
+	return Need{Kind: NeedChange, Place: s.start, Words: verb + " (it has read the web, so changes here ask first)"}
 }
 
 // inside reports whether target is base or under it.

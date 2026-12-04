@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -41,26 +42,75 @@ type Tool struct {
 type builder func(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error)
 
 var builders = map[string]builder{
-	"computer":   buildComputer,
-	"terminal":   asking(terminalTools),
-	"files":      asking(fileTools),
-	"web_fetch":  buildWebFetch,
-	"clock":      buildClock,
-	"screenshot": buildDesktop("screenshot"),
-	"clipboard":  buildDesktop("clipboard"),
-	"open":       buildDesktop("open"),
-	"notify":     buildDesktop("notify"),
+	"computer":           buildComputer,
+	"terminal":           asking(terminalTools),
+	"files":              asking(fileTools),
+	"web_fetch":          buildWebFetch,
+	"web_search":         buildWebSearch,
+	"read_site":          buildReadSite,
+	"clock":              buildClock,
+	"screenshot":         buildDesktop("screenshot"),
+	"clipboard":          buildDesktop("clipboard"),
+	"open":               buildDesktop("open"),
+	"notify":             buildDesktop("notify"),
+	"mouse_and_keyboard": buildMouse,
 }
 
+// computerParts are the parts of toolbox.computer, by the name leave_out uses.
+var computerParts = []string{"terminal", "files", "screenshot", "clipboard", "open", "notify", "web_fetch", "web_search", "read_site", "clock"}
+
 // buildComputer makes everything an agent needs to use this computer: commands, files, the screen,
-// clipboard, apps and notifications, web pages and the clock.
+// clipboard, apps and notifications, the web and the clock, without the parts in leave_out.
 func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error) {
-	made, err := asking(func(s *Session) []Tool { return slices.Concat(terminalTools(s), fileTools(s), desktopTools(s)) })(settings, policy, s)
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(settings, &all); err != nil {
+		return nil, fmt.Errorf("settings: %w", err)
+	}
+	var leave []string
+	if raw, ok := all["leave_out"]; ok {
+		if err := json.Unmarshal(raw, &leave); err != nil {
+			return nil, errors.New("leave_out must be a list of names, e.g. [\"clipboard\", \"screenshot\"]")
+		}
+		delete(all, "leave_out")
+	}
+	for _, name := range leave {
+		if !slices.Contains(computerParts, name) {
+			return nil, fmt.Errorf("leave_out: there is no part %q; use any of %v", name, computerParts)
+		}
+	}
+	if len(leave) == len(computerParts) {
+		return nil, errors.New("leave_out leaves nothing; add the parts you want one by one instead")
+	}
+	rest, _ := json.Marshal(all)
+	kept := func(name string) bool { return !slices.Contains(leave, name) }
+	made, err := asking(func(s *Session) []Tool {
+		var out []Tool
+		if kept("terminal") {
+			out = append(out, terminalTools(s)...)
+		}
+		if kept("files") {
+			out = append(out, fileTools(s)...)
+		}
+		for _, t := range desktopTools(s) {
+			part := t.Name
+			if strings.HasSuffix(part, "_clipboard") {
+				part = "clipboard"
+			}
+			if kept(part) {
+				out = append(out, t)
+			}
+		}
+		return out
+	})(rest, policy, s)
 	if err != nil {
 		return nil, err
 	}
-	for _, extra := range []builder{buildWebFetch, buildClock} {
-		more, err := extra(json.RawMessage("{}"), policy, s)
+	extras := map[string]builder{"web_fetch": buildWebFetch, "web_search": buildWebSearch, "read_site": buildReadSite, "clock": buildClock}
+	for _, name := range []string{"web_fetch", "web_search", "read_site", "clock"} {
+		if !kept(name) {
+			continue
+		}
+		more, err := extras[name](json.RawMessage("{}"), policy, s)
 		if err != nil {
 			return nil, err
 		}

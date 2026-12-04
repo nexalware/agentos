@@ -65,6 +65,9 @@ func TestInstallsAreNamedInPlainWords(t *testing.T) {
 }
 
 func TestTheSystemsNoIsRespected(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS asks in its own windows")
+	}
 	tools, _, _ := sandboxed(t)
 	t.Setenv("__CFBundleIdentifier", "com.apple.Terminal")
 	was := questionWait

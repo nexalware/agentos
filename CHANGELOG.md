@@ -5,6 +5,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Security
+- Once an agent of a run has read the web, changes and commands in the starting folder ask first, since a page can hide instructions.
 - A run whose time ran out while it waited for a tool now always ends as out of time. Before, it could sometimes take one more step and end as completed.
 - Errors about a tool's arguments no longer show the engine's folder, which could hold the person's account name.
 - A no from the approver is remembered for the whole run, helpers and agents used as tools included: the same call is refused without asking again, and the model is told to stop and tell the user. `Approval(False, for_run=True)` refuses the whole tool for the run. Calls are compared with their arguments in a canonical form, so spacing or key order cannot get around a no or the repeat check.
@@ -12,6 +13,13 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Added
 - `nexalware agentos init` also writes `AGENTOS.md`, a step-by-step guide beside `.env` and `nexalware.toml`: what each file is, keys, models, a first program, agents, the toolbox, approvals, memory, permissions, engine commands and fixes for common problems. Like the other files, it is never overwritten.
+- `toolbox.web_search`: free web search with the model's own search when one of the run's models has it (Claude's, priced per search and added to the run's cost), or SearXNG on this computer. `nexalware agentos searxng install|start|stop|status|remove` runs SearXNG in Docker, on this computer only; nothing is downloaded until asked.
+- `toolbox.web_fetch` keeps headings, code, lists, tables and links as Markdown, reads PDFs (with `pdftotext`), and returns long pages in parts. `toolbox.read_site` reads up to 30 pages of one part of a site, following `robots.txt`.
+- `toolbox.computer(leave_out=[...])` gives every part but those named.
+- `toolbox.mouse_and_keyboard`: `click` (on a point of the last screenshot), `type_text` and `press_keys`, each asking every time. Not part of `toolbox.computer`. macOS and Windows need nothing extra; Linux needs `xdotool` on X11.
+- Linux sandbox: with bubblewrap installed, commands run with only their allowed folders writable, the engine's files and keys hidden, and no network until allowed. Without it, every command asks, as before.
+- Administrator prompts on every system (`sudo`, `doas`, `pkexec`, `runas`, `gsudo`, `Start-Process -Verb RunAs`) are refused with the command shown, and "requires elevation" errors get a plain note. Computers with no screen are recognised: screenshots and clicks are refused with a note.
+- CI runs on Linux, macOS and Windows.
 - Agents that use the computer ([ADR 0009](docs/adr/0009-agents-that-use-the-computer.md)). Every agent is told which computer it runs on: system, chip, shell, time zone, starting folder, programs and installers found, free disk. The home folder is always written as `~`.
 - `toolbox.computer`: the terminal, files, web pages and the clock in one line. `toolbox.terminal` runs commands in the computer's own shell, with background commands for servers and long builds. `toolbox.files` reads, finds, searches, writes, edits, changes many files at once (all or nothing), copies, moves and deletes. No folders or commands are set in code: an agent starts in the folder the program runs in (`StartRun.folder`) and works there freely; deleting, changing other folders, the internet from commands, installing and secrets ask first (`ApprovalRequired.asks` says what, in plain words). A yes for the rest of the task covers the same kind of action in the same folder. Deleted files go to `.nexalware/trash`. On macOS commands run in a sandbox that enforces these rules.
 - `ask_in_terminal`, a ready-made approver: it says what the agent wants to do and the exact call, and offers yes once, yes for the rest of the task, no, and no for the rest of the task; Enter or no terminal is no.
