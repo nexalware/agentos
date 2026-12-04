@@ -47,7 +47,7 @@ nexalware agentos init
 
 **There is nothing else to install.** The engine comes inside the SDK package. It is one small program written in Go, about 13 MB on disk, using around 10 MB of memory while it runs. There is no Docker, no database and no server to set up. `nexalware agentos init` starts it in the background, and your code talks to it from then on. It runs on macOS (Apple silicon and Intel), Linux (x86 and ARM, including a 64-bit Raspberry Pi) and Windows.
 
-> **Meet Alisa,** our first example. Talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/alisa)
+> **Meet Alisa,** our first example. Talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/voice-assistant)
 
 > **Early preview.** Models, images, voice and custom drivers are ready today, with the Python SDK. Agents, tools, memory and workflows are being added now, followed by the TypeScript and Go SDKs.
 
@@ -126,8 +126,8 @@ Every example is a complete project you can run. New examples are added next to 
 
 | Example | What it shows |
 |---|---|
-| [Alisa](examples/alisa) | An assistant you talk or type to, that can see: speech to text, images, chat with fallback, text to speech |
-| [Voice assistant](examples/voice-assistant) | Wakes on its name, pushes your code to GitHub, tells your Slack community, and asks for approval by voice: `toolbox.computer` and MCP servers (needs 0.2.0a2) |
+| [Voice assistant (Alisa)](examples/voice-assistant) | An assistant you talk or type to, that can see: speech to text, images, chat with fallback, text to speech |
+| [Voice GitHub and Slack agent](examples/voice-github-slack-agent) | Wakes when you say "agent", pushes your code to GitHub, tells your Slack community, and asks for approval by voice: `toolbox.computer` and MCP servers (needs 0.2.0a2) |
 | [Embedded engine](engine/examples/embedded) | Running the engine inside a Go program |
 
 ## How it works

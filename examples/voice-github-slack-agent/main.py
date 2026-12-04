@@ -13,7 +13,7 @@ import servers
 import settings
 from assistant import Assistant
 
-MODEL_STEPS = f"""The small speech model that listens for "{settings.NAME}" is missing.
+MODEL_STEPS = f"""The small speech model that listens for "agent" is missing.
 
   1. Download https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip (about 40 MB)
   2. Unzip it into the "models" folder here, so this folder exists:

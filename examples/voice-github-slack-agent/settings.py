@@ -1,9 +1,9 @@
 """Settings for the voice assistant. Change these to make it yours.
 
 Attributes:
-    NAME: What the assistant is called, and the name that wakes it.
-    WAKE_WORDS: How speech recognition may hear the name; any of them wakes the assistant.
-    PROJECT_FOLDER: The folder the assistant starts in: the project it pushes to GitHub.
+    NAME: What it is called on screen.
+    WAKE_WORDS: The words that wake it; any of them works. Say "agent" to call it.
+    PROJECT_FOLDER: The folder the agent starts in: the project it pushes to GitHub.
     SLACK_CHANNEL: Where community updates are posted.
     GITHUB_MCP_URL: GitHub's own MCP server on the internet; nothing to install.
     SLACK_MCP_URL: Slack's own MCP server on the internet; nothing to install.
@@ -19,8 +19,8 @@ from pathlib import Path
 
 from nexalware_agentos import Voice
 
-NAME = "Alisa"
-WAKE_WORDS = ("alisa", "alissa", "elisa", "lisa", "melissa")
+NAME = "Agent"
+WAKE_WORDS = ("agent",)
 
 PROJECT_FOLDER = Path("~/projects/agentos").expanduser()
 SLACK_CHANNEL = "#announcements"

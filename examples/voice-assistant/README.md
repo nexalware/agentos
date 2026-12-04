@@ -1,113 +1,63 @@
-# Voice assistant: push your code and tell your community, by voice
+# Alisa: a voice assistant that can see
 
-A Siri-style assistant on your computer. It sleeps until you call its name, asks what you want, does the work with an agent, and tells you out loud what it did.
-
-```
-You:     "Alisa"
-Alisa:   "Yes? What do you want me to do?"
-You:     "Push the code to GitHub and tell the Slack community what we built."
-Alisa:   "Working on it."
-           ● Ran git status
-           ● Ran git log origin/main..HEAD --oneline
-Alisa:   "Before I go on, I need to use the internet from a command: git push. Say yes, no, or yes for this task."
-You:     "Yes."
-           ● Ran git push
-Alisa:   "Before I go on, I need to send a message in Slack. Say yes or no."
-You:     "Yes."
-Alisa:   "Done. I pushed three commits to main and posted an update in announcements
-          about the new commands test and voice approvals."
-```
-
-> **Needs AgentOS 0.2.0a2**, the release with MCP servers. It is not out yet; this example is written against it.
+Talk to Alisa or type to her, and she answers in voice, in text, or both. Show her a picture, or your screen, and she tells you what she sees. About 300 lines of Python on top of AgentOS.
 
 ## What it shows
 
 | AgentOS feature | Used for |
 |---|---|
-| `toolbox.computer` | Git, files and everything else on this computer, starting in your project folder (`start_in_folder=`) |
-| `MCP(...)` with `url=` | GitHub's and Slack's own MCP servers on the internet: nothing to install |
-| `run_without_asking`, `never_use_these_tools`, `use_only_these_tools` | Reading runs freely; pushing and posting ask; risky tools are never offered |
-| `ask_to_sign_in=` | The first time, you sign in to GitHub and Slack in your browser with your own accounts. No tokens to copy. |
-| `approver=` | Asking you out loud before any change, and listening for yes or no |
-| `notifier=` | Every command and file change shown in the terminal; anything you must do is also said out loud |
-| `audio.transcribe`, `audio.speak` | Understanding you, and answering in a voice |
-| `memory=True` | It remembers the day's conversation, so "and post that in Slack too" works |
-| `run.send(...)`, `run.cancel()` | Call it while it works to add something or say "stop" |
+| `audio.transcribe` | Turning what you said into text (Whisper on Groq) |
+| `models.chat` with `nexalware/standard` | The answer, with automatic fallback to another model if one fails |
+| `audio.speak` | Alisa's voice (Orpheus on Groq) |
+| `Message(..., images=[...])` | Pictures you drop into the terminal, and screenshots |
+| Conversation history | Follow-up questions keep their context |
 
-The wake name is heard by a small offline model ([Vosk](https://alphacephei.com/vosk/)), so nothing you say leaves your computer until you call the assistant.
-
-## The files
-
-| File | What it does |
-|---|---|
-| `main.py` | Checks everything is ready, then starts |
-| `assistant.py` | The loop: wait for the name, ask, work in the background, report |
-| `brain.py` | The agent: its instructions and tools |
-| `servers.py` | GitHub and Slack as MCP servers, and which tools run without asking |
-| `ears.py` | The microphone: the wake name, recording, speech to text |
-| `mouth.py` | The voice |
-| `approvals.py` | Yes or no by voice |
-| `sign_in.py` | Opening the GitHub or Slack sign-in page |
-| `settings.py` | The name, voice, project folder and Slack channel |
+On top of that, the example adds:
+- **Speech detection** with [Silero VAD](https://github.com/snakers4/silero-vad) (2 MB, MIT). It knows when you stop talking even with a fan or traffic in the background. Press Enter to send early.
+- **An identity.** Alisa introduces herself and stays in character. Edit `IDENTITY` in `agent.py` to change her personality.
 
 ## Run it
 
-You need Python 3.10 or newer, a microphone and speakers.
-
-**Step 1.** Install:
+You need Python 3.10 to 3.14, a microphone, speakers and a [Groq API key](https://console.groq.com/keys).
 
 ```bash
 cd examples/voice-assistant
 python -m venv venv
 source venv/bin/activate            # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+
+curl -L --create-dirs -o models/silero_vad.onnx \
+  https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx
+
 nexalware agentos init              # creates .env and starts the engine
 ```
 
-**Step 2.** Download the wake-name model (about 40 MB), once:
-1. Download https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
-2. Unzip it into a `models` folder here, so you have `models/vosk-model-small-en-us-0.15/`
-
-**Step 3.** Put your AI keys in `.env`:
-
-```
-GROQ_API_KEY=...          # hearing you and the voice
-ANTHROPIC_API_KEY=...     # the agent's thinking (any model that passed the commands test works)
-```
-
-No GitHub or Slack keys: you sign in with your own accounts the first time they are used.
-
-**Step 4.** Open `settings.py` and set:
-- `PROJECT_FOLDER`: the project you want pushed
-- `SLACK_CHANNEL`: where your community updates go
-- `NAME` and `WAKE_WORDS`, if you want another name
-
-**Step 5.** Start it:
+Put your key in `.env` as `GROQ_API_KEY=...`, then:
 
 ```bash
-python main.py
+python agent.py                     # asks: 1) voice  2) text  3) both
+python agent.py --reply voice
 ```
 
-Say "Alisa", wait for "Yes?", then say what you want. Say "Alisa" again while it works to add something or to say "stop". Say "goodbye", or press Ctrl+C, to end.
+Talk, and Alisa answers when you pause. Or type a message and press Enter. You can mix both in one conversation. Say or type "goodbye", or press Ctrl+C, to stop.
 
-**The first time:**
-- Your system asks to let your terminal use the microphone. Allow it.
-- When the agent first uses GitHub or Slack, your browser opens the sign-in page. Sign in and approve; the assistant carries on by itself. The engine keeps the sign-in encrypted on this computer and renews it, so you are not asked again.
+**Show her a picture:** drag one or more image files (PNG, JPEG, GIF or WebP) into the terminal. Type your question after them and press Enter, or press Enter and ask out loud: "What's in this photo?" or "Which of these two looks better?"
 
-## What it may do
+**Show her your screen:** say or type "look at my screen". On macOS she takes a screenshot and sends it with your question. The screenshot goes to the AI provider like any other image, so close anything private first. The first time, macOS asks to allow screen recording for your terminal or editor.
 
-- **Without asking:** read files, run commands that only look (like `git status`), and read GitHub and Slack.
-- **Asks out loud first:** `git push` (it uses the internet), posting in Slack, deleting files, installing anything, and changes outside your project folder.
-- **Never:** force-push (its instructions), and the GitHub tools in `never_use_these_tools` are not even offered to it.
-
-Answer "yes", "no", or "yes for this task" to allow the same kind of action until the task ends. Silence or anything unclear counts as no.
-
-To see every tool GitHub or Slack offers before choosing which run without asking:
-
-```bash
-nexalware agentos mcp tools
-```
+The first time, your system may ask for permission to use the microphone. On macOS, allow it for your terminal or editor.
 
 ## When something goes wrong
 
-You only ever hear plain words, like "Something went wrong, so I stopped." The details go to `assistant.log` in this folder. Problems found before starting (a missing model, a wrong folder, a server that cannot be reached) are printed with numbered steps.
+The person talking to Alisa only ever sees plain messages, such as "I can't speak right now, so here is my answer in text." The technical reason (a provider's rate limit, a missing key, how long to wait) goes to `alisa.log` in this folder, for you as the owner.
+
+## Settings
+
+All in the top of `agent.py`:
+
+| Setting | Default | Change it to |
+|---|---|---|
+| `VOICE` | Groq's `diana`, then OpenAI's `nova` | Any voices from `nexalware agentos voices`, in the order you want them tried. Listen first with `python -c "from nexalware_agentos import audio; audio.preview('hannah').play()"` |
+| `CHAT_MODEL` | `nexalware/standard` | `nexalware/frontier`, or a model such as `anthropic/claude-sonnet-5-5` |
+| `SILENCE_SECONDS` | `0.8` | Higher if Alisa answers before you finish |
+| `GREETING`, `IDENTITY` | | Her first words and her personality |

@@ -11,7 +11,6 @@ import re
 import threading
 import time
 
-import settings
 from brain import build_agent
 from ears import Ears
 from mouth import Mouth
@@ -56,7 +55,7 @@ class Assistant:
 
     def run(self) -> None:
         """Listen for the name until the person says goodbye or presses Ctrl+C."""
-        self.mouth.say(f"Hi, I'm {settings.NAME}. Say my name whenever you need me.")
+        self.mouth.say("Ready. Say agent whenever you need me.")
         try:
             while self.ears.wait_for_name(self.stop):
                 if self.busy():

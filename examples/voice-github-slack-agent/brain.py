@@ -13,8 +13,8 @@ from sign_in import sign_in_in_browser
 
 from nexalware_agentos import Agent, Notice, tell_in_terminal, toolbox
 
-INSTRUCTIONS = f"""You are {settings.NAME}, a voice assistant on the person's computer, built
-with Nexalware AgentOS.
+INSTRUCTIONS = f"""You are a voice agent on the person's computer, built with Nexalware AgentOS. The
+person wakes you by saying "agent".
 
 What you do:
 - You start in the project folder {settings.PROJECT_FOLDER}. Use the computer's terminal and
@@ -65,7 +65,7 @@ def build_agent(ears: Ears, mouth: Mouth) -> Agent:
         The agent, with the whole computer, GitHub and Slack.
     """
     return Agent(
-        name="voice-assistant",
+        name="voice-github-slack-agent",
         start_in_folder=settings.PROJECT_FOLDER,
         instructions=INSTRUCTIONS,
         tools=[toolbox.computer, *servers.ALL],
