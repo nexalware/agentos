@@ -510,3 +510,24 @@ def test_a_huge_file_is_cut_short_and_opens_in_a_viewer() -> None:
     paged: list[str] = []
     _ask.show_in_full("every line", True, paged.append)
     assert paged == ["every line"]
+
+
+def test_a_long_command_is_shown_one_step_per_line_without_losing_anything() -> None:
+    from nexalware_agentos import _ask
+
+    command = 'cd ~/Documents && ffmpeg -i "a && b.mov" -t 30 out.mp4 | tee log; '
+    command += "echo $(ls | wc -l) || true"
+    pieces = _ask._pieces(command)
+    assert [how for how, _ in pieces] == ["start", "step", "step", "step", "step"]
+    assert [p for _, p in pieces][1:] == [
+        '&& ffmpeg -i "a && b.mov" -t 30 out.mp4',
+        "| tee log",
+        "; echo $(ls | wc -l)",
+        "|| true",
+    ]
+    assert [how for how, _ in _ask._pieces("cat <<EOF\na && b\nEOF")] == ["start", "line", "line"]
+    long = "ffmpeg " + " ".join(f"-x{i} value{i}" for i in range(60)) + " " + "y" * 150
+    rows = _ask._wrap(long, 70)
+    assert "".join(rows) == long and all(len(r) <= 70 for r in rows)
+    part = _ask._command_part("for f in *.mov; do ffmpeg -i $f out.mp4; done && ls")
+    assert part.note == "runs ffmpeg, ls" and part.marks is not None and part.marks[0] == "$ "
