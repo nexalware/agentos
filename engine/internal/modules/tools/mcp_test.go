@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +37,7 @@ func tinyPNG() string {
 	return base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
-// fakeMCP is a small MCP server program: echo, fail, picture, env and pid.
+// fakeMCP is a small MCP server program: echo, fail, picture, env, pid and folder.
 func fakeMCP() {
 	in := bufio.NewScanner(os.Stdin)
 	out := json.NewEncoder(os.Stdout)
@@ -61,7 +62,7 @@ func fakeMCP() {
 			result = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "serverInfo": map[string]any{"name": "fake"}}
 		case "tools/list":
 			var tools []map[string]any
-			for _, name := range []string{"echo", "fail", "picture", "env", "pid", "weird.name/with spaces"} {
+			for _, name := range []string{"echo", "fail", "picture", "env", "pid", "folder", "weird.name/with spaces"} {
 				tools = append(tools, map[string]any{"name": name, "description": "The " + name + " tool.",
 					"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"text": map[string]any{"type": "string"}}}})
 			}
@@ -79,6 +80,9 @@ func fakeMCP() {
 				result = text(os.Getenv("TOKEN") + "|" + os.Getenv("ENGINE_SECRET"))
 			case "pid":
 				result = text(strconv.Itoa(os.Getpid()))
+			case "folder":
+				wd, _ := os.Getwd()
+				result = text(wd)
 			}
 		}
 		_ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
@@ -189,7 +193,7 @@ func TestChoosingToolsByTheServersOwnNames(t *testing.T) {
 	}
 	server = fakeServer(t)
 	server.NeverUseTheseTools = []string{"pid", "env"}
-	if made, _ := m.BuildMCP(t.Context(), server, s); len(made) != 4 {
+	if made, _ := m.BuildMCP(t.Context(), server, s); len(made) != 5 {
 		t.Fatalf("never_use_these_tools left %d tools", len(made))
 	}
 	server.RunWithoutAsking = []string{"ecco"}
@@ -244,6 +248,31 @@ func TestEachUserHasTheirOwnAccountAndConnection(t *testing.T) {
 	ada, bo, adaAgain := pidOf("ada", "ada-token"), pidOf("bo", "bo-token"), pidOf("ada", "ada-token")
 	if ada == bo || ada != adaAgain {
 		t.Fatalf("connections: ada %s, bo %s, ada again %s", ada, bo, adaAgain)
+	}
+}
+
+func TestAProgramStartsInTheRunsFolderEvenInsideTheHomeFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	project := filepath.Join(home, "project")
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := mcpModule(t, nil)
+	s, err := m.Open(project, "worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	made, err := m.BuildMCP(t.Context(), fakeServer(t), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := mcpTool(t, made, "fake__folder").Run(t.Context(), nil)
+	want, _ := filepath.EvalSymlinks(project)
+	if err != nil || !strings.Contains(got, strings.ReplaceAll(want, `\`, `\\`)) {
+		t.Errorf("the program ran in %s, %v; want %s", got, err, want)
 	}
 }
 

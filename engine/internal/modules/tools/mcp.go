@@ -299,7 +299,7 @@ func (m *Module) connect(server MCPServer, s *Session, user string, userSecrets 
 	}
 	folder := ""
 	if s != nil {
-		folder = s.Start()
+		folder = s.start
 	}
 	command := guardDownloads(expandHome(server.StartCommand), server.DownloadIfMissing)
 	key := connKey("program", command, folder, sortedPairs(env), account)
