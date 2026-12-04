@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from rich.console import Console
+from rich.console import Console, RenderableType
 from rich.markdown import Markdown
 from rich.padding import Padding
 from rich.panel import Panel
@@ -20,7 +20,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
 
-from nexalware_agentos import _ask
+from nexalware_agentos import _ask, _banner
 from nexalware_agentos.errors import EngineUnavailableError, NexalwareError
 from nexalware_agentos.models import ImageInput, Labels, Message
 
@@ -234,8 +234,15 @@ def _tilde(folder: str) -> str:
     )
 
 
-def _header(agent: Agent) -> Panel:
-    """The welcome box: the agent's name, where it works, its model and the keys to know."""
+DEFAULT_TITLE = "Nexalware AgentOS"
+TAGLINE = "The open-source operating system for AI agents"
+POWERED = "Powered by Nexalware AgentOS"
+
+
+def _header(agent: Agent, columns: int) -> list[RenderableType]:
+    """The welcome: the title in big letters, then where the agent works and the keys to know."""
+    title = _ask.safe_text(agent.title)
+    tagline = TAGLINE if title == DEFAULT_TITLE else POWERED
     facts = Table.grid(padding=(0, 3))
     facts.add_column(style="dim", no_wrap=True)
     facts.add_column(overflow="fold")
@@ -250,13 +257,11 @@ def _header(agent: Agent) -> Panel:
         (" leave", "dim"),
     )
     body = Table.grid()
-    body.add_row(Text(_ask.safe_text(agent.title), style=f"bold {AGENT}"))
-    body.add_row(Text("Type a message to get started.", style="dim"))
-    body.add_row("")
     body.add_row(facts)
     body.add_row("")
     body.add_row(keys)
-    return Panel(body, border_style=AGENT, padding=(1, 3), expand=False)
+    box = Panel(body, border_style="dim", padding=(0, 2), expand=False)
+    return ["", *_banner.title_lines(title, columns, tagline), "", box]
 
 
 def _prompt(console: Console, mark: str) -> str:
@@ -504,7 +509,8 @@ def talk(
             raise RuntimeError(NO_TERMINAL)
         console = Console(highlight=False, theme=THEME)
     chat = Conversation(agent, thread or (labels.thread if labels else None), console)
-    chat.screen.show(_header(agent))
+    for part in _header(agent, console.width):
+        chat.screen.show(part)
     chat.screen.show("")
     if first is not None:
         shown = first.text if isinstance(first, Message) else first
