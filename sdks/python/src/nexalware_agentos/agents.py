@@ -477,13 +477,15 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
         )
     choices += [("n", "no"), ("x", f"no, and to every {request.tool} call in this task")]
     style = _ask.Style(sys.stdout)
+    interactive = style.on or (hasattr(sys.stdout, "isatty") and sys.stdout.isatty())
 
-    def build(full: bool) -> tuple[str, bool]:
+    def build(style: _ask.Style, full: bool) -> tuple[str, bool]:
         """Lay out the question, with long values cut short or in full."""
         return _ask.question(
             tool=request.tool,
             wants=request.asks or f"use {request.tool}",
             arguments=request.arguments,
+            effects=request.effects,
             repeat=request.repeat,
             amount=request.amount,
             choices=choices,
@@ -491,7 +493,7 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
             full=full,
         )
 
-    text, cut = build(False)
+    text, cut = build(style, False)
     keys = "/".join(key for key, _ in choices) + ("/v" if cut else "")
     with _terminal_lock:
         print(text, flush=True)
@@ -502,7 +504,9 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
                 answer = ""
             if answer != "v" or not cut:
                 break
-            print(build(True)[0], flush=True)
+            _ask.show_in_full(build(_ask.Style(), True)[0], interactive)
+            if interactive:
+                print(text, flush=True)
     if answer in ("y", "yes"):
         return Approval(True, approver="terminal", confirm_repeat=request.repeat)
     if answer == "a" and request.can_approve_for_run:
