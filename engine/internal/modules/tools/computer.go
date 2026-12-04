@@ -145,6 +145,9 @@ func (s *Session) Describe() string {
 	if free, ok := freeSpace(s.start); ok {
 		fmt.Fprintf(&b, "- Free disk space: %s\n", size(free))
 	}
+	if recordings := s.describeRecordings(); recordings != "" {
+		b.WriteString(recordings + "\n")
+	}
 	b.WriteString("Use commands and paths that suit this system.")
 	return b.String()
 }

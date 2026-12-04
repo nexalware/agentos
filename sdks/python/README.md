@@ -1411,7 +1411,7 @@ agent = Agent(tools=[toolbox.computer(can_only_use=["~/projects"])], approver=as
 | `toolbox.terminal` | `run_command` in the computer's own shell, `start_command`, `command_output`, `stop_command` for servers and long builds, and `install_program` for programs the tools need (asks first) |
 | `toolbox.files` | `read_file`, `read_files`, `list_folder`, `find_files`, `search_text`, `write_file`, `edit_file`, `edit_files` (many files, all or nothing), `make_folder`, `copy`, `move`, `delete` |
 | `toolbox.screenshot` | A picture of the screen, shown to the model; asks every time |
-| `toolbox.record_screen` | A video of the screen saved to a file, up to 5 minutes; asks every time |
+| `toolbox.record_screen` | A video of the screen saved to a file, up to an hour, recorded in the background while you carry on; stops by itself or when you say stop (`stop_recording`); asks every time |
 | `toolbox.clipboard` | Read the clipboard, or put text on it; asks first |
 | `toolbox.open` | Open a file, a web link or (on macOS) an app; asks first, never runs programs |
 | `toolbox.notify` | A notification on the screen, e.g. "the tests pass" |

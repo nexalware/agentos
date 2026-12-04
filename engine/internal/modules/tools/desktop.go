@@ -89,7 +89,7 @@ func buildDesktop(name string) builder {
 		case "screenshot":
 			return []Tool{d.screenshotTool()}, nil
 		case "record_screen":
-			return []Tool{d.recordTool()}, nil
+			return []Tool{d.recordTool(), d.stopTool()}, nil
 		case "clipboard":
 			return d.clipboardTools(), nil
 		case "open":

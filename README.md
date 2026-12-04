@@ -1321,7 +1321,7 @@ agent.run("Run the tests, fix what fails, and delete old log files.")
 | `toolbox.terminal` | Run commands in the computer's own shell, start and stop servers and long builds, install programs the tools need (asks first) |
 | `toolbox.files` | Read, list, find, search, write and edit files (many files at once, all or nothing), make folders, copy, move, delete to the trash |
 | `toolbox.screenshot` | Take a picture of the screen and show it to the model; asks every time |
-| `toolbox.record_screen` | Record a video of the screen, up to 5 minutes; asks every time |
+| `toolbox.record_screen` | Record a video of the screen in the background, up to an hour, while you carry on; it stops by itself or when you say stop; asks every time |
 | `toolbox.clipboard` | Read the clipboard or put text on it; asks first |
 | `toolbox.open` | Open a file, a web link or (on macOS) an app; never runs programs |
 | `toolbox.notify` | Show a notification on the screen |
