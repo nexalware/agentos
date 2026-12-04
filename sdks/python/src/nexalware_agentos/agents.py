@@ -21,6 +21,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Generic, Literal, TypeVar, get_type_hints, overload
 
+from nexalware_agentos import _ask
 from nexalware_agentos import actions as _actions
 from nexalware_agentos._engine import Engine, StreamCall, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
@@ -475,20 +476,33 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
             )
         )
     choices += [("n", "no"), ("x", f"no, and to every {request.tool} call in this task")]
-    wants = request.asks or f"use {request.tool}"
-    lines = [f"\nThe agent wants to {wants}:", f"  {request.summary}"]
-    if request.repeat:
-        lines.append("  It already did exactly this in this run; yes does it again.")
-    if request.amount is not None:
-        lines.append(f"  Amount: {request.amount:g}")
-    lines += [f"  {key}  {words}" for key, words in choices]
-    keys = "/".join(key for key, _ in choices)
+    style = _ask.Style(sys.stdout)
+
+    def build(full: bool) -> tuple[str, bool]:
+        """Lay out the question, with long values cut short or in full."""
+        return _ask.question(
+            tool=request.tool,
+            wants=request.asks or f"use {request.tool}",
+            arguments=request.arguments,
+            repeat=request.repeat,
+            amount=request.amount,
+            choices=choices,
+            style=style,
+            full=full,
+        )
+
+    text, cut = build(False)
+    keys = "/".join(key for key, _ in choices) + ("/v" if cut else "")
     with _terminal_lock:
-        print("\n".join(lines), flush=True)
-        try:
-            answer = input(f"Your answer [{keys}, Enter = no]: ").strip().lower()
-        except EOFError:
-            answer = ""
+        print(text, flush=True)
+        while True:
+            try:
+                answer = input(f"Your answer [{keys}, Enter = no]: ").strip().lower()
+            except EOFError:
+                answer = ""
+            if answer != "v" or not cut:
+                break
+            print(build(True)[0], flush=True)
     if answer in ("y", "yes"):
         return Approval(True, approver="terminal", confirm_repeat=request.repeat)
     if answer == "a" and request.can_approve_for_run:
