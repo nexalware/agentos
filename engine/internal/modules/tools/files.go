@@ -567,6 +567,7 @@ func (f *filesTool) writeFile(ctx context.Context, arguments json.RawMessage) (s
 		return "", err
 	}
 	defer t.root.Close()
+	defer f.s.lock(t.real)()
 	_, statErr := t.root.Stat(t.rel)
 	if err := f.put(t, []byte(in.Content)); err != nil {
 		return "", err
@@ -624,6 +625,7 @@ func (f *filesTool) editFile(ctx context.Context, arguments json.RawMessage) (st
 		return "", err
 	}
 	defer t.root.Close()
+	defer f.s.lock(t.real)()
 	content, err := f.current(t)
 	if err != nil {
 		return "", err
@@ -702,17 +704,23 @@ func (f *filesTool) editFiles(ctx context.Context, arguments json.RawMessage) (s
 		}
 	}()
 	seen := map[string]bool{}
+	reals := make([]string, 0, len(in.Changes))
 	for i, c := range in.Changes {
 		t, err := f.changeable(ctx, c.Path, NeedChange)
 		if err != nil {
 			return "", fmt.Errorf("change %d: %w. No file was changed", i+1, err)
 		}
 		ready = append(ready, prepared{t: t})
-		p := &ready[len(ready)-1]
 		if seen[t.real] {
 			return "", fmt.Errorf("change %d: %s is changed twice; put both changes in one. No file was changed", i+1, f.s.tilde(t.shown))
 		}
 		seen[t.real] = true
+		reals = append(reals, t.real)
+	}
+	defer f.s.lock(reals...)()
+	for i, c := range in.Changes {
+		p := &ready[i]
+		t := p.t
 		before, readErr := t.root.ReadFile(t.rel)
 		p.existed, p.before = readErr == nil, before
 		switch {
@@ -758,6 +766,7 @@ func (f *filesTool) makeFolder(ctx context.Context, arguments json.RawMessage) (
 		return "", err
 	}
 	defer t.root.Close()
+	defer f.s.lock(t.real)()
 	if err := t.root.MkdirAll(t.rel, 0o755); err != nil {
 		return "", f.plain(t.shown, err)
 	}
@@ -780,6 +789,7 @@ func (f *filesTool) copy(ctx context.Context, arguments json.RawMessage) (string
 		return "", err
 	}
 	defer to.root.Close()
+	defer f.s.lock(to.real)()
 	if inside(fromReal, to.real) {
 		return "", errors.New("a folder cannot be copied into itself")
 	}
@@ -809,6 +819,7 @@ func (f *filesTool) move(ctx context.Context, arguments json.RawMessage) (string
 		return "", err
 	}
 	defer to.root.Close()
+	defer f.s.lock(from.real, to.real)()
 	if _, err := from.root.Lstat(from.rel); err != nil {
 		return "", f.plain(from.shown, err)
 	}
@@ -853,6 +864,7 @@ func (f *filesTool) delete(ctx context.Context, arguments json.RawMessage) (stri
 		return "", err
 	}
 	defer t.root.Close()
+	defer f.s.lock(t.real)()
 	if _, err := t.root.Lstat(t.rel); err != nil {
 		return "", f.plain(t.shown, err)
 	}

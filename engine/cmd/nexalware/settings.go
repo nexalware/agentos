@@ -119,6 +119,9 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 # Agents already ask before deleting, installing or changing files outside their folder.
 # Tools that touch any of these are never allowed: files, network, screen, commands, money, messages.
 # never = []
+
+# Agents can never work outside these folders, even if someone says yes.
+# agents_can_only_use = ["~/projects"]
 `
 
 // otherModules are the engine's modules besides models, so reading nexalware.toml accepts their sections.

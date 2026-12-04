@@ -143,12 +143,15 @@ The agent is told which computer it is on and starts in the folder your program 
 
 It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
 
-To refuse a kind of tool for every agent on this computer, add it to ` + "`never`" + ` in ` + "`nexalware.toml`" + `:
+Two optional lines in ` + "`nexalware.toml`" + ` give you, the person who runs this computer, the last word over every agent:
 
 ` + "```toml" + `
 [tools.permissions]
-never = ["commands"]
+never = ["commands"]                   # no agent may run commands here
+agents_can_only_use = ["~/projects"]   # agents can never work outside these folders, even if someone says yes
 ` + "```" + `
+
+Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder and under the same rules. Your answers count for all of them, and no two of them change the same file at once.
 
 Every action that needed approval, such as a payment, is kept in a permanent log:
 

@@ -324,11 +324,14 @@ Safety, built in:
 
 Agents with `toolbox.computer`, `toolbox.terminal` or `toolbox.files` get 50 steps and 30 minutes unless you set `max_steps` or `timeout`.
 
-The person running the engine can refuse a kind of tool for every agent in `nexalware.toml`:
+Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder, under the same rules. The person's answers count for all of them, and no two of them change the same file at once.
+
+The person running the engine has the last word over every agent in `nexalware.toml`:
 
 ```toml
 [tools.permissions]
-never = ["commands"]   # any of: files, network, screen, commands, money, messages
+never = ["commands"]                   # any of: files, network, screen, commands, money, messages
+agents_can_only_use = ["~/projects"]   # agents can never work outside these folders, even if someone says yes
 ```
 
 ### Usage labels

@@ -199,6 +199,9 @@ func (t *terminal) prepare(arguments json.RawMessage) (command, string, error) {
 	if t.s.engineFile(real) {
 		return c, "", errors.New("commands may not run inside the engine's own folder")
 	}
+	if t.s.outside(real) {
+		return c, "", t.s.refuseOutside(shown)
+	}
 	return c, real, nil
 }
 
@@ -248,6 +251,8 @@ func (t *terminal) folderNeed(name string) (*Need, error) {
 		return nil, fmt.Errorf("%s belongs to the engine, so commands may not change it", t.s.tilde(shown))
 	case filepath.Dir(real) == real || real == t.s.home:
 		return nil, fmt.Errorf("%s is too wide; name a folder inside it", t.s.tilde(shown))
+	case t.s.outside(real):
+		return nil, t.s.refuseOutside(shown)
 	case t.s.secret(real):
 		return &Need{Kind: NeedSecret, Place: real, Words: words + ", which holds keys or passwords"}, nil
 	case t.s.inSystem(real):
@@ -304,7 +309,13 @@ func (t *terminal) profile(writable []string, network bool) (string, error) {
 		return `"` + p + `"`, nil
 	}
 	var b strings.Builder
-	b.WriteString("(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write* (regex #\"^/dev/\")")
+	b.WriteString("(version 1)\n(allow default)\n")
+	if len(t.s.limit) > 0 && t.s.home != "" {
+		if err := t.homeReads(&b, quote); err != nil {
+			return "", err
+		}
+	}
+	b.WriteString("(deny file-write*)\n(allow file-write* (regex #\"^/dev/\")")
 	caches := []string{"Library/Caches", ".cache", "go/pkg", ".npm", ".cargo/registry", ".gradle/caches", "Library/Developer/Xcode/DerivedData"}
 	for _, c := range caches {
 		if t.s.home != "" {
@@ -345,6 +356,30 @@ func (t *terminal) profile(writable []string, network bool) (string, error) {
 	}
 	b.WriteString("(deny network-outbound (remote unix-socket (path-regex #\"/\\.nexalware/\")))\n")
 	return b.String(), nil
+}
+
+// homeReads keeps commands from reading the home folder outside the owner's folders, except the
+// settings and caches that programs need to start.
+func (t *terminal) homeReads(b *strings.Builder, quote func(string) (string, error)) error {
+	home, err := quote(t.s.home)
+	if err != nil {
+		return err
+	}
+	b.WriteString("(deny file-read* (subpath " + home + "))\n(allow file-read* (literal " + home + ")")
+	b.WriteString(" (regex #\"^" + regexp.QuoteMeta(t.s.home) + "/\\.[^/]+\")")
+	b.WriteString(" (regex #\"^" + regexp.QuoteMeta(t.s.home) + "/\\.[^/]+/\")")
+	for _, f := range append([]string{"Library/Caches", "Library/Preferences", "Library/Developer", "go"}, t.s.limit...) {
+		if !filepath.IsAbs(f) {
+			f = filepath.Join(t.s.home, f)
+		}
+		q, err := quote(f)
+		if err != nil {
+			return err
+		}
+		b.WriteString(" (subpath " + q + ")")
+	}
+	b.WriteString(")\n")
+	return nil
 }
 
 // cleanEnvironment is the engine's environment without anything that looks like a key or password,

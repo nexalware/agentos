@@ -97,6 +97,8 @@ func systemFolders() []string {
 //	trash: Where this run's deleted files go.
 //	granted: What the person allowed for the rest of the run, by kind; folders cover the folders inside.
 //	jobs: Background commands, stopped when the run ends.
+//	limit: The only folders the owner lets agents use; empty means no limit.
+//	locks: One lock per file being changed, so agents of the run never change a file at the same time.
 type Session struct {
 	start, shown string
 	free         bool
@@ -105,8 +107,10 @@ type Session struct {
 	engine       string
 	trash        string
 	sandbox      sandboxKind
+	limit        []string
 
 	mu      sync.Mutex
+	locks   map[string]*sync.Mutex
 	granted map[string][]string
 	jobs    map[string]*job
 	jobSeq  int
@@ -133,7 +137,7 @@ func (m *Module) Open(folder string) (*Session, error) {
 		return nil, fmt.Errorf("%s is not a folder", folder)
 	}
 	s := &Session{start: real, shown: filepath.Clean(folder), engine: m.dataDir, sandbox: m.sandbox,
-		granted: map[string][]string{}, jobs: map[string]*job{}}
+		limit: m.Policy().Limit, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}}
 	if home, err := os.UserHomeDir(); err == nil {
 		s.home, _ = filepath.EvalSymlinks(home)
 	}
@@ -147,6 +151,10 @@ func (m *Module) Open(folder string) (*Session, error) {
 		}
 	}
 	s.free = filepath.Dir(real) != real && real != s.home && !s.inSystem(real)
+	if s.outside(real) {
+		return nil, fmt.Errorf("this program runs in %s, which is outside the folders agents can use on this computer "+
+			"(agents_can_only_use in nexalware.toml)", s.tilde(s.shown))
+	}
 	if m.dataDir != "" {
 		_, s.engine = s.resolve(m.dataDir)
 	}
@@ -338,6 +346,45 @@ func (s *Session) inSystem(real string) bool {
 	return false
 }
 
+// outside reports whether a real path is outside the folders the owner lets agents use.
+func (s *Session) outside(real string) bool {
+	if len(s.limit) == 0 || s.inTemp(real) {
+		return false
+	}
+	return !slices.ContainsFunc(s.limit, func(f string) bool { return inside(f, real) })
+}
+
+// refuseOutside is the error for a path outside the owner's folders.
+func (s *Session) refuseOutside(shown string) error {
+	return fmt.Errorf("%s is outside the folders agents can use on this computer, so it was not used. "+
+		"The computer's owner set this in nexalware.toml (agents_can_only_use); tell the person", s.tilde(shown))
+}
+
+// lock holds the files at these real paths until the returned function is called, so no other agent
+// of the run changes them meanwhile. Files are locked in order, so two agents never wait on each other.
+func (s *Session) lock(paths ...string) func() {
+	sorted := slices.Clone(paths)
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	held := make([]*sync.Mutex, 0, len(sorted))
+	for _, p := range sorted {
+		s.mu.Lock()
+		l, ok := s.locks[p]
+		if !ok {
+			l = &sync.Mutex{}
+			s.locks[p] = l
+		}
+		s.mu.Unlock()
+		l.Lock()
+		held = append(held, l)
+	}
+	return func() {
+		for _, l := range held {
+			l.Unlock()
+		}
+	}
+}
+
 // inTemp reports whether a real path is in a temporary folder.
 func (s *Session) inTemp(real string) bool {
 	return slices.ContainsFunc(s.temp, func(t string) bool { return inside(t, real) })
@@ -348,6 +395,9 @@ func (s *Session) forReading(name string) (string, string, []Need, error) {
 	shown, real := s.resolve(name)
 	if s.engineFile(real) {
 		return "", "", nil, fmt.Errorf("%s belongs to the engine, so agents may not open it", s.tilde(shown))
+	}
+	if s.outside(real) {
+		return "", "", nil, s.refuseOutside(shown)
 	}
 	if s.secret(real) {
 		return shown, real, []Need{{Kind: NeedSecret, Place: real, Words: "read " + s.tilde(shown) + ", which usually holds keys or passwords"}}, nil
@@ -369,6 +419,8 @@ func (s *Session) forChanging(name, kind string) (shown, real, bound string, nee
 		return "", "", "", nil, fmt.Errorf("%s belongs to the engine, so agents may not change it", s.tilde(shown))
 	case filepath.Dir(real) == real || real == s.home || real == s.start:
 		return "", "", "", nil, errors.New("name a file or folder inside a folder, not a whole folder like this one")
+	case s.outside(real):
+		return "", "", "", nil, s.refuseOutside(shown)
 	case s.secret(real):
 		return shown, real, folder, []Need{{Kind: NeedSecret, Place: real, Words: verb + ", which usually holds keys or passwords"}}, nil
 	case s.inSystem(real):

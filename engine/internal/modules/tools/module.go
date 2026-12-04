@@ -5,8 +5,10 @@ package tools
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
@@ -36,9 +38,12 @@ type Settings struct {
 //	AskFirst: Tools that touch any of these ask the approver before every call; unset means
 //	  screen, money and messages. Commands and files ask by what each call needs instead.
 //	Never: Tools that touch any of these are refused before a run starts.
+//	AgentsCanOnlyUse: When set, agents can never read or change files outside these folders, even
+//	  if someone says yes; temporary folders stay usable.
 type PermissionSettings struct {
-	AskFirst *[]string `toml:"ask_first"`
-	Never    []string  `toml:"never"`
+	AskFirst         *[]string `toml:"ask_first"`
+	Never            []string  `toml:"never"`
+	AgentsCanOnlyUse []string  `toml:"agents_can_only_use"`
 }
 
 // Policy is the owner's rules as they are now.
@@ -46,9 +51,11 @@ type PermissionSettings struct {
 // Fields:
 //
 //	AskFirst, Never: What tools may touch only with approval, and not at all.
+//	Limit: The folders agents can only use, with links followed; empty means no limit.
 type Policy struct {
 	AskFirst []string
 	Never    []string
+	Limit    []string
 }
 
 // Module holds the owner's rules and builds built-in tools for agents.
@@ -130,7 +137,37 @@ func policyOf(s Settings) (*Policy, error) {
 			}
 		}
 	}
+	for _, folder := range s.Permissions.AgentsCanOnlyUse {
+		real, err := realFolder(folder)
+		if err != nil {
+			return nil, fmt.Errorf("tools.permissions.agents_can_only_use: %w", err)
+		}
+		p.Limit = append(p.Limit, real)
+	}
 	return p, nil
+}
+
+// realFolder expands ~ and follows links in a folder the owner named, which must exist.
+func realFolder(folder string) (string, error) {
+	name := folder
+	if name == "~" || strings.HasPrefix(name, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("%s: this computer has no home folder", folder)
+		}
+		name = filepath.Join(home, name[1:])
+	}
+	if !filepath.IsAbs(name) {
+		return "", fmt.Errorf("%s: write the whole path, e.g. ~/projects", folder)
+	}
+	real, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return "", fmt.Errorf("%s does not exist", folder)
+	}
+	if info, err := os.Stat(real); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("%s is not a folder", folder)
+	}
+	return real, nil
 }
 
 // Policy returns the owner's rules as they are now.
