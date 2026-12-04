@@ -143,6 +143,29 @@ agent = Agent(instructions="You are a friendly travel helper.", tools=[weather])
 print(agent.run("Is it hot in Lagos and Kano today?").text)
 ```
 
+**One task, or a conversation.** `run()` works two ways, and the rule is simple: *give it a message for one task, leave it empty to talk.*
+
+| You write | What happens | Use it for |
+|---|---|---|
+| `agent.run("Summarise today's sales")` | Does the task, returns the answer, ends. Prints nothing unless you ask. | Programs: web and mobile backends, bots (Telegram, Slack, WhatsApp), scheduled jobs, scripts |
+| `agent.run()` | Opens a conversation in the terminal. You type, it answers, it remembers, until you type `/exit`. | A person at the terminal: trying your agent, a personal assistant, coding help |
+| `agent.run("Cut my videos", keep_talking=True)` | Does the task, then keeps the conversation open. | Starting a conversation with a first task |
+
+```python
+from nexalware_agentos import Agent, toolbox
+
+agent = Agent(tools=[toolbox.computer], title="Alisa")   # title: the name on the conversation screen
+agent.run()
+```
+
+In a conversation:
+- Answers are drawn with headings, lists, tables and coloured code.
+- The agent's steps show as they happen, and each answer ends with its model, steps and cost.
+- Questions use the approval box. With no `approver`, it asks in the terminal.
+- **Ctrl+C** stops an answer; `/new`, `/cost`, `/help` and `/exit` do what they say.
+- The conversation is forgotten when you leave, unless the agent has `memory=True`. Pass `thread="..."` to come back to it later.
+- With no person at a terminal (a server, a bot, a scheduled job), `run()` with no message stops at once with an error instead of waiting for typing that never comes.
+
 The engine keeps running until you stop it with `nexalware agentos engine stop`. `nexalware agentos engine status` shows what it is doing. Settings you change later apply on the next call, with no restart.
 
 ## Guides
