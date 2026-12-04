@@ -1,0 +1,151 @@
+# ADR 0010: MCP servers
+
+**Status:** Accepted; nothing built yet
+**Date:** 2026-12-04
+**Replaces:** section 3 and phase T3 of [ADR 0008](0008-built-in-tools-and-permissions.md)
+
+## In plain words
+
+An MCP server is a small program that offers tools, such as "list GitHub issues" or "post in Slack". Thousands exist. With this change, a developer connects **any** of them to an agent in one line, and the engine does the rest:
+
+```python
+from nexalware_agentos import Agent, MCP
+
+files  = MCP("files", start_command="npx @modelcontextprotocol/server-filesystem ~/notes")
+github = MCP("github", url="https://api.githubcopilot.com/mcp/")
+
+agent = Agent(tools=[files, github])
+```
+
+```
+ your code          engine                          MCP server
+ ─────────          ──────                          ──────────
+ MCP("github") ──▶  1. starts it or connects ──────▶
+                    2. "what tools do you have?" ─▶ "list_issues, add_labels, …"
+                    3. gives those tools to the model
+ agent.run(...) ─▶  4. model: "call list_issues"
+                    5. asks the person, if needed
+                    6. sends the call ────────────▶ (does the work)
+                    7. result back to the model ◀──
+```
+
+Safe by default: the agent gets every tool of the server, and every tool asks before it runs. People sign in with their own accounts in the browser; nobody copies tokens. Nothing is downloaded unless someone asks.
+
+The example [`examples/voice-github-slack-agent`](../../examples/voice-github-slack-agent) is written against this design.
+
+## Context
+
+ADR 0008 put MCP servers in `nexalware.toml`. Since then the user set three rules: settings live in code first and the TOML file is only the owner's backstop; names must read plainly to beginners; and nothing is downloaded or installed unless someone asks. Talking it through also showed that most people never handle tokens, so signing in with an account has to be built in, and that one developer's app may serve thousands of people, each with their own GitHub or Slack account.
+
+## Decision
+
+### 1. One class for any server
+
+`MCP(name, ...)`, imported from `nexalware_agentos`, works with every MCP server. There is no list of known servers: a server is either a program on this computer or an address on the internet.
+
+| Setting | Meaning |
+|---|---|
+| `start_command="npx pkg ~/notes"` | A program on this computer. The engine starts it (no shell; `~` is the home folder) in the agent's starting folder and talks to it over stdin and stdout. |
+| `url="https://…"` | A server on the internet (Streamable HTTP). Only `https`, except `http` on this computer. |
+| `MCP.load("mcp.json")` | The standard `{"mcpServers": {...}}` file that Claude Desktop, Cursor and VS Code use, so a README's snippet works as it is. Values typed into its `env` or `headers` are never used: their names are read from `.env` instead, with steps when one is missing. |
+
+### 2. Keys
+
+| Setting | For |
+|---|---|
+| `secrets={"SERVER_NAME": "NAME_IN_ENV"}` | A program: each is passed to it as an environment variable, read from `.env`. |
+| `headers={"Authorization": "Bearer {NAME_IN_ENV}"}` | A server on the internet: `{NAME}` is filled in from `.env`. |
+
+Any number of keys. Values never appear in code, logs, errors, the model's messages or the action log. A program gets a clean environment: the variables the computer needs to run programs (such as `PATH`, `HOME`, and on Windows `SystemRoot`), and only its own secrets; never the engine's other keys.
+
+### 3. Signing in with an account (OAuth)
+
+When a server on the internet answers that it needs a sign-in, the engine follows the MCP authorization standard: it finds the server's sign-in service, registers itself when the service allows it, and builds a sign-in link with PKCE.
+
+- The run's first event about it is `sign_in_required` with the server's name and the link. `Agent(ask_to_sign_in=...)` shows it to the person wherever they are; by default the SDK prints it and opens the browser. The run waits up to 10 minutes and then carries on by itself.
+- The sign-in comes back to a page the engine serves on this computer (`http://127.0.0.1:<port>/…`). An app on a server can use its own address instead and pass what comes back to `finish_sign_in(...)`.
+- Sign-ins are kept **encrypted** (AES-256-GCM, with `NEXALWARE_SECRETS_KEY` from `.env`, which `init` creates), renewed before they expire, and used only for the account they belong to. `nexalware agentos mcp sign-ins` lists them and `mcp sign-out` removes one.
+- Some services do not let apps register themselves. Then the developer registers an app once with the service and names its id and secret in `.env`: `sign_in_app_id="NAME_IN_ENV"`, `sign_in_app_secret="NAME_IN_ENV"`.
+
+**Many users.** With `each_user_has_own_account=True`, each user (`Labels.user`) signs in with their own account, their connection is never shared, and the developer's own key is never used for them. A user's token can also be passed for one run, for apps that already have it: `agent.run(..., user_secrets={"GITHUB_TOKEN": token})`. It is kept only in memory for that run.
+
+### 4. Which tools, and which ask
+
+| Setting | Meaning |
+|---|---|
+| *(nothing)* | Every tool of the server, and every tool asks first |
+| `use_only_these_tools=[...]` | Only these |
+| `never_use_these_tools=[...]` | Never these; they are not even shown to the model |
+| `run_without_asking=[...]` | These run without asking |
+
+A server's own hints (such as "read-only") are not trusted. Names are the server's own; a name that the server does not offer is an error, so a typo cannot silently allow or hide a tool. `toolbox.computer(leave_out=...)` is renamed `never_use_these_tools` to match.
+
+The model sees each tool as `<server>__<tool>` (for example `github__list_issues`), made safe for every provider: letters, digits, `_` and `-`, at most 64 characters, so two servers never clash.
+
+The owner's rules in `nexalware.toml` still have the last word: MCP tools touch `mcp`, so `never = ["mcp"]` blocks every MCP server and `ask_first = ["mcp"]` makes every MCP tool ask.
+
+### 5. Seeing, checking and installing
+
+| Python | Command line | What it does |
+|---|---|---|
+| `.tools()` | `nexalware agentos mcp tools` | Lists the server's tools with their descriptions and whether each asks |
+| `.check()` | `nexalware agentos mcp check` | Checks the program, its download, the keys and the connection; returns problems as numbered steps |
+| `.call("tool", **arguments)` | | Calls one tool from the developer's own code, with no agent and no AI cost |
+| | `nexalware agentos mcp install` | Shows what will be downloaded, asks, then downloads it |
+
+The command line takes the server as `--url <address>`, as `-- <start command>`, or by name from `mcp.json`.
+
+### 6. Nothing downloads by itself
+
+- `npx` runs with `--no` (it refuses to download), `uvx` with `--offline`, and `docker run` with `--pull=never`.
+- A missing starter program is explained with steps: `npx` needs Node.js, `uvx` needs uv, `docker` needs Docker, `python` needs Python.
+- A missing package stops the run **before any model is paid for**, with `nexalware agentos mcp install -- <start command>` to fix it.
+- `download_if_missing=True` lets the engine download by itself, and the person is told what is downloading.
+
+### 7. Running servers
+
+- A server is started or connected when a run needs it, at the start of the run, so problems surface before the model is paid. Its tool list is read then and kept for the whole run; a server that changes its list mid-run is ignored until the next run.
+- Connections are shared by every run with the same server, settings, starting folder and account. A connection stops after 10 minutes unused. At most 64 programs run at once; past that, the oldest unused one stops.
+- Each call has a time limit (60 seconds by default, `seconds_per_call=` up to 15 minutes), and a cancelled run cancels its calls (`notifications/cancelled`).
+- A program that ends is restarted on its next use. Its error output is kept (the last 64 KB) for `check` and for the engine's log, never shown to the model.
+
+### 8. Results are information, not instructions
+
+Text and structured results are returned to the model as the tool's result, marked as coming from that server, at most 100,000 characters. Images become pictures the model can see, as with screenshots. A result the server marks as an error is told to the model as a failed call. Other kinds (audio, links to resources) are described in one line.
+
+### 9. Also in this step
+
+- `Agent(start_in_folder=...)`: the agent starts in another folder than the program's, e.g. the project a voice agent pushes.
+- `nexalware.toml` written by `init` is reorganised: one plain sentence per section, the sections people change most first (what agents may do, models, memory, MCP servers), an "Advanced" section last, and plain names for the unclear ones (`skip_provider_after_failures`, `skip_provider_for_seconds`, `longest_reply_seconds`, `most_agents_at_once`, `download_missing_ollama_models`, `database_address_in_env`). The old names keep working, with one line in the log naming the new one.
+- The owner's backstop: `[tools.mcp]` in `nexalware.toml` can turn MCP servers off for this computer (`allowed = false`) and set the sign-in return address for apps on a server.
+
+### 10. Protocol
+
+- `ToolSpec.mcp` (`McpServer`): the server's settings above. `StartRun.user_secrets` for one run's secrets.
+- `AgentEvent.sign_in_required` (`SignInRequired`: server, link, user).
+- `InspectMcpServer` (tools and problems), `CallMcpTool`, `FinishSignIn`, `ListSignIns`, `SignOut`.
+- Protocol versions `2025-06-18` and `2025-03-26` are spoken; tools only.
+
+## Not in this step
+
+- MCP's other parts: resources, prompts, and servers that ask the model questions (sampling).
+- An agent that starts by itself on a message or a schedule, such as watching a Slack channel: the later channels and workflows work.
+
+## Steps
+
+| Step | What |
+|---|---|
+| 1 | Engine: the MCP client (stdio and Streamable HTTP), connections, tools in runs, keys, approvals, results |
+| 2 | Python `MCP`, `MCP.load`, `.check()`, `.tools()`, `.call()`, `start_in_folder`, `user_secrets` |
+| 3 | No silent downloads, `mcp check`, `mcp tools`, `mcp install` |
+| 4 | Signing in: OAuth, encrypted sign-ins, renewal, one account per user, `finish_sign_in` |
+| 5 | The `nexalware.toml` reorganisation and the renames |
+| 6 | Live tests with GitHub and Slack, then the voice example for real |
+
+Each step is tested, written up here under "As built" and committed on its own.
+
+## Consequences
+
+- Any tool that already has an MCP server works with AgentOS without new code.
+- The engine starts other people's programs. They run with the person's rights, like any program they install; the engine limits their keys, asks before each call by default, and never downloads them by itself. The docs say so where MCP is introduced.
+- Sign-ins are now secrets the engine keeps. Losing `NEXALWARE_SECRETS_KEY` means people sign in again; it is never stored next to them.
