@@ -45,7 +45,7 @@ pip install nexalware-agentos     # the engine comes inside the package
 nexalware agentos init            # set up this folder and start the engine
 ```
 
-**There is nothing else to install.** The engine is one Go program of about 13 MB, using around 10 MB of memory while it runs. There is no Docker, no database and no server to set up. It runs on macOS (Apple silicon and Intel), Linux (x86 and ARM, including a 64-bit Raspberry Pi) and Windows.
+**Small, light, and nothing else to install.** The engine is one small program that uses very little memory, so it runs almost anywhere: a laptop, a cloud server, or a small board like a Raspberry Pi. There is no Docker, no database and no server to set up. It works on macOS (Apple silicon and Intel), Linux (x86 and ARM) and Windows.
 
 > **Meet Alisa,** our first example. Talk or type to her, show her pictures or your screen, and she answers out loud. Built on AgentOS in about 300 lines of Python. [See the code.](examples/voice-assistant) Then [Alisa, the agent](examples/voice-assistant-agent): the same Alisa rebuilt as an agent that searches the web, looks at your screen, sets reminders and remembers you.
 

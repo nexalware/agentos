@@ -111,7 +111,7 @@ def test_keep_talking_starts_with_the_task_and_asks_in_the_terminal(
 
     assert ran == ["Ada"] and last is not None and "Got: " in last.text
     assert "Your answer" in prompts[0]
-    assert "> call:" in out.getvalue()
+    assert "\u276f call:" in out.getvalue()
 
 
 def test_a_failure_is_shown_and_the_conversation_goes_on(
