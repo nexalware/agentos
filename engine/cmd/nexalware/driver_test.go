@@ -33,7 +33,7 @@ func TestGeneratedDriversPassDriverTest(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			for _, args := range [][]string{{"vet", "./..."}, {"build", "-o", name, "."}} {
+			for _, args := range [][]string{{"vet", "./..."}, {"build", "-o", programName(name), "."}} {
 				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
 				cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
@@ -65,7 +65,7 @@ func TestDriverGoVersionMatchesTheEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "\ngo "+driverGoVersion+"\n") {
+	if !strings.Contains(strings.ReplaceAll(string(data), "\r\n", "\n"), "\ngo "+driverGoVersion+"\n") {
 		t.Errorf("driverGoVersion %s differs from the engine's go.mod", driverGoVersion)
 	}
 }

@@ -77,6 +77,7 @@ func runContained(network bool, args []string) int {
 	if len(args) == 0 {
 		return 2
 	}
+	longFolder()
 	sid, err := containerSID()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox:", err)
@@ -171,6 +172,17 @@ func runContained(network bool, args []string) int {
 		return 125
 	}
 	return int(code)
+}
+
+// longFolder moves into the long form of the working folder, e.g. C:\Users\runneradmin for
+// C:\Users\RUNNER~1: finding a short name's long form needs reading the folders above it, which a
+// command in the AppContainer may not, so it would be refused its own folder.
+func longFolder() {
+	if wd, err := os.Getwd(); err == nil {
+		if long, err := filepath.EvalSymlinks(wd); err == nil && long != wd {
+			_ = os.Chdir(long)
+		}
+	}
 }
 
 // containedEnvironment is this process's environment for the command, with temporary folders it
@@ -331,6 +343,18 @@ func (t *terminal) containerArgs(args, writable []string, folder string, network
 	return append([]string{self}, args...), []string{containedEnv + "=" + mode}, nil
 }
 
+// longTemp makes a temporary folder and returns its long path.
+func longTemp() (string, error) {
+	dir, err := os.MkdirTemp("", "nexalware-sandbox-")
+	if err != nil {
+		return "", err
+	}
+	if long, err := filepath.EvalSymlinks(dir); err == nil {
+		return long, nil
+	}
+	return dir, nil
+}
+
 // containerWorks checks once that a command in the AppContainer runs, can write where it was let,
 // and cannot write anywhere else.
 func containerWorks() bool {
@@ -346,12 +370,12 @@ var containerProblem = sync.OnceValue(func() error {
 	if err != nil {
 		return fmt.Errorf("the engine's own program could not be found: %w", err)
 	}
-	allowed, err := os.MkdirTemp("", "nexalware-sandbox-")
+	allowed, err := longTemp()
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(allowed)
-	other, err := os.MkdirTemp("", "nexalware-sandbox-")
+	other, err := longTemp()
 	if err != nil {
 		return err
 	}

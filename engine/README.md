@@ -144,7 +144,7 @@ The Go driver kit, `github.com/nexalware/agentos/engine/driverkit`, does the han
 
 ```bash
 nexalware agentos driver new acme-llm -kind model     # a working project that serves an echo model
-cd acme-llm && go mod tidy && go build -o acme-llm .
+cd acme-llm && go mod tidy && go build -o acme-llm .     # on Windows: -o acme-llm.exe
 nexalware agentos driver test -- ./acme-llm           # start it as the engine would and check it
 ```
 
@@ -152,7 +152,7 @@ A tool driver is one type with `Tools` and `Call`:
 
 ```bash
 nexalware agentos driver new weather -kind tool       # a working project with one tool
-cd weather && go mod tidy && go build -o weather .
+cd weather && go mod tidy && go build -o weather .        # on Windows: -o weather.exe
 nexalware agentos driver test -kind tool -- ./weather
 ```
 

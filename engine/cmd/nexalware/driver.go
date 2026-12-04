@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/nexalware/agentos/engine/internal/drivercheck"
@@ -108,7 +109,7 @@ func driverNew(args []string) error {
 	fmt.Printf("created %s\n\nnext:\n", opts.Dir)
 	fmt.Printf("  cd %s\n", opts.Dir)
 	fmt.Println("  go mod tidy                 # downloads the driver kit")
-	fmt.Printf("  go build -o %s .\n", name)
+	fmt.Printf("  go build -o %s .\n", programName(name))
 	kindFlag := ""
 	if *kind != "model" {
 		kindFlag = "-kind " + *kind + " "
@@ -164,4 +165,12 @@ func driverTest(args []string) error {
 		Kind: *kind, Command: command, Dir: dir, Secrets: secrets, Model: *model, Run: *run, Verbose: *verbose, Out: os.Stdout,
 	})
 	return err
+}
+
+// programName is the file go build should write for a driver: Windows runs only programs ending in .exe.
+func programName(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
 }

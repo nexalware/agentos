@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -38,7 +39,7 @@ func TestWriteEnvCreatesEveryOptionalSetting(t *testing.T) {
 	if !strings.Contains(string(content), "leave the others empty") {
 		t.Error("the optional-provider explanation is missing")
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v, want owner-only", info.Mode().Perm())
 	}
 }
