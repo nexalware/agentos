@@ -883,3 +883,78 @@ class RunCompleted(_message.Message):
     helpers: _containers.RepeatedCompositeFieldContainer[HelperSummary]
     incomplete: bool
     def __init__(self, run_id: _Optional[str] = ..., text: _Optional[str] = ..., updates: _Optional[_Iterable[str]] = ..., steps: _Optional[int] = ..., tool_calls: _Optional[int] = ..., usage: _Optional[_Union[Usage, _Mapping]] = ..., cost_usd: _Optional[float] = ..., cost_known: _Optional[bool] = ..., helpers: _Optional[_Iterable[_Union[HelperSummary, _Mapping]]] = ..., incomplete: _Optional[bool] = ...) -> None: ...
+
+class McpTarget(_message.Message):
+    __slots__ = ("name", "server", "folder", "user", "user_secrets")
+    class UserSecretsEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SERVER_FIELD_NUMBER: _ClassVar[int]
+    FOLDER_FIELD_NUMBER: _ClassVar[int]
+    USER_FIELD_NUMBER: _ClassVar[int]
+    USER_SECRETS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    server: McpServer
+    folder: str
+    user: str
+    user_secrets: _containers.ScalarMap[str, str]
+    def __init__(self, name: _Optional[str] = ..., server: _Optional[_Union[McpServer, _Mapping]] = ..., folder: _Optional[str] = ..., user: _Optional[str] = ..., user_secrets: _Optional[_Mapping[str, str]] = ...) -> None: ...
+
+class InspectMcpServerRequest(_message.Message):
+    __slots__ = ("target",)
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    target: McpTarget
+    def __init__(self, target: _Optional[_Union[McpTarget, _Mapping]] = ...) -> None: ...
+
+class McpTool(_message.Message):
+    __slots__ = ("name", "model_name", "description", "parameters_json", "offered", "asks_first")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    MODEL_NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    PARAMETERS_JSON_FIELD_NUMBER: _ClassVar[int]
+    OFFERED_FIELD_NUMBER: _ClassVar[int]
+    ASKS_FIRST_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    model_name: str
+    description: str
+    parameters_json: str
+    offered: bool
+    asks_first: bool
+    def __init__(self, name: _Optional[str] = ..., model_name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., offered: _Optional[bool] = ..., asks_first: _Optional[bool] = ...) -> None: ...
+
+class InspectMcpServerResponse(_message.Message):
+    __slots__ = ("tools", "problems")
+    TOOLS_FIELD_NUMBER: _ClassVar[int]
+    PROBLEMS_FIELD_NUMBER: _ClassVar[int]
+    tools: _containers.RepeatedCompositeFieldContainer[McpTool]
+    problems: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, tools: _Optional[_Iterable[_Union[McpTool, _Mapping]]] = ..., problems: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class CallMcpToolRequest(_message.Message):
+    __slots__ = ("target", "tool", "arguments_json")
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    TOOL_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_JSON_FIELD_NUMBER: _ClassVar[int]
+    target: McpTarget
+    tool: str
+    arguments_json: str
+    def __init__(self, target: _Optional[_Union[McpTarget, _Mapping]] = ..., tool: _Optional[str] = ..., arguments_json: _Optional[str] = ...) -> None: ...
+
+class CallMcpToolResponse(_message.Message):
+    __slots__ = ("text", "structured_json", "images", "also", "failed")
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    STRUCTURED_JSON_FIELD_NUMBER: _ClassVar[int]
+    IMAGES_FIELD_NUMBER: _ClassVar[int]
+    ALSO_FIELD_NUMBER: _ClassVar[int]
+    FAILED_FIELD_NUMBER: _ClassVar[int]
+    text: str
+    structured_json: str
+    images: _containers.RepeatedCompositeFieldContainer[Image]
+    also: _containers.RepeatedScalarFieldContainer[str]
+    failed: bool
+    def __init__(self, text: _Optional[str] = ..., structured_json: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., also: _Optional[_Iterable[str]] = ..., failed: _Optional[bool] = ...) -> None: ...

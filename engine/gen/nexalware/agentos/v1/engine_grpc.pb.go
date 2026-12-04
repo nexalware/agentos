@@ -19,18 +19,20 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Engine_Hello_FullMethodName         = "/nexalware.agentos.v1.Engine/Hello"
-	Engine_ListModels_FullMethodName    = "/nexalware.agentos.v1.Engine/ListModels"
-	Engine_Chat_FullMethodName          = "/nexalware.agentos.v1.Engine/Chat"
-	Engine_StreamChat_FullMethodName    = "/nexalware.agentos.v1.Engine/StreamChat"
-	Engine_Status_FullMethodName        = "/nexalware.agentos.v1.Engine/Status"
-	Engine_Transcribe_FullMethodName    = "/nexalware.agentos.v1.Engine/Transcribe"
-	Engine_Speak_FullMethodName         = "/nexalware.agentos.v1.Engine/Speak"
-	Engine_RunAgent_FullMethodName      = "/nexalware.agentos.v1.Engine/RunAgent"
-	Engine_ForgetThread_FullMethodName  = "/nexalware.agentos.v1.Engine/ForgetThread"
-	Engine_ListActions_FullMethodName   = "/nexalware.agentos.v1.Engine/ListActions"
-	Engine_GetAction_FullMethodName     = "/nexalware.agentos.v1.Engine/GetAction"
-	Engine_ResolveAction_FullMethodName = "/nexalware.agentos.v1.Engine/ResolveAction"
+	Engine_Hello_FullMethodName            = "/nexalware.agentos.v1.Engine/Hello"
+	Engine_ListModels_FullMethodName       = "/nexalware.agentos.v1.Engine/ListModels"
+	Engine_Chat_FullMethodName             = "/nexalware.agentos.v1.Engine/Chat"
+	Engine_StreamChat_FullMethodName       = "/nexalware.agentos.v1.Engine/StreamChat"
+	Engine_Status_FullMethodName           = "/nexalware.agentos.v1.Engine/Status"
+	Engine_Transcribe_FullMethodName       = "/nexalware.agentos.v1.Engine/Transcribe"
+	Engine_Speak_FullMethodName            = "/nexalware.agentos.v1.Engine/Speak"
+	Engine_RunAgent_FullMethodName         = "/nexalware.agentos.v1.Engine/RunAgent"
+	Engine_ForgetThread_FullMethodName     = "/nexalware.agentos.v1.Engine/ForgetThread"
+	Engine_ListActions_FullMethodName      = "/nexalware.agentos.v1.Engine/ListActions"
+	Engine_GetAction_FullMethodName        = "/nexalware.agentos.v1.Engine/GetAction"
+	Engine_ResolveAction_FullMethodName    = "/nexalware.agentos.v1.Engine/ResolveAction"
+	Engine_InspectMcpServer_FullMethodName = "/nexalware.agentos.v1.Engine/InspectMcpServer"
+	Engine_CallMcpTool_FullMethodName      = "/nexalware.agentos.v1.Engine/CallMcpTool"
 )
 
 // EngineClient is the client API for Engine service.
@@ -64,6 +66,12 @@ type EngineClient interface {
 	GetAction(ctx context.Context, in *GetActionRequest, opts ...grpc.CallOption) (*Action, error)
 	// ResolveAction records the real outcome of an action whose result never reached the engine.
 	ResolveAction(ctx context.Context, in *ResolveActionRequest, opts ...grpc.CallOption) (*Action, error)
+	// InspectMcpServer connects to an MCP server, lists its tools and explains what is wrong, with
+	// no agent and no model.
+	InspectMcpServer(ctx context.Context, in *InspectMcpServerRequest, opts ...grpc.CallOption) (*InspectMcpServerResponse, error)
+	// CallMcpTool calls one tool of an MCP server from the developer's own code, with no agent and
+	// no model.
+	CallMcpTool(ctx context.Context, in *CallMcpToolRequest, opts ...grpc.CallOption) (*CallMcpToolResponse, error)
 }
 
 type engineClient struct {
@@ -206,6 +214,26 @@ func (c *engineClient) ResolveAction(ctx context.Context, in *ResolveActionReque
 	return out, nil
 }
 
+func (c *engineClient) InspectMcpServer(ctx context.Context, in *InspectMcpServerRequest, opts ...grpc.CallOption) (*InspectMcpServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InspectMcpServerResponse)
+	err := c.cc.Invoke(ctx, Engine_InspectMcpServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *engineClient) CallMcpTool(ctx context.Context, in *CallMcpToolRequest, opts ...grpc.CallOption) (*CallMcpToolResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CallMcpToolResponse)
+	err := c.cc.Invoke(ctx, Engine_CallMcpTool_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // EngineServer is the server API for Engine service.
 // All implementations must embed UnimplementedEngineServer
 // for forward compatibility.
@@ -237,6 +265,12 @@ type EngineServer interface {
 	GetAction(context.Context, *GetActionRequest) (*Action, error)
 	// ResolveAction records the real outcome of an action whose result never reached the engine.
 	ResolveAction(context.Context, *ResolveActionRequest) (*Action, error)
+	// InspectMcpServer connects to an MCP server, lists its tools and explains what is wrong, with
+	// no agent and no model.
+	InspectMcpServer(context.Context, *InspectMcpServerRequest) (*InspectMcpServerResponse, error)
+	// CallMcpTool calls one tool of an MCP server from the developer's own code, with no agent and
+	// no model.
+	CallMcpTool(context.Context, *CallMcpToolRequest) (*CallMcpToolResponse, error)
 	mustEmbedUnimplementedEngineServer()
 }
 
@@ -282,6 +316,12 @@ func (UnimplementedEngineServer) GetAction(context.Context, *GetActionRequest) (
 }
 func (UnimplementedEngineServer) ResolveAction(context.Context, *ResolveActionRequest) (*Action, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveAction not implemented")
+}
+func (UnimplementedEngineServer) InspectMcpServer(context.Context, *InspectMcpServerRequest) (*InspectMcpServerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method InspectMcpServer not implemented")
+}
+func (UnimplementedEngineServer) CallMcpTool(context.Context, *CallMcpToolRequest) (*CallMcpToolResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CallMcpTool not implemented")
 }
 func (UnimplementedEngineServer) mustEmbedUnimplementedEngineServer() {}
 func (UnimplementedEngineServer) testEmbeddedByValue()                {}
@@ -502,6 +542,42 @@ func _Engine_ResolveAction_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Engine_InspectMcpServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InspectMcpServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).InspectMcpServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_InspectMcpServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).InspectMcpServer(ctx, req.(*InspectMcpServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Engine_CallMcpTool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CallMcpToolRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).CallMcpTool(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_CallMcpTool_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).CallMcpTool(ctx, req.(*CallMcpToolRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Engine_ServiceDesc is the grpc.ServiceDesc for Engine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -548,6 +624,14 @@ var Engine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolveAction",
 			Handler:    _Engine_ResolveAction_Handler,
+		},
+		{
+			MethodName: "InspectMcpServer",
+			Handler:    _Engine_InspectMcpServer_Handler,
+		},
+		{
+			MethodName: "CallMcpTool",
+			Handler:    _Engine_CallMcpTool_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

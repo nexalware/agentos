@@ -5069,6 +5069,439 @@ func (x *RunCompleted) GetIncomplete() bool {
 	return false
 }
 
+// McpTarget is an MCP server as one program uses it: its settings, folder and account.
+//
+// Fields:
+//
+//	name: The server's name, as in ToolSpec.name.
+//	server: Its settings.
+//	folder: The folder a program starts in; empty means the engine's folder.
+//	user: Whose account, for servers where each user has their own.
+//	user_secrets: That user's secrets, kept only in memory for this call.
+type McpTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Server        *McpServer             `protobuf:"bytes,2,opt,name=server,proto3" json:"server,omitempty"`
+	Folder        string                 `protobuf:"bytes,3,opt,name=folder,proto3" json:"folder,omitempty"`
+	User          string                 `protobuf:"bytes,4,opt,name=user,proto3" json:"user,omitempty"`
+	UserSecrets   map[string]string      `protobuf:"bytes,5,rep,name=user_secrets,json=userSecrets,proto3" json:"user_secrets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *McpTarget) Reset() {
+	*x = McpTarget{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *McpTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*McpTarget) ProtoMessage() {}
+
+func (x *McpTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use McpTarget.ProtoReflect.Descriptor instead.
+func (*McpTarget) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *McpTarget) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *McpTarget) GetServer() *McpServer {
+	if x != nil {
+		return x.Server
+	}
+	return nil
+}
+
+func (x *McpTarget) GetFolder() string {
+	if x != nil {
+		return x.Folder
+	}
+	return ""
+}
+
+func (x *McpTarget) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *McpTarget) GetUserSecrets() map[string]string {
+	if x != nil {
+		return x.UserSecrets
+	}
+	return nil
+}
+
+// InspectMcpServerRequest names the server to inspect.
+type InspectMcpServerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *McpTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectMcpServerRequest) Reset() {
+	*x = InspectMcpServerRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectMcpServerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectMcpServerRequest) ProtoMessage() {}
+
+func (x *InspectMcpServerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectMcpServerRequest.ProtoReflect.Descriptor instead.
+func (*InspectMcpServerRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *InspectMcpServerRequest) GetTarget() *McpTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+// McpTool is one tool an MCP server offers.
+//
+// Fields:
+//
+//	name: The server's own name for it, as the tool lists use it.
+//	model_name: The name the model sees, <server>__<tool>; empty when it is not offered.
+//	description: What the server says it does.
+//	parameters_json: Its JSON Schema.
+//	offered: The agent gets it, after use_only_these_tools and never_use_these_tools.
+//	asks_first: It asks before every call; false for run_without_asking.
+type McpTool struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	ModelName      string                 `protobuf:"bytes,2,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	Description    string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	ParametersJson string                 `protobuf:"bytes,4,opt,name=parameters_json,json=parametersJson,proto3" json:"parameters_json,omitempty"`
+	Offered        bool                   `protobuf:"varint,5,opt,name=offered,proto3" json:"offered,omitempty"`
+	AsksFirst      bool                   `protobuf:"varint,6,opt,name=asks_first,json=asksFirst,proto3" json:"asks_first,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *McpTool) Reset() {
+	*x = McpTool{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *McpTool) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*McpTool) ProtoMessage() {}
+
+func (x *McpTool) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use McpTool.ProtoReflect.Descriptor instead.
+func (*McpTool) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *McpTool) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *McpTool) GetModelName() string {
+	if x != nil {
+		return x.ModelName
+	}
+	return ""
+}
+
+func (x *McpTool) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *McpTool) GetParametersJson() string {
+	if x != nil {
+		return x.ParametersJson
+	}
+	return ""
+}
+
+func (x *McpTool) GetOffered() bool {
+	if x != nil {
+		return x.Offered
+	}
+	return false
+}
+
+func (x *McpTool) GetAsksFirst() bool {
+	if x != nil {
+		return x.AsksFirst
+	}
+	return false
+}
+
+// InspectMcpServerResponse is what the server offers and what is wrong.
+//
+// Fields:
+//
+//	tools: Every tool the server offers, in its order; empty when it could not be reached.
+//	problems: What stops an agent from using it, each in plain words with steps to fix it.
+type InspectMcpServerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tools         []*McpTool             `protobuf:"bytes,1,rep,name=tools,proto3" json:"tools,omitempty"`
+	Problems      []string               `protobuf:"bytes,2,rep,name=problems,proto3" json:"problems,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectMcpServerResponse) Reset() {
+	*x = InspectMcpServerResponse{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectMcpServerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectMcpServerResponse) ProtoMessage() {}
+
+func (x *InspectMcpServerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectMcpServerResponse.ProtoReflect.Descriptor instead.
+func (*InspectMcpServerResponse) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *InspectMcpServerResponse) GetTools() []*McpTool {
+	if x != nil {
+		return x.Tools
+	}
+	return nil
+}
+
+func (x *InspectMcpServerResponse) GetProblems() []string {
+	if x != nil {
+		return x.Problems
+	}
+	return nil
+}
+
+// CallMcpToolRequest is one call of one tool.
+//
+// Fields:
+//
+//	tool: The server's own name for the tool.
+//	arguments_json: Its arguments as a JSON object; empty means none.
+type CallMcpToolRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *McpTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Tool          string                 `protobuf:"bytes,2,opt,name=tool,proto3" json:"tool,omitempty"`
+	ArgumentsJson string                 `protobuf:"bytes,3,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CallMcpToolRequest) Reset() {
+	*x = CallMcpToolRequest{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CallMcpToolRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CallMcpToolRequest) ProtoMessage() {}
+
+func (x *CallMcpToolRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CallMcpToolRequest.ProtoReflect.Descriptor instead.
+func (*CallMcpToolRequest) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *CallMcpToolRequest) GetTarget() *McpTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *CallMcpToolRequest) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *CallMcpToolRequest) GetArgumentsJson() string {
+	if x != nil {
+		return x.ArgumentsJson
+	}
+	return ""
+}
+
+// CallMcpToolResponse is what the tool returned.
+//
+// Fields:
+//
+//	text: Its text, joined; at most 100,000 characters.
+//	structured_json: Its structured result, when it gave one.
+//	images: Its pictures.
+//	also: Other parts, each described in one line.
+//	failed: The server says the call failed; text says why.
+type CallMcpToolResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Text           string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	StructuredJson string                 `protobuf:"bytes,2,opt,name=structured_json,json=structuredJson,proto3" json:"structured_json,omitempty"`
+	Images         []*Image               `protobuf:"bytes,3,rep,name=images,proto3" json:"images,omitempty"`
+	Also           []string               `protobuf:"bytes,4,rep,name=also,proto3" json:"also,omitempty"`
+	Failed         bool                   `protobuf:"varint,5,opt,name=failed,proto3" json:"failed,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CallMcpToolResponse) Reset() {
+	*x = CallMcpToolResponse{}
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CallMcpToolResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CallMcpToolResponse) ProtoMessage() {}
+
+func (x *CallMcpToolResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexalware_agentos_v1_engine_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CallMcpToolResponse.ProtoReflect.Descriptor instead.
+func (*CallMcpToolResponse) Descriptor() ([]byte, []int) {
+	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *CallMcpToolResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *CallMcpToolResponse) GetStructuredJson() string {
+	if x != nil {
+		return x.StructuredJson
+	}
+	return ""
+}
+
+func (x *CallMcpToolResponse) GetImages() []*Image {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+func (x *CallMcpToolResponse) GetAlso() []string {
+	if x != nil {
+		return x.Also
+	}
+	return nil
+}
+
+func (x *CallMcpToolResponse) GetFailed() bool {
+	if x != nil {
+		return x.Failed
+	}
+	return false
+}
+
 var File_nexalware_agentos_v1_engine_proto protoreflect.FileDescriptor
 
 const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
@@ -5469,7 +5902,40 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\n" +
 	"incomplete\x18\n" +
 	" \x01(\bR\n" +
-	"incomplete*P\n" +
+	"incomplete\"\x99\x02\n" +
+	"\tMcpTarget\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x127\n" +
+	"\x06server\x18\x02 \x01(\v2\x1f.nexalware.agentos.v1.McpServerR\x06server\x12\x16\n" +
+	"\x06folder\x18\x03 \x01(\tR\x06folder\x12\x12\n" +
+	"\x04user\x18\x04 \x01(\tR\x04user\x12S\n" +
+	"\fuser_secrets\x18\x05 \x03(\v20.nexalware.agentos.v1.McpTarget.UserSecretsEntryR\vuserSecrets\x1a>\n" +
+	"\x10UserSecretsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"R\n" +
+	"\x17InspectMcpServerRequest\x127\n" +
+	"\x06target\x18\x01 \x01(\v2\x1f.nexalware.agentos.v1.McpTargetR\x06target\"\xc0\x01\n" +
+	"\aMcpTool\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"model_name\x18\x02 \x01(\tR\tmodelName\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12'\n" +
+	"\x0fparameters_json\x18\x04 \x01(\tR\x0eparametersJson\x12\x18\n" +
+	"\aoffered\x18\x05 \x01(\bR\aoffered\x12\x1d\n" +
+	"\n" +
+	"asks_first\x18\x06 \x01(\bR\tasksFirst\"k\n" +
+	"\x18InspectMcpServerResponse\x123\n" +
+	"\x05tools\x18\x01 \x03(\v2\x1d.nexalware.agentos.v1.McpToolR\x05tools\x12\x1a\n" +
+	"\bproblems\x18\x02 \x03(\tR\bproblems\"\x88\x01\n" +
+	"\x12CallMcpToolRequest\x127\n" +
+	"\x06target\x18\x01 \x01(\v2\x1f.nexalware.agentos.v1.McpTargetR\x06target\x12\x12\n" +
+	"\x04tool\x18\x02 \x01(\tR\x04tool\x12%\n" +
+	"\x0earguments_json\x18\x03 \x01(\tR\rargumentsJson\"\xb3\x01\n" +
+	"\x13CallMcpToolResponse\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12'\n" +
+	"\x0fstructured_json\x18\x02 \x01(\tR\x0estructuredJson\x123\n" +
+	"\x06images\x18\x03 \x03(\v2\x1b.nexalware.agentos.v1.ImageR\x06images\x12\x12\n" +
+	"\x04also\x18\x04 \x03(\tR\x04also\x12\x16\n" +
+	"\x06failed\x18\x05 \x01(\bR\x06failed*P\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vROLE_SYSTEM\x10\x01\x12\r\n" +
@@ -5519,7 +5985,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x1aHELPER_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18HELPER_OUTCOME_COMPLETED\x10\x01\x12\x19\n" +
 	"\x15HELPER_OUTCOME_FAILED\x10\x02\x12\x1c\n" +
-	"\x18HELPER_OUTCOME_CANCELLED\x10\x032\xbb\b\n" +
+	"\x18HELPER_OUTCOME_CANCELLED\x10\x032\x92\n" +
+	"\n" +
 	"\x06Engine\x12P\n" +
 	"\x05Hello\x12\".nexalware.agentos.v1.HelloRequest\x1a#.nexalware.agentos.v1.HelloResponse\x12_\n" +
 	"\n" +
@@ -5535,7 +6002,9 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\fForgetThread\x12).nexalware.agentos.v1.ForgetThreadRequest\x1a*.nexalware.agentos.v1.ForgetThreadResponse\x12b\n" +
 	"\vListActions\x12(.nexalware.agentos.v1.ListActionsRequest\x1a).nexalware.agentos.v1.ListActionsResponse\x12Q\n" +
 	"\tGetAction\x12&.nexalware.agentos.v1.GetActionRequest\x1a\x1c.nexalware.agentos.v1.Action\x12Y\n" +
-	"\rResolveAction\x12*.nexalware.agentos.v1.ResolveActionRequest\x1a\x1c.nexalware.agentos.v1.ActionBHZFgithub.com/nexalware/agentos/engine/gen/nexalware/agentos/v1;agentosv1b\x06proto3"
+	"\rResolveAction\x12*.nexalware.agentos.v1.ResolveActionRequest\x1a\x1c.nexalware.agentos.v1.Action\x12q\n" +
+	"\x10InspectMcpServer\x12-.nexalware.agentos.v1.InspectMcpServerRequest\x1a..nexalware.agentos.v1.InspectMcpServerResponse\x12b\n" +
+	"\vCallMcpTool\x12(.nexalware.agentos.v1.CallMcpToolRequest\x1a).nexalware.agentos.v1.CallMcpToolResponseBHZFgithub.com/nexalware/agentos/engine/gen/nexalware/agentos/v1;agentosv1b\x06proto3"
 
 var (
 	file_nexalware_agentos_v1_engine_proto_rawDescOnce sync.Once
@@ -5550,71 +6019,78 @@ func file_nexalware_agentos_v1_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_nexalware_agentos_v1_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_nexalware_agentos_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 57)
+var file_nexalware_agentos_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
 var file_nexalware_agentos_v1_engine_proto_goTypes = []any{
-	(Role)(0),                    // 0: nexalware.agentos.v1.Role
-	(FinishReason)(0),            // 1: nexalware.agentos.v1.FinishReason
-	(ActionStatus)(0),            // 2: nexalware.agentos.v1.ActionStatus
-	(Effect)(0),                  // 3: nexalware.agentos.v1.Effect
-	(ProgressKind)(0),            // 4: nexalware.agentos.v1.ProgressKind
-	(HelperOutcome)(0),           // 5: nexalware.agentos.v1.HelperOutcome
-	(*HelloRequest)(nil),         // 6: nexalware.agentos.v1.HelloRequest
-	(*HelloResponse)(nil),        // 7: nexalware.agentos.v1.HelloResponse
-	(*Image)(nil),                // 8: nexalware.agentos.v1.Image
-	(*ContentPart)(nil),          // 9: nexalware.agentos.v1.ContentPart
-	(*Message)(nil),              // 10: nexalware.agentos.v1.Message
-	(*FallbackModels)(nil),       // 11: nexalware.agentos.v1.FallbackModels
-	(*CallLabels)(nil),           // 12: nexalware.agentos.v1.CallLabels
-	(*ChatRequest)(nil),          // 13: nexalware.agentos.v1.ChatRequest
-	(*Usage)(nil),                // 14: nexalware.agentos.v1.Usage
-	(*ChatResponse)(nil),         // 15: nexalware.agentos.v1.ChatResponse
-	(*ChatStarted)(nil),          // 16: nexalware.agentos.v1.ChatStarted
-	(*TextDelta)(nil),            // 17: nexalware.agentos.v1.TextDelta
-	(*ChatCompleted)(nil),        // 18: nexalware.agentos.v1.ChatCompleted
-	(*ChatEvent)(nil),            // 19: nexalware.agentos.v1.ChatEvent
-	(*ListModelsRequest)(nil),    // 20: nexalware.agentos.v1.ListModelsRequest
-	(*ModelInfo)(nil),            // 21: nexalware.agentos.v1.ModelInfo
-	(*ListModelsResponse)(nil),   // 22: nexalware.agentos.v1.ListModelsResponse
-	(*NamedVoice)(nil),           // 23: nexalware.agentos.v1.NamedVoice
-	(*TranscribeRequest)(nil),    // 24: nexalware.agentos.v1.TranscribeRequest
-	(*TranscribeResponse)(nil),   // 25: nexalware.agentos.v1.TranscribeResponse
-	(*SpeakRequest)(nil),         // 26: nexalware.agentos.v1.SpeakRequest
-	(*VoiceChoice)(nil),          // 27: nexalware.agentos.v1.VoiceChoice
-	(*SpeakResponse)(nil),        // 28: nexalware.agentos.v1.SpeakResponse
-	(*StatusRequest)(nil),        // 29: nexalware.agentos.v1.StatusRequest
-	(*StatusResponse)(nil),       // 30: nexalware.agentos.v1.StatusResponse
-	(*ModuleStatus)(nil),         // 31: nexalware.agentos.v1.ModuleStatus
-	(*DriverStatus)(nil),         // 32: nexalware.agentos.v1.DriverStatus
-	(*ForgetThreadRequest)(nil),  // 33: nexalware.agentos.v1.ForgetThreadRequest
-	(*ForgetThreadResponse)(nil), // 34: nexalware.agentos.v1.ForgetThreadResponse
-	(*Action)(nil),               // 35: nexalware.agentos.v1.Action
-	(*ListActionsRequest)(nil),   // 36: nexalware.agentos.v1.ListActionsRequest
-	(*ListActionsResponse)(nil),  // 37: nexalware.agentos.v1.ListActionsResponse
-	(*GetActionRequest)(nil),     // 38: nexalware.agentos.v1.GetActionRequest
-	(*ResolveActionRequest)(nil), // 39: nexalware.agentos.v1.ResolveActionRequest
-	(*AgentClientMessage)(nil),   // 40: nexalware.agentos.v1.AgentClientMessage
-	(*AddMessage)(nil),           // 41: nexalware.agentos.v1.AddMessage
-	(*StartRun)(nil),             // 42: nexalware.agentos.v1.StartRun
-	(*AgentSpec)(nil),            // 43: nexalware.agentos.v1.AgentSpec
-	(*AgentLimits)(nil),          // 44: nexalware.agentos.v1.AgentLimits
-	(*ToolSpec)(nil),             // 45: nexalware.agentos.v1.ToolSpec
-	(*ToolLimits)(nil),           // 46: nexalware.agentos.v1.ToolLimits
-	(*FunctionTool)(nil),         // 47: nexalware.agentos.v1.FunctionTool
-	(*BuiltinTool)(nil),          // 48: nexalware.agentos.v1.BuiltinTool
-	(*McpServer)(nil),            // 49: nexalware.agentos.v1.McpServer
-	(*ToolResult)(nil),           // 50: nexalware.agentos.v1.ToolResult
-	(*ApprovalDecision)(nil),     // 51: nexalware.agentos.v1.ApprovalDecision
-	(*CancelRun)(nil),            // 52: nexalware.agentos.v1.CancelRun
-	(*AgentEvent)(nil),           // 53: nexalware.agentos.v1.AgentEvent
-	(*RunStarted)(nil),           // 54: nexalware.agentos.v1.RunStarted
-	(*Progress)(nil),             // 55: nexalware.agentos.v1.Progress
-	(*ToolCallRequested)(nil),    // 56: nexalware.agentos.v1.ToolCallRequested
-	(*ApprovalRequired)(nil),     // 57: nexalware.agentos.v1.ApprovalRequired
-	(*HelperSummary)(nil),        // 58: nexalware.agentos.v1.HelperSummary
-	(*RunCompleted)(nil),         // 59: nexalware.agentos.v1.RunCompleted
-	nil,                          // 60: nexalware.agentos.v1.StartRun.UserSecretsEntry
-	nil,                          // 61: nexalware.agentos.v1.McpServer.SecretsEntry
-	nil,                          // 62: nexalware.agentos.v1.McpServer.HeadersEntry
+	(Role)(0),                        // 0: nexalware.agentos.v1.Role
+	(FinishReason)(0),                // 1: nexalware.agentos.v1.FinishReason
+	(ActionStatus)(0),                // 2: nexalware.agentos.v1.ActionStatus
+	(Effect)(0),                      // 3: nexalware.agentos.v1.Effect
+	(ProgressKind)(0),                // 4: nexalware.agentos.v1.ProgressKind
+	(HelperOutcome)(0),               // 5: nexalware.agentos.v1.HelperOutcome
+	(*HelloRequest)(nil),             // 6: nexalware.agentos.v1.HelloRequest
+	(*HelloResponse)(nil),            // 7: nexalware.agentos.v1.HelloResponse
+	(*Image)(nil),                    // 8: nexalware.agentos.v1.Image
+	(*ContentPart)(nil),              // 9: nexalware.agentos.v1.ContentPart
+	(*Message)(nil),                  // 10: nexalware.agentos.v1.Message
+	(*FallbackModels)(nil),           // 11: nexalware.agentos.v1.FallbackModels
+	(*CallLabels)(nil),               // 12: nexalware.agentos.v1.CallLabels
+	(*ChatRequest)(nil),              // 13: nexalware.agentos.v1.ChatRequest
+	(*Usage)(nil),                    // 14: nexalware.agentos.v1.Usage
+	(*ChatResponse)(nil),             // 15: nexalware.agentos.v1.ChatResponse
+	(*ChatStarted)(nil),              // 16: nexalware.agentos.v1.ChatStarted
+	(*TextDelta)(nil),                // 17: nexalware.agentos.v1.TextDelta
+	(*ChatCompleted)(nil),            // 18: nexalware.agentos.v1.ChatCompleted
+	(*ChatEvent)(nil),                // 19: nexalware.agentos.v1.ChatEvent
+	(*ListModelsRequest)(nil),        // 20: nexalware.agentos.v1.ListModelsRequest
+	(*ModelInfo)(nil),                // 21: nexalware.agentos.v1.ModelInfo
+	(*ListModelsResponse)(nil),       // 22: nexalware.agentos.v1.ListModelsResponse
+	(*NamedVoice)(nil),               // 23: nexalware.agentos.v1.NamedVoice
+	(*TranscribeRequest)(nil),        // 24: nexalware.agentos.v1.TranscribeRequest
+	(*TranscribeResponse)(nil),       // 25: nexalware.agentos.v1.TranscribeResponse
+	(*SpeakRequest)(nil),             // 26: nexalware.agentos.v1.SpeakRequest
+	(*VoiceChoice)(nil),              // 27: nexalware.agentos.v1.VoiceChoice
+	(*SpeakResponse)(nil),            // 28: nexalware.agentos.v1.SpeakResponse
+	(*StatusRequest)(nil),            // 29: nexalware.agentos.v1.StatusRequest
+	(*StatusResponse)(nil),           // 30: nexalware.agentos.v1.StatusResponse
+	(*ModuleStatus)(nil),             // 31: nexalware.agentos.v1.ModuleStatus
+	(*DriverStatus)(nil),             // 32: nexalware.agentos.v1.DriverStatus
+	(*ForgetThreadRequest)(nil),      // 33: nexalware.agentos.v1.ForgetThreadRequest
+	(*ForgetThreadResponse)(nil),     // 34: nexalware.agentos.v1.ForgetThreadResponse
+	(*Action)(nil),                   // 35: nexalware.agentos.v1.Action
+	(*ListActionsRequest)(nil),       // 36: nexalware.agentos.v1.ListActionsRequest
+	(*ListActionsResponse)(nil),      // 37: nexalware.agentos.v1.ListActionsResponse
+	(*GetActionRequest)(nil),         // 38: nexalware.agentos.v1.GetActionRequest
+	(*ResolveActionRequest)(nil),     // 39: nexalware.agentos.v1.ResolveActionRequest
+	(*AgentClientMessage)(nil),       // 40: nexalware.agentos.v1.AgentClientMessage
+	(*AddMessage)(nil),               // 41: nexalware.agentos.v1.AddMessage
+	(*StartRun)(nil),                 // 42: nexalware.agentos.v1.StartRun
+	(*AgentSpec)(nil),                // 43: nexalware.agentos.v1.AgentSpec
+	(*AgentLimits)(nil),              // 44: nexalware.agentos.v1.AgentLimits
+	(*ToolSpec)(nil),                 // 45: nexalware.agentos.v1.ToolSpec
+	(*ToolLimits)(nil),               // 46: nexalware.agentos.v1.ToolLimits
+	(*FunctionTool)(nil),             // 47: nexalware.agentos.v1.FunctionTool
+	(*BuiltinTool)(nil),              // 48: nexalware.agentos.v1.BuiltinTool
+	(*McpServer)(nil),                // 49: nexalware.agentos.v1.McpServer
+	(*ToolResult)(nil),               // 50: nexalware.agentos.v1.ToolResult
+	(*ApprovalDecision)(nil),         // 51: nexalware.agentos.v1.ApprovalDecision
+	(*CancelRun)(nil),                // 52: nexalware.agentos.v1.CancelRun
+	(*AgentEvent)(nil),               // 53: nexalware.agentos.v1.AgentEvent
+	(*RunStarted)(nil),               // 54: nexalware.agentos.v1.RunStarted
+	(*Progress)(nil),                 // 55: nexalware.agentos.v1.Progress
+	(*ToolCallRequested)(nil),        // 56: nexalware.agentos.v1.ToolCallRequested
+	(*ApprovalRequired)(nil),         // 57: nexalware.agentos.v1.ApprovalRequired
+	(*HelperSummary)(nil),            // 58: nexalware.agentos.v1.HelperSummary
+	(*RunCompleted)(nil),             // 59: nexalware.agentos.v1.RunCompleted
+	(*McpTarget)(nil),                // 60: nexalware.agentos.v1.McpTarget
+	(*InspectMcpServerRequest)(nil),  // 61: nexalware.agentos.v1.InspectMcpServerRequest
+	(*McpTool)(nil),                  // 62: nexalware.agentos.v1.McpTool
+	(*InspectMcpServerResponse)(nil), // 63: nexalware.agentos.v1.InspectMcpServerResponse
+	(*CallMcpToolRequest)(nil),       // 64: nexalware.agentos.v1.CallMcpToolRequest
+	(*CallMcpToolResponse)(nil),      // 65: nexalware.agentos.v1.CallMcpToolResponse
+	nil,                              // 66: nexalware.agentos.v1.StartRun.UserSecretsEntry
+	nil,                              // 67: nexalware.agentos.v1.McpServer.SecretsEntry
+	nil,                              // 68: nexalware.agentos.v1.McpServer.HeadersEntry
+	nil,                              // 69: nexalware.agentos.v1.McpTarget.UserSecretsEntry
 }
 var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	8,  // 0: nexalware.agentos.v1.ContentPart.image:type_name -> nexalware.agentos.v1.Image
@@ -5652,7 +6128,7 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	43, // 32: nexalware.agentos.v1.StartRun.agent:type_name -> nexalware.agentos.v1.AgentSpec
 	10, // 33: nexalware.agentos.v1.StartRun.input:type_name -> nexalware.agentos.v1.Message
 	12, // 34: nexalware.agentos.v1.StartRun.labels:type_name -> nexalware.agentos.v1.CallLabels
-	60, // 35: nexalware.agentos.v1.StartRun.user_secrets:type_name -> nexalware.agentos.v1.StartRun.UserSecretsEntry
+	66, // 35: nexalware.agentos.v1.StartRun.user_secrets:type_name -> nexalware.agentos.v1.StartRun.UserSecretsEntry
 	44, // 36: nexalware.agentos.v1.AgentSpec.limits:type_name -> nexalware.agentos.v1.AgentLimits
 	45, // 37: nexalware.agentos.v1.AgentSpec.tools:type_name -> nexalware.agentos.v1.ToolSpec
 	3,  // 38: nexalware.agentos.v1.ToolSpec.effects:type_name -> nexalware.agentos.v1.Effect
@@ -5661,8 +6137,8 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	48, // 41: nexalware.agentos.v1.ToolSpec.builtin:type_name -> nexalware.agentos.v1.BuiltinTool
 	49, // 42: nexalware.agentos.v1.ToolSpec.mcp:type_name -> nexalware.agentos.v1.McpServer
 	46, // 43: nexalware.agentos.v1.ToolSpec.limits:type_name -> nexalware.agentos.v1.ToolLimits
-	61, // 44: nexalware.agentos.v1.McpServer.secrets:type_name -> nexalware.agentos.v1.McpServer.SecretsEntry
-	62, // 45: nexalware.agentos.v1.McpServer.headers:type_name -> nexalware.agentos.v1.McpServer.HeadersEntry
+	67, // 44: nexalware.agentos.v1.McpServer.secrets:type_name -> nexalware.agentos.v1.McpServer.SecretsEntry
+	68, // 45: nexalware.agentos.v1.McpServer.headers:type_name -> nexalware.agentos.v1.McpServer.HeadersEntry
 	54, // 46: nexalware.agentos.v1.AgentEvent.started:type_name -> nexalware.agentos.v1.RunStarted
 	17, // 47: nexalware.agentos.v1.AgentEvent.text:type_name -> nexalware.agentos.v1.TextDelta
 	55, // 48: nexalware.agentos.v1.AgentEvent.progress:type_name -> nexalware.agentos.v1.Progress
@@ -5675,35 +6151,45 @@ var file_nexalware_agentos_v1_engine_proto_depIdxs = []int32{
 	14, // 55: nexalware.agentos.v1.HelperSummary.usage:type_name -> nexalware.agentos.v1.Usage
 	14, // 56: nexalware.agentos.v1.RunCompleted.usage:type_name -> nexalware.agentos.v1.Usage
 	58, // 57: nexalware.agentos.v1.RunCompleted.helpers:type_name -> nexalware.agentos.v1.HelperSummary
-	6,  // 58: nexalware.agentos.v1.Engine.Hello:input_type -> nexalware.agentos.v1.HelloRequest
-	20, // 59: nexalware.agentos.v1.Engine.ListModels:input_type -> nexalware.agentos.v1.ListModelsRequest
-	13, // 60: nexalware.agentos.v1.Engine.Chat:input_type -> nexalware.agentos.v1.ChatRequest
-	13, // 61: nexalware.agentos.v1.Engine.StreamChat:input_type -> nexalware.agentos.v1.ChatRequest
-	29, // 62: nexalware.agentos.v1.Engine.Status:input_type -> nexalware.agentos.v1.StatusRequest
-	24, // 63: nexalware.agentos.v1.Engine.Transcribe:input_type -> nexalware.agentos.v1.TranscribeRequest
-	26, // 64: nexalware.agentos.v1.Engine.Speak:input_type -> nexalware.agentos.v1.SpeakRequest
-	40, // 65: nexalware.agentos.v1.Engine.RunAgent:input_type -> nexalware.agentos.v1.AgentClientMessage
-	33, // 66: nexalware.agentos.v1.Engine.ForgetThread:input_type -> nexalware.agentos.v1.ForgetThreadRequest
-	36, // 67: nexalware.agentos.v1.Engine.ListActions:input_type -> nexalware.agentos.v1.ListActionsRequest
-	38, // 68: nexalware.agentos.v1.Engine.GetAction:input_type -> nexalware.agentos.v1.GetActionRequest
-	39, // 69: nexalware.agentos.v1.Engine.ResolveAction:input_type -> nexalware.agentos.v1.ResolveActionRequest
-	7,  // 70: nexalware.agentos.v1.Engine.Hello:output_type -> nexalware.agentos.v1.HelloResponse
-	22, // 71: nexalware.agentos.v1.Engine.ListModels:output_type -> nexalware.agentos.v1.ListModelsResponse
-	15, // 72: nexalware.agentos.v1.Engine.Chat:output_type -> nexalware.agentos.v1.ChatResponse
-	19, // 73: nexalware.agentos.v1.Engine.StreamChat:output_type -> nexalware.agentos.v1.ChatEvent
-	30, // 74: nexalware.agentos.v1.Engine.Status:output_type -> nexalware.agentos.v1.StatusResponse
-	25, // 75: nexalware.agentos.v1.Engine.Transcribe:output_type -> nexalware.agentos.v1.TranscribeResponse
-	28, // 76: nexalware.agentos.v1.Engine.Speak:output_type -> nexalware.agentos.v1.SpeakResponse
-	53, // 77: nexalware.agentos.v1.Engine.RunAgent:output_type -> nexalware.agentos.v1.AgentEvent
-	34, // 78: nexalware.agentos.v1.Engine.ForgetThread:output_type -> nexalware.agentos.v1.ForgetThreadResponse
-	37, // 79: nexalware.agentos.v1.Engine.ListActions:output_type -> nexalware.agentos.v1.ListActionsResponse
-	35, // 80: nexalware.agentos.v1.Engine.GetAction:output_type -> nexalware.agentos.v1.Action
-	35, // 81: nexalware.agentos.v1.Engine.ResolveAction:output_type -> nexalware.agentos.v1.Action
-	70, // [70:82] is the sub-list for method output_type
-	58, // [58:70] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	49, // 58: nexalware.agentos.v1.McpTarget.server:type_name -> nexalware.agentos.v1.McpServer
+	69, // 59: nexalware.agentos.v1.McpTarget.user_secrets:type_name -> nexalware.agentos.v1.McpTarget.UserSecretsEntry
+	60, // 60: nexalware.agentos.v1.InspectMcpServerRequest.target:type_name -> nexalware.agentos.v1.McpTarget
+	62, // 61: nexalware.agentos.v1.InspectMcpServerResponse.tools:type_name -> nexalware.agentos.v1.McpTool
+	60, // 62: nexalware.agentos.v1.CallMcpToolRequest.target:type_name -> nexalware.agentos.v1.McpTarget
+	8,  // 63: nexalware.agentos.v1.CallMcpToolResponse.images:type_name -> nexalware.agentos.v1.Image
+	6,  // 64: nexalware.agentos.v1.Engine.Hello:input_type -> nexalware.agentos.v1.HelloRequest
+	20, // 65: nexalware.agentos.v1.Engine.ListModels:input_type -> nexalware.agentos.v1.ListModelsRequest
+	13, // 66: nexalware.agentos.v1.Engine.Chat:input_type -> nexalware.agentos.v1.ChatRequest
+	13, // 67: nexalware.agentos.v1.Engine.StreamChat:input_type -> nexalware.agentos.v1.ChatRequest
+	29, // 68: nexalware.agentos.v1.Engine.Status:input_type -> nexalware.agentos.v1.StatusRequest
+	24, // 69: nexalware.agentos.v1.Engine.Transcribe:input_type -> nexalware.agentos.v1.TranscribeRequest
+	26, // 70: nexalware.agentos.v1.Engine.Speak:input_type -> nexalware.agentos.v1.SpeakRequest
+	40, // 71: nexalware.agentos.v1.Engine.RunAgent:input_type -> nexalware.agentos.v1.AgentClientMessage
+	33, // 72: nexalware.agentos.v1.Engine.ForgetThread:input_type -> nexalware.agentos.v1.ForgetThreadRequest
+	36, // 73: nexalware.agentos.v1.Engine.ListActions:input_type -> nexalware.agentos.v1.ListActionsRequest
+	38, // 74: nexalware.agentos.v1.Engine.GetAction:input_type -> nexalware.agentos.v1.GetActionRequest
+	39, // 75: nexalware.agentos.v1.Engine.ResolveAction:input_type -> nexalware.agentos.v1.ResolveActionRequest
+	61, // 76: nexalware.agentos.v1.Engine.InspectMcpServer:input_type -> nexalware.agentos.v1.InspectMcpServerRequest
+	64, // 77: nexalware.agentos.v1.Engine.CallMcpTool:input_type -> nexalware.agentos.v1.CallMcpToolRequest
+	7,  // 78: nexalware.agentos.v1.Engine.Hello:output_type -> nexalware.agentos.v1.HelloResponse
+	22, // 79: nexalware.agentos.v1.Engine.ListModels:output_type -> nexalware.agentos.v1.ListModelsResponse
+	15, // 80: nexalware.agentos.v1.Engine.Chat:output_type -> nexalware.agentos.v1.ChatResponse
+	19, // 81: nexalware.agentos.v1.Engine.StreamChat:output_type -> nexalware.agentos.v1.ChatEvent
+	30, // 82: nexalware.agentos.v1.Engine.Status:output_type -> nexalware.agentos.v1.StatusResponse
+	25, // 83: nexalware.agentos.v1.Engine.Transcribe:output_type -> nexalware.agentos.v1.TranscribeResponse
+	28, // 84: nexalware.agentos.v1.Engine.Speak:output_type -> nexalware.agentos.v1.SpeakResponse
+	53, // 85: nexalware.agentos.v1.Engine.RunAgent:output_type -> nexalware.agentos.v1.AgentEvent
+	34, // 86: nexalware.agentos.v1.Engine.ForgetThread:output_type -> nexalware.agentos.v1.ForgetThreadResponse
+	37, // 87: nexalware.agentos.v1.Engine.ListActions:output_type -> nexalware.agentos.v1.ListActionsResponse
+	35, // 88: nexalware.agentos.v1.Engine.GetAction:output_type -> nexalware.agentos.v1.Action
+	35, // 89: nexalware.agentos.v1.Engine.ResolveAction:output_type -> nexalware.agentos.v1.Action
+	63, // 90: nexalware.agentos.v1.Engine.InspectMcpServer:output_type -> nexalware.agentos.v1.InspectMcpServerResponse
+	65, // 91: nexalware.agentos.v1.Engine.CallMcpTool:output_type -> nexalware.agentos.v1.CallMcpToolResponse
+	78, // [78:92] is the sub-list for method output_type
+	64, // [64:78] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_nexalware_agentos_v1_engine_proto_init() }
@@ -5758,7 +6244,7 @@ func file_nexalware_agentos_v1_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexalware_agentos_v1_engine_proto_rawDesc), len(file_nexalware_agentos_v1_engine_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   57,
+			NumMessages:   64,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

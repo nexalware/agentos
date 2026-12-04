@@ -42,6 +42,14 @@ service Engine {
 
   // ResolveAction records the real outcome of an action whose result never reached the engine.
   rpc ResolveAction(ResolveActionRequest) returns (Action);
+
+  // InspectMcpServer connects to an MCP server, lists its tools and explains what is wrong, with
+  // no agent and no model.
+  rpc InspectMcpServer(InspectMcpServerRequest) returns (InspectMcpServerResponse);
+
+  // CallMcpTool calls one tool of an MCP server from the developer's own code, with no agent and
+  // no model.
+  rpc CallMcpTool(CallMcpToolRequest) returns (CallMcpToolResponse);
 }
 
 // HelloRequest identifies the SDK.
@@ -832,4 +840,80 @@ message RunCompleted {
   bool cost_known = 8;
   repeated HelperSummary helpers = 9;
   bool incomplete = 10;
+}
+
+// McpTarget is an MCP server as one program uses it: its settings, folder and account.
+//
+// Fields:
+//   name: The server's name, as in ToolSpec.name.
+//   server: Its settings.
+//   folder: The folder a program starts in; empty means the engine's folder.
+//   user: Whose account, for servers where each user has their own.
+//   user_secrets: That user's secrets, kept only in memory for this call.
+message McpTarget {
+  string name = 1;
+  McpServer server = 2;
+  string folder = 3;
+  string user = 4;
+  map<string, string> user_secrets = 5;
+}
+
+// InspectMcpServerRequest names the server to inspect.
+message InspectMcpServerRequest {
+  McpTarget target = 1;
+}
+
+// McpTool is one tool an MCP server offers.
+//
+// Fields:
+//   name: The server's own name for it, as the tool lists use it.
+//   model_name: The name the model sees, <server>__<tool>; empty when it is not offered.
+//   description: What the server says it does.
+//   parameters_json: Its JSON Schema.
+//   offered: The agent gets it, after use_only_these_tools and never_use_these_tools.
+//   asks_first: It asks before every call; false for run_without_asking.
+message McpTool {
+  string name = 1;
+  string model_name = 2;
+  string description = 3;
+  string parameters_json = 4;
+  bool offered = 5;
+  bool asks_first = 6;
+}
+
+// InspectMcpServerResponse is what the server offers and what is wrong.
+//
+// Fields:
+//   tools: Every tool the server offers, in its order; empty when it could not be reached.
+//   problems: What stops an agent from using it, each in plain words with steps to fix it.
+message InspectMcpServerResponse {
+  repeated McpTool tools = 1;
+  repeated string problems = 2;
+}
+
+// CallMcpToolRequest is one call of one tool.
+//
+// Fields:
+//   tool: The server's own name for the tool.
+//   arguments_json: Its arguments as a JSON object; empty means none.
+message CallMcpToolRequest {
+  McpTarget target = 1;
+  string tool = 2;
+  string arguments_json = 3;
+}
+
+// CallMcpToolResponse is what the tool returned.
+//
+// Fields:
+//   text: Its text, joined; at most 100,000 characters.
+//   structured_json: Its structured result, when it gave one.
+//   images: Its pictures.
+//   also: Other parts, each described in one line.
+//   failed: The server says the call failed; text says why.
+message CallMcpToolResponse {
+  string text = 1;
+  string structured_json = 2;
+  repeated Image images = 3;
+  repeated string also = 4;
+  bool failed = 5;
 }

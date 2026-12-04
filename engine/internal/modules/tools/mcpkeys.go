@@ -93,6 +93,13 @@ func (m MCPServer) check() error {
 	return nil
 }
 
+// offers reports whether the agent gets the server's tool, after use_only_these_tools and
+// never_use_these_tools.
+func (m MCPServer) offers(tool string) bool {
+	return (len(m.UseOnlyTheseTools) == 0 || slices.Contains(m.UseOnlyTheseTools, tool)) &&
+		!slices.Contains(m.NeverUseTheseTools, tool)
+}
+
 // callTime is how long one call may take.
 func (m MCPServer) callTime() time.Duration {
 	if m.SecondsPerCall == 0 {

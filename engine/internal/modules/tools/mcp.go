@@ -368,8 +368,7 @@ func (m *Module) mcpTools(server MCPServer, conn *mcpConn, listed []mcp.Tool) ([
 	taken := map[string]bool{}
 	var out []Tool
 	for _, t := range listed {
-		if (len(server.UseOnlyTheseTools) > 0 && !slices.Contains(server.UseOnlyTheseTools, t.Name)) ||
-			slices.Contains(server.NeverUseTheseTools, t.Name) {
+		if !server.offers(t.Name) {
 			continue
 		}
 		free := slices.Contains(server.RunWithoutAsking, t.Name)
@@ -420,25 +419,35 @@ func modelToolName(server, tool string, taken map[string]bool) string {
 // mcpRun calls one of a server's tools, reopening the connection if the server stopped.
 func mcpRun(server MCPServer, conn *mcpConn, tool string) func(ctx context.Context, arguments json.RawMessage) (string, error) {
 	return func(ctx context.Context, arguments json.RawMessage) (string, error) {
-		conn.busy.Add(1)
-		defer conn.busy.Add(-1)
-		conn.touch()
-		client, err := conn.live(ctx)
+		got, err := callMCP(ctx, server, conn, tool, arguments)
 		if err != nil {
 			return "", err
 		}
-		limit := server.callTime()
-		callCtx, cancel := context.WithTimeout(ctx, limit)
-		defer cancel()
-		got, err := client.CallTool(callCtx, tool, arguments)
-		switch {
-		case err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
-			return "", fmt.Errorf("the %s server took longer than %d seconds, so the call was stopped", server.Name, int(limit.Seconds()))
-		case err != nil:
-			return "", fmt.Errorf("the %s server could not run %s: %w", server.Name, tool, err)
-		}
 		return mcpResult(ctx, server.Name, got)
 	}
+}
+
+// callMCP calls one of a server's tools within the server's time limit, reopening the connection
+// if the server stopped.
+func callMCP(ctx context.Context, server MCPServer, conn *mcpConn, tool string, arguments json.RawMessage) (mcp.Result, error) {
+	conn.busy.Add(1)
+	defer conn.busy.Add(-1)
+	conn.touch()
+	client, err := conn.live(ctx)
+	if err != nil {
+		return mcp.Result{}, err
+	}
+	limit := server.callTime()
+	callCtx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	got, err := client.CallTool(callCtx, tool, arguments)
+	switch {
+	case err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+		return mcp.Result{}, fmt.Errorf("the %s server took longer than %d seconds, so the call was stopped", server.Name, int(limit.Seconds()))
+	case err != nil:
+		return mcp.Result{}, fmt.Errorf("the %s server could not run %s: %w", server.Name, tool, err)
+	}
+	return got, nil
 }
 
 // mcpResult turns a server's result into the tool's answer for the model: text and structured

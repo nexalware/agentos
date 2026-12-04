@@ -363,11 +363,58 @@ The person running the engine has the last word over every agent in `nexalware.t
 
 ```toml
 [tools.permissions]
-never = ["commands"]                   # any of: files, network, screen, clipboard, commands, money, messages
+never = ["commands"]                   # any of: files, network, screen, clipboard, commands, money, messages, mcp
 agents_can_only_use = ["~/projects"]   # agents can never work outside these folders, even if someone says yes
 ```
 
 When both the program (`can_only_use`) and the owner (`agents_can_only_use`) name folders, agents may use only folders both allow.
+
+#### MCP servers
+
+An MCP server is a program, or a server on the internet, that offers tools made by someone else, such as GitHub's or Slack's. Any of them works with one line:
+
+```python
+from nexalware_agentos import MCP, Agent, ask_in_terminal
+
+notes = MCP("notes", start_command="npx @modelcontextprotocol/server-filesystem ~/notes")
+github = MCP(
+    "github",
+    url="https://api.githubcopilot.com/mcp/",
+    headers={"Authorization": "Bearer {GITHUB_TOKEN}"},   # GITHUB_TOKEN is read from .env
+    run_without_asking=["get_me", "list_commits"],
+    never_use_these_tools=["delete_file"],
+)
+
+agent = Agent(tools=[notes, github], approver=ask_in_terminal)
+agent.run("Which of my notes mention the release? Then list this week's commits.")
+```
+
+| Setting | What it does |
+|---|---|
+| `start_command="..."` | A program on this computer, as you would type it in a terminal. It starts in the agent's starting folder |
+| `url="https://..."` | A server on the internet |
+| `secrets={"SERVER_NAME": "NAME_IN_ENV"}` | Keys for a program: each is read from `.env` and given to the program alone. Any number |
+| `headers={"Authorization": "Bearer {NAME_IN_ENV}"}` | Keys for a server on the internet: `{NAME}` is filled in from `.env` |
+| `use_only_these_tools=[...]` | The agent gets only these tools |
+| `never_use_these_tools=[...]` | The agent never gets these; the model does not even see them |
+| `run_without_asking=[...]` | These run without asking. **Every other tool asks first** |
+| `each_user_has_own_account=True` | Each user of your app uses their own account: pass their keys with `agent.run(..., user_secrets={"GITHUB_TOKEN": token})`. They stay in memory for that run only |
+| `download_if_missing=True` | Let `npx`, `uvx` and `docker` download what the command needs. Off by default: nothing downloads unless you allow it |
+| `seconds_per_call=120` | How long one call may take; 60 by default |
+
+The model sees each tool as `<server>__<tool>`, e.g. `github__list_commits`. Before giving a server to an agent you can look at it from your own code, with no agent and no AI cost:
+
+```python
+print(notes.check())                    # [] when ready; else each problem with steps to fix it
+for tool in notes.tools():              # every tool, whether the agent gets it and whether it asks
+    print(tool.name, tool.offered, tool.asks_first, tool.description)
+print(notes.call("list_allowed_directories").text)   # call one tool yourself
+github.for_user("ada", {"GITHUB_TOKEN": token}).call("get_me")   # with one user's account
+```
+
+`MCP.load("mcp.json")` reads the `mcp.json` file that Claude Desktop, Cursor and VS Code use, so a server's README snippet works as it is: `Agent(tools=[*MCP.load()])`. Keys typed into that file are never used; they are read from `.env` by name.
+
+Nothing is downloaded by itself: `npx` runs with `--no`, `uvx` offline and `docker` without pulling. When the program or its package is missing, `check()` and the agent explain how to install it, step by step. Programs get only the variables they need and their own keys, never your other keys. To start the agent somewhere else than your program's folder, e.g. a project it works on, use `Agent(start_in_folder="~/projects/site")`.
 
 ### Usage labels
 

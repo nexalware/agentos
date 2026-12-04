@@ -253,13 +253,7 @@ func parseMCP(ctx context.Context, t *agentosv1.ToolSpec, box *tools.Module, ses
 	case len(t.GetEffects()) > 0 || t.GetLimits() != nil || t.GetParametersJson() != "":
 		return nil, fmt.Errorf("MCP server %q: effects, limits and parameters come from the server and cannot be set", t.GetName())
 	}
-	made, err := box.BuildMCP(ctx, tools.MCPServer{
-		Name: t.GetName(), StartCommand: m.GetStartCommand(), URL: m.GetUrl(), Secrets: m.GetSecrets(), Headers: m.GetHeaders(),
-		UseOnlyTheseTools: m.GetUseOnlyTheseTools(), NeverUseTheseTools: m.GetNeverUseTheseTools(),
-		RunWithoutAsking: m.GetRunWithoutAsking(), EachUserHasOwnAccount: m.GetEachUserHasOwnAccount(),
-		DownloadIfMissing: m.GetDownloadIfMissing(), SecondsPerCall: m.GetSecondsPerCall(),
-		SignInAppID: m.GetSignInAppId(), SignInAppSecret: m.GetSignInAppSecret(),
-	}, session)
+	made, err := box.BuildMCP(ctx, tools.MCPServerFrom(t.GetName(), m), session)
 	if err != nil {
 		return nil, err
 	}

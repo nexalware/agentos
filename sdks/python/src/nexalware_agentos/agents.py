@@ -14,9 +14,10 @@ import re
 import sys
 import threading
 import warnings
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from types import TracebackType
 from typing import Any, Generic, Literal, TypeVar, get_type_hints, overload
 
@@ -24,6 +25,7 @@ from nexalware_agentos import actions as _actions
 from nexalware_agentos._engine import Engine, StreamCall, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
 from nexalware_agentos._schema import ToolDefinitionError, convert, describe, parameters
+from nexalware_agentos.mcp import MCP
 from nexalware_agentos.models import ImageInput, Labels, Message, Usage, _labels, _message, _usage
 from nexalware_agentos.toolbox import BuiltinTool
 
@@ -604,8 +606,10 @@ class Agent:
             using tools and splitting big tasks among helpers.
         instructions: How the agent should behave, e.g. its role and tone.
         tools: Functions it may call, plain or made with :func:`tool`, other agents from
-            :meth:`as_tool`, and built-in tools from :mod:`nexalware_agentos.toolbox`, such as
-            ``toolbox.files("~/notes")``.
+            :meth:`as_tool`, built-in tools from :mod:`nexalware_agentos.toolbox`, such as
+            ``toolbox.computer``, and MCP servers made with :class:`MCP`.
+        start_in_folder: The folder the agent starts in, and MCP programs run in; the folder
+            your program runs in by default. It must exist.
         name: Names the agent in logs and usage records.
         helpers: How many helpers the agent may run at once for big tasks, at most 16;
             0 turns them off and hides the advice about models that cannot lead them.
@@ -636,7 +640,8 @@ class Agent:
         model: str | None = None,
         *,
         instructions: str = "",
-        tools: Sequence[Callable[..., Any] | Tool | AgentTool | BuiltinTool] = (),
+        tools: Sequence[Callable[..., Any] | Tool | AgentTool | BuiltinTool | MCP] = (),
+        start_in_folder: str | os.PathLike[str] | None = None,
         name: str = "agent",
         helpers: int = 4,
         max_steps: int | None = None,
@@ -674,17 +679,26 @@ class Agent:
         self.tools: dict[str, Tool] = {}
         self.agents: dict[str, AgentTool] = {}
         self.builtins: dict[str, BuiltinTool] = {}
+        self.mcp: dict[str, MCP] = {}
+        self.start_in_folder = _folder(start_in_folder)
         self._team: dict[str, Agent] = {name: self}
         self._depth = 1
         self._warned_approver = False
         for t in tools:
+            if isinstance(t, MCP):
+                if t.name in self.mcp or t.name in self.tools or t.name in self.agents:
+                    raise ToolDefinitionError(
+                        f"two tools or MCP servers are named {t.name!r}; give each its own name"
+                    )
+                self.mcp[t.name] = t
+                continue
             if isinstance(t, BuiltinTool):
                 if t.name in self.builtins:
                     raise ToolDefinitionError(f"the built-in tool {t.name!r} is added twice")
                 self.builtins[t.name] = t
                 continue
             made = t if isinstance(t, (Tool, AgentTool)) else tool(t)
-            if made.name in self.tools or made.name in self.agents:
+            if made.name in self.tools or made.name in self.agents or made.name in self.mcp:
                 raise ToolDefinitionError(
                     f"two tools are named {made.name!r}; pass name=... to one"
                 )
@@ -761,6 +775,7 @@ class Agent:
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
         thread: str | None = None,
+        user_secrets: Mapping[str, str] | None = None,
         on_text: Callable[[str], object] | None = None,
     ) -> AgentReply:
         """Run the agent on one message and wait for its answer.
@@ -771,12 +786,17 @@ class Agent:
             labels: Who and what the run is for, e.g. ``Labels(user=..., thread=...)``.
             thread: The conversation's id, short for ``labels=Labels(thread=...)``; with
                 ``memory=True`` the agent remembers what was said in it.
+            user_secrets: The user's own keys for MCP servers, e.g.
+                ``{"GITHUB_TOKEN": token}``, by the names in their ``secrets`` and ``headers``.
+                They are kept only in memory, for this run.
             on_text: Called with the agent's words as they are written, e.g. to send them on.
 
         Raises:
             NexalwareError: The run failed; ``code`` says why, e.g. ``limit_exceeded``.
         """
-        with self.stream(message, images=images, labels=labels, thread=thread) as run:
+        with self.stream(
+            message, images=images, labels=labels, thread=thread, user_secrets=user_secrets
+        ) as run:
             for text in run:
                 if on_text is not None:
                     on_text(text)
@@ -795,6 +815,7 @@ class Agent:
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
         thread: str | None = None,
+        user_secrets: Mapping[str, str] | None = None,
         events: Literal[False] = False,
     ) -> AgentRun[str]: ...
 
@@ -806,6 +827,7 @@ class Agent:
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
         thread: str | None = None,
+        user_secrets: Mapping[str, str] | None = None,
         events: Literal[True],
     ) -> AgentRun[AgentEvent]: ...
 
@@ -816,6 +838,7 @@ class Agent:
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
         thread: str | None = None,
+        user_secrets: Mapping[str, str] | None = None,
         events: bool = False,
     ) -> AgentRun[str] | AgentRun[AgentEvent]:
         """Start the agent and return the run: iterate it for the agent's words as they come.
@@ -827,9 +850,12 @@ class Agent:
             images: Images sent with the message.
             labels: Who and what the run is for.
             thread: The conversation's id; see :meth:`run`.
+            user_secrets: The user's own keys for MCP servers; see :meth:`run`.
             events: Yield :class:`AgentEvent` objects (progress, tool calls) instead of text.
         """
-        return self._start(message, images, _with_thread(labels, thread), events, None)
+        return self._start(
+            message, images, _with_thread(labels, thread), events, None, user_secrets
+        )
 
     async def arun(
         self,
@@ -838,10 +864,13 @@ class Agent:
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
         thread: str | None = None,
+        user_secrets: Mapping[str, str] | None = None,
         on_text: Callable[[str], object] | None = None,
     ) -> AgentReply:
         """Like :meth:`run`, for ``async`` programs; ``async`` tools run on the caller's loop."""
-        run = self.astream(message, images=images, labels=labels, thread=thread)
+        run = self.astream(
+            message, images=images, labels=labels, thread=thread, user_secrets=user_secrets
+        )
         async for text in run:
             if on_text is not None:
                 outcome = on_text(text)
@@ -856,11 +885,13 @@ class Agent:
         images: Sequence[ImageInput] = (),
         labels: Labels | None = None,
         thread: str | None = None,
+        user_secrets: Mapping[str, str] | None = None,
     ) -> AsyncAgentRun:
         """Like :meth:`stream`, for ``async`` programs: ``async for text in agent.astream(...)``."""
         loop = asyncio.get_running_loop()
         return AsyncAgentRun(
-            self._start(message, images, _with_thread(labels, thread), False, loop), loop
+            self._start(message, images, _with_thread(labels, thread), False, loop, user_secrets),
+            loop,
         )
 
     def _start(
@@ -870,12 +901,18 @@ class Agent:
         labels: Labels | None,
         want_events: bool,
         loop: asyncio.AbstractEventLoop | None,
+        user_secrets: Mapping[str, str] | None = None,
     ) -> AgentRun[Any]:
         """Open the run's stream and send its start."""
         user = message if isinstance(message, Message) else Message("user", message, images)
         if user.role != "user":
             raise ValueError("the message must come from the user")
-        start = pb.StartRun(agent=self._spec(), input=_message(user), folder=os.getcwd())
+        start = pb.StartRun(
+            agent=self._spec(),
+            input=_message(user),
+            folder=self.start_in_folder or os.getcwd(),
+            user_secrets=dict(user_secrets or {}),
+        )
         if labels is not None:
             start.labels.CopyFrom(_labels(labels))
         outbox: queue.Queue[pb.AgentClientMessage | None] = queue.Queue()
@@ -963,6 +1000,8 @@ class Agent:
                     builtin=pb.BuiltinTool(name=b.name, settings_json=json.dumps(dict(b.settings))),
                 )
             )
+        for server in self.mcp.values():
+            spec.tools.append(pb.ToolSpec(name=server.name, mcp=server._spec()))
         for member in self.agents.values():
             spec.tools.append(
                 pb.ToolSpec(
@@ -1337,6 +1376,18 @@ class AsyncAgentRun:
     def text(self) -> str:
         """Everything the agent has written so far."""
         return self._run.text
+
+
+def _folder(folder: str | os.PathLike[str] | None) -> str:
+    """Return the starting folder as a full path, or empty for the program's own folder."""
+    if folder is None:
+        return ""
+    path = Path(folder).expanduser().resolve()
+    if not path.is_dir():
+        raise ValueError(
+            f"start_in_folder: {path} is not a folder on this computer; create it or name another"
+        )
+    return str(path)
 
 
 def _with_thread(labels: Labels | None, thread: str | None) -> Labels | None:

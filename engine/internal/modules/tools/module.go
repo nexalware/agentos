@@ -190,9 +190,6 @@ func (m *Module) Policy() Policy {
 	return *m.policy.Load()
 }
 
-// Register serves nothing: agents use the toolbox through the agents module.
-func (m *Module) Register(*kernel.Registrar) {}
-
 // Health is always ready.
 func (m *Module) Health() kernel.Health {
 	return kernel.Health{State: kernel.Ready}
