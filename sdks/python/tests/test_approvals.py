@@ -385,7 +385,19 @@ def test_the_terminal_approver_offers_always_only_in_full(
     monkeypatch.setattr("builtins.input", lambda _: "always")
     decision = ask_in_terminal(request)
     assert decision.approved and decision.always and not decision.for_run
-    assert "approvals list" in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "approvals list" in shown
+    assert (
+        "\u2713 Allowed always, for this agent on this computer. The agent is carrying on." in shown
+    )
+    for typed, said in [
+        ("a", "\u2713 Allowed for the rest of this task. The agent is carrying on."),
+        ("n", "\u2717 Declined. The agent is told and carries on without it."),
+        ("x", "\u2717 Declined every write_file call for the rest of this task."),
+    ]:
+        monkeypatch.setattr("builtins.input", lambda _, typed=typed: typed)
+        ask_in_terminal(request)
+        assert said in capsys.readouterr().out
     monkeypatch.setattr("builtins.input", lambda _: "always")
     closed = ask_in_terminal(dataclasses.replace(request, can_approve_always=False))
     assert not closed.approved

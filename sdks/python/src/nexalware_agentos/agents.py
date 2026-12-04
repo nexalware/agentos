@@ -513,12 +513,45 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
             if interactive:
                 print(text, flush=True)
     if answer in ("y", "yes"):
-        return Approval(True, approver="terminal", confirm_repeat=request.repeat)
-    if answer == "a" and request.can_approve_for_run:
-        return Approval(True, for_run=True, approver="terminal")
-    if answer == "always" and request.can_approve_always:
-        return Approval(True, always=True, approver="terminal")
-    return Approval(False, for_run=answer == "x", reason="the person said no", approver="terminal")
+        decision = Approval(True, approver="terminal", confirm_repeat=request.repeat)
+    elif answer == "a" and request.can_approve_for_run:
+        decision = Approval(True, for_run=True, approver="terminal")
+    elif answer == "always" and request.can_approve_always:
+        decision = Approval(True, always=True, approver="terminal")
+    else:
+        decision = Approval(
+            False, for_run=answer == "x", reason="the person said no", approver="terminal"
+        )
+    with _terminal_lock:
+        print(_said(decision, request, style), flush=True)
+    return decision
+
+
+def _said(decision: Approval, request: ApprovalRequest, style: _ask.Style) -> str:
+    """Tell the person what their answer does next, so they know the agent heard it.
+
+    Args:
+        decision: The person's answer.
+        request: The call it answers.
+        style: Colour codes to use.
+
+    Returns:
+        One line: what was allowed or declined, and that the agent carries on.
+    """
+    if decision.approved:
+        if decision.always:
+            scope = " always, for this agent on this computer"
+        elif decision.for_run:
+            scope = " for the rest of this task"
+        else:
+            scope = ""
+        return style.paint("1;32", "\u2713 Allowed") + scope + ". The agent is carrying on."
+    scope = f" every {request.tool} call for the rest of this task" if decision.for_run else ""
+    return (
+        style.paint("1;31", "\u2717 Declined")
+        + scope
+        + ". The agent is told and carries on without it."
+    )
 
 
 @dataclass(frozen=True, slots=True)

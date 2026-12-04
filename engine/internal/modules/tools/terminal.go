@@ -487,7 +487,7 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 		return "", fmt.Errorf("the command could not start: %v", err)
 	}
 	asked := append(questions(c.Command), t.s.privateIn(c.Command)...)
-	stopWatching := watchQuestions(ctx, asked)
+	stopWatching := sync.OnceValue(watchQuestions(ctx, asked))
 	defer stopWatching()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -510,8 +510,11 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	if ended != "" {
 		answer["stopped"] = ended
 	}
-	if note := t.s.osRefused(ctx, asked, out.String()); note != "" {
-		answer["note"] = note
+	told := stopWatching()
+	refused := t.s.osRefused(ctx, asked, out.String())
+	answered(ctx, told, refused)
+	if refused != "" {
+		answer["note"] = refused
 	} else if note := removeCreated(absent); note != "" {
 		answer["note"] = note
 	} else if note := t.hint(out.String(), c); note != "" {

@@ -163,6 +163,7 @@ class Screen:
     Fields:
         console: Where everything is drawn.
         lock: Held while anything is printed, shared with :func:`ask_in_terminal`.
+        working: The agent is answering, so the spinner comes back after a question.
     """
 
     def __init__(self, console: Console, lock: threading.Lock) -> None:
@@ -177,6 +178,7 @@ class Screen:
         self._status: Status | None = None
         self._asking = 0
         self._state = threading.Lock()
+        self.working = False
 
     def busy(self, words: str) -> None:
         """Show a spinner with what the agent is doing, unless a question is on screen."""
@@ -203,11 +205,16 @@ class Screen:
             self.console.print(*things, **options)  # type: ignore[arg-type]
 
     def asking(self, start: bool) -> None:
-        """Note that a question starts or ends, stopping the spinner while it is on screen."""
+        """Note that a question starts or ends, pausing the spinner while it is on screen.
+
+        The spinner comes back when the question ends while the agent is still working.
+        """
         with self._state:
             self._asking += 1 if start else -1
         if start:
             self.quiet()
+        elif self.working:
+            self.busy("Carrying on")
 
     def approver(self, inner: Approver) -> Approver:
         """Wrap an approver so its question is never drawn over by the spinner."""
@@ -396,6 +403,7 @@ class Conversation:
         )
         written = ""
         self._named = False
+        self.screen.working = True
         self.screen.busy("Thinking")
         try:
             with run:
@@ -438,6 +446,7 @@ class Conversation:
                 return
             self._failed(error)
         finally:
+            self.screen.working = False
             self.screen.quiet()
 
     def _name(self) -> None:

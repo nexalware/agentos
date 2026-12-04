@@ -131,8 +131,10 @@ func (d *desktop) screenshot(ctx context.Context, _ json.RawMessage) (string, er
 	file := filepath.Join(dir, "screen.png")
 	stop := watchQuestions(ctx, asked)
 	output, err := capture(ctx, file)
-	stop()
-	if note := d.s.osRefused(ctx, asked, output); note != "" {
+	told := stop()
+	note := d.s.osRefused(ctx, asked, output)
+	answered(ctx, told, note)
+	if note != "" {
 		return "", errors.New(note)
 	}
 	if err != nil {
