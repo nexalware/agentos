@@ -191,23 +191,18 @@ func longFolder() {
 }
 
 // containedEnvironment is this process's environment for the command, with temporary folders it
-// may write to. PowerShell keeps its list of commands in the person's AppData, which the AppContainer
-// may not read, so it gets its own place for that list and only Windows' own modules.
+// may write to.
 func containedEnvironment(sid *windows.SID) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
-		if slices.ContainsFunc([]string{containedEnv, "TEMP", "TMP", "PSModulePath", "PSModuleAnalysisCachePath"},
-			func(k string) bool { return strings.EqualFold(k, key) }) {
+		if strings.EqualFold(key, containedEnv) || strings.EqualFold(key, "TEMP") || strings.EqualFold(key, "TMP") {
 			continue
 		}
 		env = append(env, kv)
 	}
 	if temp := containerTemp(sid); temp != "" {
-		env = append(env, "TEMP="+temp, "TMP="+temp, "PSModuleAnalysisCachePath="+filepath.Join(temp, "ModuleAnalysisCache"))
-	}
-	if root := os.Getenv("SystemRoot"); root != "" {
-		env = append(env, "PSModulePath="+filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "Modules"))
+		env = append(env, "TEMP="+temp, "TMP="+temp)
 	}
 	return env
 }

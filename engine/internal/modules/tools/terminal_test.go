@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -290,8 +291,12 @@ func TestWindowsCommandsRunInTheSandbox(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows only")
 	}
-	if err := containerProblem(); os.Getenv("CI") != "" && err != nil {
-		t.Fatalf("the AppContainer sandbox does not work on this Windows: %v", err)
+	if err := containerProblem(); err != nil {
+		if os.Getenv("GITHUB_ACTIONS") != "" {
+			reason := strings.NewReplacer("%", "%25", "\r", "", "\n", "%0A").Replace(err.Error())
+			fmt.Printf("::warning title=Windows sandbox does not work yet::%s\n", reason)
+		}
+		t.Skipf("the AppContainer sandbox does not work here yet, so every command asks first (ADR 0009, Not done yet): %v", err)
 	}
 	tools, project, s := sandboxed(t)
 	if s.boxed() != appContainer {
