@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -50,6 +49,7 @@ var builders = map[string]builder{
 	"read_site":          buildReadSite,
 	"clock":              buildClock,
 	"screenshot":         buildDesktop("screenshot"),
+	"record_screen":      buildDesktop("record_screen"),
 	"clipboard":          buildDesktop("clipboard"),
 	"open":               buildDesktop("open"),
 	"notify":             buildDesktop("notify"),
@@ -57,10 +57,23 @@ var builders = map[string]builder{
 }
 
 // computerParts are the parts of toolbox.computer, by the name leave_out uses.
-var computerParts = []string{"terminal", "files", "screenshot", "clipboard", "open", "notify", "web_fetch", "web_search", "read_site", "clock"}
+var computerParts = []string{"terminal", "files", "screenshot", "record_screen", "clipboard", "open", "notify", "mouse_and_keyboard",
+	"web_fetch", "web_search", "read_site", "clock"}
+
+// computerPart is the part of toolbox.computer a desktop tool belongs to.
+func computerPart(tool string) string {
+	switch tool {
+	case "read_clipboard", "write_clipboard":
+		return "clipboard"
+	case "click", "type_text", "press_keys":
+		return "mouse_and_keyboard"
+	}
+	return tool
+}
 
 // buildComputer makes everything an agent needs to use this computer: commands, files, the screen,
-// clipboard, apps and notifications, the web and the clock, without the parts in leave_out.
+// recordings, clipboard, apps, notifications, mouse and keyboard, the web and the clock, without the
+// parts in leave_out.
 func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error) {
 	var all map[string]json.RawMessage
 	if err := json.Unmarshal(settings, &all); err != nil {
@@ -91,12 +104,8 @@ func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool,
 		if kept("files") {
 			out = append(out, fileTools(s)...)
 		}
-		for _, t := range desktopTools(s) {
-			part := t.Name
-			if strings.HasSuffix(part, "_clipboard") {
-				part = "clipboard"
-			}
-			if kept(part) {
+		for _, t := range append(desktopTools(s), mouseTools(s)...) {
+			if kept(computerPart(t.Name)) {
 				out = append(out, t)
 			}
 		}

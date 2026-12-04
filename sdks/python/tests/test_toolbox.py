@@ -12,6 +12,7 @@ from nexalware_agentos import (
     Engine,
     Notice,
     ToolDefinitionError,
+    tell_in_terminal,
     toolbox,
 )
 
@@ -148,8 +149,9 @@ def test_the_person_is_told_wherever_they_are(engine: Engine, project: Path) -> 
     agent = Agent(MODEL, tools=[toolbox.terminal], notifier=told.append, engine=engine)
     waits = "osascript() { sleep 4; }; osascript -e 'tell application \"Safari\" to activate'"
     agent.run(calls(("run_command", {"command": waits})))
-    assert len(told) == 1 and told[0].kind == "system_asking"
-    assert "control Safari" in told[0].message and told[0].tool == "run_command"
+    assert [n.kind for n in told] == ["command_ran", "system_asking"]
+    assert told[0].message == waits
+    assert "control Safari" in told[1].message and told[1].tool == "run_command"
 
 
 def test_the_computer_can_leave_out_parts(engine: Engine, project: Path) -> None:
@@ -167,6 +169,40 @@ def test_the_computer_can_leave_out_parts(engine: Engine, project: Path) -> None
 
 
 def test_the_web_and_mouse_tools_are_in_the_toolbox(engine: Engine) -> None:
-    tools = [toolbox.web_search, toolbox.read_site, toolbox.web_fetch, toolbox.mouse_and_keyboard]
-    assert [t.name for t in tools] == ["web_search", "read_site", "web_fetch", "mouse_and_keyboard"]
+    tools = [
+        toolbox.web_search,
+        toolbox.read_site,
+        toolbox.web_fetch,
+        toolbox.mouse_and_keyboard,
+        toolbox.record_screen,
+    ]
+    assert [t.name for t in tools] == [
+        "web_search",
+        "read_site",
+        "web_fetch",
+        "mouse_and_keyboard",
+        "record_screen",
+    ]
     Agent(MODEL, tools=[*tools, toolbox.screenshot], engine=engine)
+
+
+def test_the_person_sees_each_change(
+    engine: Engine, project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    told: list[Notice] = []
+    agent = Agent(MODEL, tools=[toolbox.files], notifier=told.append, engine=engine)
+    agent.run(
+        calls(
+            ("edit_file", {"path": "notes.md", "old_text": "rice", "new_text": "beans"}),
+            ("make_folder", {"path": "shop"}),
+        )
+    )
+    assert [n.kind for n in told] == ["file_changed", "file_changed"]
+    edit = told[0]
+    assert edit.message.startswith("Edited ") and edit.path.endswith("notes.md")
+    assert (edit.added, edit.removed) == (1, 1)
+    assert "- Buy rice." in edit.diff and "+ Buy beans." in edit.diff
+    assert told[1].message.startswith("Made ") and told[1].diff == ""
+    tell_in_terminal(edit)
+    shown = capsys.readouterr().err
+    assert "Edited" in shown and "(+1 -1)" in shown and "+ Buy beans." in shown

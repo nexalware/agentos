@@ -31,6 +31,7 @@ __all__ = [
     "notify",
     "open",
     "read_site",
+    "record_screen",
     "screenshot",
     "terminal",
     "web_fetch",
@@ -43,9 +44,11 @@ COMPUTER_PARTS = (
     "terminal",
     "files",
     "screenshot",
+    "record_screen",
     "clipboard",
     "open",
     "notify",
+    "mouse_and_keyboard",
     "web_fetch",
     "web_search",
     "read_site",
@@ -109,9 +112,9 @@ class AskingTool(BuiltinTool):
                 When the computer's owner also set ``agents_can_only_use`` in nexalware.toml,
                 the agent may only use folders both allow.
             leave_out: Only for ``toolbox.computer``: parts the agent does not get, e.g.
-                ``["clipboard", "screenshot"]``. Any of ``terminal``, ``files``, ``screenshot``,
-                ``clipboard``, ``open``, ``notify``, ``web_fetch``, ``web_search``, ``read_site``
-                and ``clock``.
+                ``["clipboard", "mouse_and_keyboard"]``. Any of ``terminal``, ``files``,
+                ``screenshot``, ``record_screen``, ``clipboard``, ``open``, ``notify``,
+                ``mouse_and_keyboard``, ``web_fetch``, ``web_search``, ``read_site`` and ``clock``.
 
         Returns:
             A copy with these settings, keeping any set before.
@@ -149,20 +152,25 @@ class AskingTool(BuiltinTool):
 
 
 computer = AskingTool("computer")
-"""Everything an agent needs to use this computer: the terminal, files, the screen, clipboard,
-apps and notifications, web search, web pages and the clock. Leave parts out with
-``toolbox.computer(leave_out=["clipboard"])``.
+"""Everything an agent needs to use this computer, in one line: the terminal, files,
+screenshots and screen recordings, the clipboard, apps, notifications, the mouse and keyboard,
+web search, web pages and the clock. Leave parts out with
+``toolbox.computer(leave_out=["clipboard", "mouse_and_keyboard"])``.
 
 The agent learns which computer it is on, then works like a person at a terminal: it runs
 programs, writes and runs scripts, changes code across many files, and installs what is missing.
-On macOS (and on Linux with bubblewrap installed) each command runs in a sandbox that keeps it
-inside its folders and off the internet until the person allows more; elsewhere each command asks
+Each file it makes, changes or deletes, and each command it runs, is shown to the person as it
+happens (see ``Agent(notifier=...)``). Each command runs in a sandbox that keeps it inside its
+folders and off the internet until the person allows more: macOS's own, bubblewrap on Linux (the
+agent offers to install it), and an AppContainer on Windows; where none works, each command asks
 first. After the agent has read the web, changes in the starting folder ask first too. Deleted
-files go to a trash folder in ``.nexalware/trash``.
+files go to a trash folder in ``.nexalware/trash``. When a program is missing, the agent asks
+the person and installs it, or gives them simple steps and checks once they say they are done.
 """
 
 terminal = AskingTool("terminal")
-"""The terminal alone: ``run_command``, and ``start_command`` for servers and long builds."""
+"""The terminal alone: ``run_command``, ``start_command`` for servers and long builds, and
+``install_program`` for the programs the tools need (it asks first)."""
 
 files = AskingTool("files")
 """The file tools alone, for agents that should not run commands: read, find, search, write,
@@ -193,15 +201,24 @@ It stays on the same site under the starting address and follows the site's robo
 mouse_and_keyboard = BuiltinTool("mouse_and_keyboard")
 """Click, type and press keys on this computer's screen; the person is asked first, every time.
 
-Not part of ``toolbox.computer``: add it on its own, with ``toolbox.screenshot`` so the model can
-see where to click. On macOS the app running the engine needs Accessibility permission; on Linux
-it needs ``xdotool`` on an X11 desktop.
+Part of ``toolbox.computer``. Used alone, add ``toolbox.screenshot`` too, so the model can see
+where to click. On macOS the app running the engine needs Accessibility permission (System
+Settings is opened for the person if it is off); on Linux it uses ``xdotool`` (X11) or ``wtype``
+and ``ydotool`` (Wayland), which the agent can install with the person's yes.
+"""
+
+record_screen = BuiltinTool("record_screen")
+"""Record a video of the screen for up to 5 minutes into a file; the person is asked first, every
+time. macOS records with its own tool; Windows and Linux use ``ffmpeg`` (or ``wf-recorder`` on
+Wayland), which the agent can install with the person's yes.
 """
 
 screenshot = BuiltinTool("screenshot")
 """A picture of the main screen, shown to the model; the person is asked first, every time.
 
-The agent's model must be able to see pictures; if it cannot, the agent is told so instead.
+The agent's model must be able to see pictures; if it cannot, the agent is told so instead. When
+the screen is locked or asleep, or macOS has not allowed screen recording, the person is told
+what to do (and System Settings is opened at the right place).
 """
 
 clipboard = BuiltinTool("clipboard")

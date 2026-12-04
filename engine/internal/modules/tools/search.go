@@ -116,9 +116,14 @@ func searxng(ctx context.Context, client *http.Client, address, query string) ([
 	req.Header.Set("User-Agent", fetchUserAgent)
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("there is no free web search on this computer yet. Tell the person they can either add a model that " +
-			"searches the web (an Anthropic key gives Claude's web search), or run: nexalware agentos searxng install " +
-			"(free and private, needs Docker)")
+		return nil, errors.New("there is no web search on this computer yet. Give the person these two choices, in these words, and " +
+			"ask them to tell you when they are done:\n" +
+			"Choice 1, use Claude's search (it costs about 1 US cent per search): 1. Go to https://console.anthropic.com and sign in. " +
+			"2. Open API Keys and click Create Key, then copy it. 3. Open the file named .env in your project folder. 4. Add a line: " +
+			"ANTHROPIC_API_KEY= followed by the key, and save the file.\n" +
+			"Choice 2, free and private search on this computer: 1. Install Docker Desktop from https://www.docker.com/products/docker-desktop " +
+			"(on Linux, Docker Engine). 2. Open Docker Desktop and wait until it says it is running. 3. Open a terminal in your project " +
+			"folder. 4. Type: nexalware agentos searxng install and press Enter. It downloads about 200 MB once.")
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusForbidden {

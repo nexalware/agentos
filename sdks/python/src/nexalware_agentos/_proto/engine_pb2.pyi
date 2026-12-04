@@ -56,6 +56,8 @@ class ProgressKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     PROGRESS_KIND_MESSAGE_RECEIVED: _ClassVar[ProgressKind]
     PROGRESS_KIND_MESSAGE_REFUSED: _ClassVar[ProgressKind]
     PROGRESS_KIND_SYSTEM_ASKING: _ClassVar[ProgressKind]
+    PROGRESS_KIND_FILE_CHANGED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_COMMAND_RAN: _ClassVar[ProgressKind]
 
 class HelperOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -98,6 +100,8 @@ PROGRESS_KIND_TOOL_FINISHED: ProgressKind
 PROGRESS_KIND_MESSAGE_RECEIVED: ProgressKind
 PROGRESS_KIND_MESSAGE_REFUSED: ProgressKind
 PROGRESS_KIND_SYSTEM_ASKING: ProgressKind
+PROGRESS_KIND_FILE_CHANGED: ProgressKind
+PROGRESS_KIND_COMMAND_RAN: ProgressKind
 HELPER_OUTCOME_UNSPECIFIED: HelperOutcome
 HELPER_OUTCOME_COMPLETED: HelperOutcome
 HELPER_OUTCOME_FAILED: HelperOutcome
@@ -708,20 +712,28 @@ class RunStarted(_message.Message):
     def __init__(self, run_id: _Optional[str] = ..., model: _Optional[str] = ..., helpers: _Optional[int] = ..., advice: _Optional[str] = ...) -> None: ...
 
 class Progress(_message.Message):
-    __slots__ = ("kind", "run_id", "parent_run_id", "task", "tool", "message")
+    __slots__ = ("kind", "run_id", "parent_run_id", "task", "tool", "message", "path", "diff", "added", "removed")
     KIND_FIELD_NUMBER: _ClassVar[int]
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_RUN_ID_FIELD_NUMBER: _ClassVar[int]
     TASK_FIELD_NUMBER: _ClassVar[int]
     TOOL_FIELD_NUMBER: _ClassVar[int]
     MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    DIFF_FIELD_NUMBER: _ClassVar[int]
+    ADDED_FIELD_NUMBER: _ClassVar[int]
+    REMOVED_FIELD_NUMBER: _ClassVar[int]
     kind: ProgressKind
     run_id: str
     parent_run_id: str
     task: str
     tool: str
     message: str
-    def __init__(self, kind: _Optional[_Union[ProgressKind, str]] = ..., run_id: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., task: _Optional[str] = ..., tool: _Optional[str] = ..., message: _Optional[str] = ...) -> None: ...
+    path: str
+    diff: str
+    added: int
+    removed: int
+    def __init__(self, kind: _Optional[_Union[ProgressKind, str]] = ..., run_id: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., task: _Optional[str] = ..., tool: _Optional[str] = ..., message: _Optional[str] = ..., path: _Optional[str] = ..., diff: _Optional[str] = ..., added: _Optional[int] = ..., removed: _Optional[int] = ...) -> None: ...
 
 class ToolCallRequested(_message.Message):
     __slots__ = ("call_id", "run_id", "tool", "arguments_json", "idempotency_key", "timeout_seconds", "action_id", "agent")

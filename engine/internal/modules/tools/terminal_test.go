@@ -48,7 +48,7 @@ func TestWhatACommandNeeds(t *testing.T) {
 	write(t, filepath.Join(project, "a.txt"), "a")
 	write(t, filepath.Join(videos, "v.txt"), "v")
 	s := sessionIn(t, project)
-	s.sandbox = seatbelt
+	s.box.Store(int32(seatbelt))
 	run := byName(terminalTools(s))["run_command"]
 
 	kindsOf := func(arguments string) []string {
@@ -80,7 +80,7 @@ func TestWhatACommandNeeds(t *testing.T) {
 			t.Errorf("%s: %v", arguments, err)
 		}
 	}
-	s.sandbox = noSandbox
+	s.box.Store(int32(noSandbox))
 	needs := needsOf(t, byName(terminalTools(s))["run_command"], `{"command":"git status"}`)
 	if len(needs) != 1 || needs[0].Kind != NeedCommand || needs[0].Place != "git" {
 		t.Errorf("without a sandbox every command asks: %+v", needs)
@@ -105,11 +105,14 @@ func sandboxed(t *testing.T) (map[string]Tool, string, *Session) {
 	project := filepath.Join(t.TempDir(), "project")
 	write(t, filepath.Join(project, "a.txt"), "a")
 	s := sessionIn(t, project)
-	s.sandbox = kind
+	s.box.Store(int32(kind))
 	return byName(terminalTools(s)), project, s
 }
 
 func TestCommandsRunInTheSandbox(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("written for a Unix shell; see TestWindowsCommandsRunInTheSandbox")
+	}
 	tools, project, s := sandboxed(t)
 	run := tools["run_command"]
 	outside := filepath.Join(filepath.Dir(project), "outside")
@@ -142,7 +145,7 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 		}
 		note, _ := out["note"].(string)
 		blocked := out["exit_code"] != 0.0 && strings.Contains(note, "sandbox")
-		removed := s.sandbox == bubblewrap && strings.Contains(note, "were removed")
+		removed := s.boxed() == bubblewrap && strings.Contains(note, "were removed")
 		if !blocked && !removed {
 			t.Errorf("%s = %v", command, out)
 		}
@@ -157,7 +160,7 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 	}
 	for _, command := range []string{"cat .env", "cat .nexalware/agentos.db"} {
 		out, _ := call(t, run, args(map[string]any{"command": command}))
-		if (s.sandbox == seatbelt && out["exit_code"] == 0.0) || strings.Contains(out["output"].(string), "sk-secret") ||
+		if (s.boxed() == seatbelt && out["exit_code"] == 0.0) || strings.Contains(out["output"].(string), "sk-secret") ||
 			strings.TrimSpace(out["output"].(string)) == "db" {
 			t.Errorf("%s = %v", command, out)
 		}
@@ -173,7 +176,7 @@ func TestCommandsRunInTheSandbox(t *testing.T) {
 	if _, err := call(t, run, `{"command":"rm a.txt"}`); err == nil {
 		t.Error("a delete ran without asking")
 	}
-	if s.sandbox != seatbelt {
+	if s.boxed() != seatbelt {
 		if out, _ := call(t, run, `{"command":"curl -sS -m 5 https://example.com || echo offline"}`); !strings.Contains(out["output"].(string), "offline") &&
 			!strings.Contains(out["output"].(string), "not found") {
 			t.Errorf("a command reached the internet: %v", out)
@@ -267,5 +270,53 @@ func TestOutputIsKeptWithinLimits(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && shellOf()[1] != "-c" {
 		t.Errorf("shell = %v", shellOf())
+	}
+}
+
+func TestWindowsCommandsRunInTheSandbox(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	if os.Getenv("CI") != "" && !containerWorks() {
+		t.Fatal("the AppContainer sandbox does not work on this Windows")
+	}
+	tools, project, s := sandboxed(t)
+	if s.boxed() != appContainer {
+		t.Fatalf("the sandbox here is %d", s.boxed())
+	}
+	run := tools["run_command"]
+	outside := filepath.Join(filepath.Dir(project), "outside")
+	_ = os.MkdirAll(outside, 0o755)
+	write(t, filepath.Join(project, ".env"), "KEY=sk-secret")
+	write(t, filepath.Join(project, "nexalware.toml"), "[tools]")
+	out, err := call(t, run, `{"command":"Set-Content -Path b.txt -Value made; Get-Content a.txt"}`)
+	if err != nil || out["exit_code"] != 0.0 || !strings.Contains(out["output"].(string), "a") {
+		t.Fatalf("a command in its folder = %v, %v", out, err)
+	}
+	if !fileExists(filepath.Join(project, "b.txt")) {
+		t.Error("the command could not write in its folder")
+	}
+	for _, command := range []string{
+		"Set-Content -Path '" + filepath.Join(outside, "o.txt") + "' -Value x",
+		"Set-Content -Path .env -Value stolen",
+		"Set-Content -Path nexalware.toml -Value changed",
+	} {
+		_, _ = call(t, run, args(map[string]any{"command": command}))
+	}
+	if fileExists(filepath.Join(outside, "o.txt")) {
+		t.Error("a command wrote outside its folders")
+	}
+	if b, _ := os.ReadFile(filepath.Join(project, ".env")); string(b) != "KEY=sk-secret" {
+		t.Errorf(".env = %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(project, "nexalware.toml")); string(b) != "[tools]" {
+		t.Errorf("nexalware.toml = %q", b)
+	}
+	if out, _ := call(t, run, `{"command":"Get-Content .env"}`); strings.Contains(out["output"].(string), "sk-secret") {
+		t.Errorf("a command read .env: %v", out)
+	}
+	web := `{"command":"try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 https://example.com).StatusCode } catch { 'offline' }"}`
+	if out, _ := call(t, run, web); !strings.Contains(out["output"].(string), "offline") {
+		t.Errorf("a command reached the internet: %v", out)
 	}
 }

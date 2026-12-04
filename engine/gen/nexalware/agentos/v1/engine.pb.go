@@ -262,7 +262,9 @@ func (Effect) EnumDescriptor() ([]byte, []int) {
 
 // ProgressKind is what happened. SYSTEM_ASKING: the operating system may be asking the person
 // something in its own window, e.g. whether to let Terminal control Safari, and the agent waits for
-// the answer; show it to the person.
+// the answer; show it to the person. FILE_CHANGED: a built-in tool made, changed, moved or deleted a
+// file or folder; path, diff, added and removed say how. COMMAND_RAN: a built-in tool started a
+// command; message is the command.
 type ProgressKind int32
 
 const (
@@ -276,21 +278,25 @@ const (
 	ProgressKind_PROGRESS_KIND_MESSAGE_RECEIVED ProgressKind = 7
 	ProgressKind_PROGRESS_KIND_MESSAGE_REFUSED  ProgressKind = 8
 	ProgressKind_PROGRESS_KIND_SYSTEM_ASKING    ProgressKind = 9
+	ProgressKind_PROGRESS_KIND_FILE_CHANGED     ProgressKind = 10
+	ProgressKind_PROGRESS_KIND_COMMAND_RAN      ProgressKind = 11
 )
 
 // Enum value maps for ProgressKind.
 var (
 	ProgressKind_name = map[int32]string{
-		0: "PROGRESS_KIND_UNSPECIFIED",
-		1: "PROGRESS_KIND_HELPER_STARTED",
-		2: "PROGRESS_KIND_HELPER_FINISHED",
-		3: "PROGRESS_KIND_HELPER_FAILED",
-		4: "PROGRESS_KIND_HELPER_CANCELLED",
-		5: "PROGRESS_KIND_TOOL_STARTED",
-		6: "PROGRESS_KIND_TOOL_FINISHED",
-		7: "PROGRESS_KIND_MESSAGE_RECEIVED",
-		8: "PROGRESS_KIND_MESSAGE_REFUSED",
-		9: "PROGRESS_KIND_SYSTEM_ASKING",
+		0:  "PROGRESS_KIND_UNSPECIFIED",
+		1:  "PROGRESS_KIND_HELPER_STARTED",
+		2:  "PROGRESS_KIND_HELPER_FINISHED",
+		3:  "PROGRESS_KIND_HELPER_FAILED",
+		4:  "PROGRESS_KIND_HELPER_CANCELLED",
+		5:  "PROGRESS_KIND_TOOL_STARTED",
+		6:  "PROGRESS_KIND_TOOL_FINISHED",
+		7:  "PROGRESS_KIND_MESSAGE_RECEIVED",
+		8:  "PROGRESS_KIND_MESSAGE_REFUSED",
+		9:  "PROGRESS_KIND_SYSTEM_ASKING",
+		10: "PROGRESS_KIND_FILE_CHANGED",
+		11: "PROGRESS_KIND_COMMAND_RAN",
 	}
 	ProgressKind_value = map[string]int32{
 		"PROGRESS_KIND_UNSPECIFIED":      0,
@@ -303,6 +309,8 @@ var (
 		"PROGRESS_KIND_MESSAGE_RECEIVED": 7,
 		"PROGRESS_KIND_MESSAGE_REFUSED":  8,
 		"PROGRESS_KIND_SYSTEM_ASKING":    9,
+		"PROGRESS_KIND_FILE_CHANGED":     10,
+		"PROGRESS_KIND_COMMAND_RAN":      11,
 	}
 )
 
@@ -4260,7 +4268,13 @@ func (x *RunStarted) GetAdvice() string {
 //	run_id: The run it is about: the agent's or a helper's.
 //	parent_run_id: The agent's run when run_id is a helper.
 //	task: A helper's task, in a few words.
-//	message: e.g. "Started a helper: Nigeria"; never technical details.
+//	message: e.g. "Started a helper: Nigeria"; never technical details, except the command of
+//	  COMMAND_RAN.
+//	path: FILE_CHANGED: the file or folder, from the starting folder when inside it, else with the
+//	  home folder as ~.
+//	diff: FILE_CHANGED: the lines removed ("- ") and added ("+ ") with a little context ("  "),
+//	  shortened for long changes; empty for folders, moves and deletes.
+//	added, removed: FILE_CHANGED: how many lines were added and removed.
 type Progress struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          ProgressKind           `protobuf:"varint,1,opt,name=kind,proto3,enum=nexalware.agentos.v1.ProgressKind" json:"kind,omitempty"`
@@ -4269,6 +4283,10 @@ type Progress struct {
 	Task          string                 `protobuf:"bytes,4,opt,name=task,proto3" json:"task,omitempty"`
 	Tool          string                 `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
 	Message       string                 `protobuf:"bytes,6,opt,name=message,proto3" json:"message,omitempty"`
+	Path          string                 `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
+	Diff          string                 `protobuf:"bytes,8,opt,name=diff,proto3" json:"diff,omitempty"`
+	Added         int32                  `protobuf:"varint,9,opt,name=added,proto3" json:"added,omitempty"`
+	Removed       int32                  `protobuf:"varint,10,opt,name=removed,proto3" json:"removed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4343,6 +4361,34 @@ func (x *Progress) GetMessage() string {
 		return x.Message
 	}
 	return ""
+}
+
+func (x *Progress) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *Progress) GetDiff() string {
+	if x != nil {
+		return x.Diff
+	}
+	return ""
+}
+
+func (x *Progress) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *Progress) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
 }
 
 // ToolCallRequested asks the SDK to run one of its function tools.
@@ -5151,14 +5197,19 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x18\n" +
 	"\ahelpers\x18\x03 \x01(\x05R\ahelpers\x12\x16\n" +
-	"\x06advice\x18\x04 \x01(\tR\x06advice\"\xbf\x01\n" +
+	"\x06advice\x18\x04 \x01(\tR\x06advice\"\x97\x02\n" +
 	"\bProgress\x126\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\".nexalware.agentos.v1.ProgressKindR\x04kind\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\"\n" +
 	"\rparent_run_id\x18\x03 \x01(\tR\vparentRunId\x12\x12\n" +
 	"\x04task\x18\x04 \x01(\tR\x04task\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12\x18\n" +
-	"\amessage\x18\x06 \x01(\tR\amessage\"\x83\x02\n" +
+	"\amessage\x18\x06 \x01(\tR\amessage\x12\x12\n" +
+	"\x04path\x18\a \x01(\tR\x04path\x12\x12\n" +
+	"\x04diff\x18\b \x01(\tR\x04diff\x12\x14\n" +
+	"\x05added\x18\t \x01(\x05R\x05added\x12\x18\n" +
+	"\aremoved\x18\n" +
+	" \x01(\x05R\aremoved\"\x83\x02\n" +
 	"\x11ToolCallRequested\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x12\n" +
@@ -5239,7 +5290,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\rEFFECT_SCREEN\x10\x03\x12\x13\n" +
 	"\x0fEFFECT_COMMANDS\x10\x04\x12\x10\n" +
 	"\fEFFECT_MONEY\x10\x05\x12\x13\n" +
-	"\x0fEFFECT_MESSAGES\x10\x06*\xe0\x02\n" +
+	"\x0fEFFECT_MESSAGES\x10\x06*\x9f\x03\n" +
 	"\fProgressKind\x12\x1d\n" +
 	"\x19PROGRESS_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cPROGRESS_KIND_HELPER_STARTED\x10\x01\x12!\n" +
@@ -5250,7 +5301,10 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x1bPROGRESS_KIND_TOOL_FINISHED\x10\x06\x12\"\n" +
 	"\x1ePROGRESS_KIND_MESSAGE_RECEIVED\x10\a\x12!\n" +
 	"\x1dPROGRESS_KIND_MESSAGE_REFUSED\x10\b\x12\x1f\n" +
-	"\x1bPROGRESS_KIND_SYSTEM_ASKING\x10\t*\x86\x01\n" +
+	"\x1bPROGRESS_KIND_SYSTEM_ASKING\x10\t\x12\x1e\n" +
+	"\x1aPROGRESS_KIND_FILE_CHANGED\x10\n" +
+	"\x12\x1d\n" +
+	"\x19PROGRESS_KIND_COMMAND_RAN\x10\v*\x86\x01\n" +
 	"\rHelperOutcome\x12\x1e\n" +
 	"\x1aHELPER_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18HELPER_OUTCOME_COMPLETED\x10\x01\x12\x19\n" +

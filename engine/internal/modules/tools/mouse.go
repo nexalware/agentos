@@ -13,15 +13,17 @@ import (
 	"strings"
 )
 
-// shot is the size of the last screenshot the model saw, so clicks can be placed on the screen.
+// shot is the size of the last screenshot the model saw, and of the screen it was taken of, so clicks
+// can be placed on the screen.
 type shot struct {
-	width, height int
+	width, height             int
+	screenWidth, screenHeight int
 }
 
-// rememberShot keeps the size of the screenshot the model just saw.
-func (s *Session) rememberShot(width, height int) {
+// rememberShot keeps the size of the screenshot the model just saw and of the screen.
+func (s *Session) rememberShot(width, height, screenWidth, screenHeight int) {
 	s.mu.Lock()
-	s.lastShot = shot{width, height}
+	s.lastShot = shot{width, height, screenWidth, screenHeight}
 	s.mu.Unlock()
 }
 
@@ -111,27 +113,36 @@ func buildMouse(settings json.RawMessage, _ Policy, s *Session) ([]Tool, error) 
 
 // control runs one program that controls the mouse or keyboard and turns a refusal into a plain note.
 func (d *desktop) control(ctx context.Context, args ...string) error {
-	if !hasScreen() {
-		return errors.New("this computer has no screen to control")
+	return d.controlWith(ctx, nil, args...)
+}
+
+// controlWith is control with more environment variables for the program.
+func (d *desktop) controlWith(ctx context.Context, env []string, args ...string) error {
+	if err := d.screenReady(ctx, false); err != nil {
+		return err
 	}
 	asked := []osQuestion{{key: "accessibility", asking: "let " + hostApp() + " control this computer (Accessibility)",
-		settings: "System Settings → Privacy & Security → Accessibility, then turn on " + hostApp(), refused: accessibleNo}}
+		settings: "System Settings → Privacy & Security → Accessibility, then turn on " + hostApp(), refused: accessibleNo, pane: "Privacy_Accessibility"}}
 	if runtime.GOOS == "darwin" {
 		if q := d.s.refusedBefore(asked); q != nil {
 			return fmt.Errorf("not done: %s", refusedNote(*q))
 		}
 	}
 	if _, err := exec.LookPath(args[0]); err != nil {
-		if runtime.GOOS == "linux" {
-			return errors.New("controlling the mouse and keyboard on Linux needs xdotool (X11); install it if the person agrees. Wayland is not supported yet")
+		if _, known := helpers[args[0]]; known {
+			return needsProgram(args[0])
 		}
 		return fmt.Errorf("%s was not found", args[0])
 	}
 	ctx, cancel := context.WithTimeout(ctx, desktopTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	out, err := cmd.CombinedOutput()
 	if runtime.GOOS == "darwin" {
-		if note := d.s.osRefused(asked, string(out)); note != "" {
+		if note := d.s.osRefused(ctx, asked, string(out)); note != "" {
 			return errors.New(note)
 		}
 	}
@@ -172,13 +183,7 @@ func (d *desktop) click(ctx context.Context, arguments json.RawMessage) (string,
 			`$f=$args[2].Split(','); for($i=0;$i -lt [int]$args[3];$i++){[W.U]::mouse_event([Convert]::ToInt32($f[0],16),0,0,0,0);[W.U]::mouse_event([Convert]::ToInt32($f[1],16),0,0,0,0)}`
 		err = d.control(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script, ftoa(fx), ftoa(fy), flags, strconv.Itoa(in.Clicks))
 	default:
-		w, h, gerr := xGeometry(ctx)
-		if gerr != nil {
-			return "", gerr
-		}
-		button := map[string]string{"left": "1", "right": "3"}[in.Button]
-		err = d.control(ctx, "xdotool", "mousemove", "--sync", strconv.Itoa(int(fx*float64(w))), strconv.Itoa(int(fy*float64(h))),
-			"click", "--repeat", strconv.Itoa(in.Clicks), button)
+		err = d.linuxClick(ctx, fx, fy, in.Button, in.Clicks)
 	}
 	if err != nil {
 		return "", err
@@ -203,7 +208,7 @@ func (d *desktop) typeText(ctx context.Context, arguments json.RawMessage) (stri
 		err = d.control(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 			"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($args[0])", escaped)
 	default:
-		err = d.control(ctx, "xdotool", "type", "--delay", "8", "--", in.Text)
+		err = d.linuxType(ctx, in.Text)
 	}
 	if err != nil {
 		return "", err
@@ -258,17 +263,7 @@ func (d *desktop) pressKeys(ctx context.Context, arguments json.RawMessage) (str
 		err = d.control(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 			"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($args[0])", prefix+k)
 	default:
-		names := make([]string, 0, len(parts))
-		for _, m := range mods {
-			names = append(names, map[string]string{"cmd": "super", "command": "super", "ctrl": "ctrl", "control": "ctrl", "alt": "alt",
-				"option": "alt", "shift": "shift", "win": "super", "super": "super"}[m])
-		}
-		if x, ok := xKeys[key]; ok {
-			key = x
-		} else if strings.HasPrefix(key, "f") && len(key) > 1 {
-			key = strings.ToUpper(key)
-		}
-		err = d.control(ctx, "xdotool", "key", "--", strings.Join(append(names, key), "+"))
+		err = d.linuxKeys(ctx, mods, key)
 	}
 	if err != nil {
 		return "", err
@@ -279,25 +274,6 @@ func (d *desktop) pressKeys(ctx context.Context, arguments json.RawMessage) (str
 // trusted checks on macOS that the engine's app may control the computer, showing macOS's question once.
 func (d *desktop) trusted(ctx context.Context) error {
 	return d.control(ctx, "osascript", "-l", "JavaScript", "-e", macTrusted)
-}
-
-// xGeometry is the X11 screen's size in pixels.
-func xGeometry(ctx context.Context) (int, int, error) {
-	if os.Getenv("DISPLAY") == "" {
-		return 0, 0, errors.New("controlling the mouse on Linux needs an X11 desktop; Wayland is not supported yet")
-	}
-	if _, err := exec.LookPath("xdotool"); err != nil {
-		return 0, 0, errors.New("controlling the mouse on Linux needs xdotool; install it if the person agrees")
-	}
-	out, err := exec.CommandContext(ctx, "xdotool", "getdisplaygeometry").Output()
-	if err != nil {
-		return 0, 0, errors.New("the screen's size could not be read")
-	}
-	var w, h int
-	if _, err := fmt.Sscan(string(out), &w, &h); err != nil || w == 0 {
-		return 0, 0, errors.New("the screen's size could not be read")
-	}
-	return w, h, nil
 }
 
 // ftoa writes a fraction for a script.

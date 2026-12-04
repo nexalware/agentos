@@ -635,6 +635,9 @@ func (r *run) perform(ctx context.Context, c models.ToolCall, t tool, arguments,
 	callCtx = tools.WithTell(callCtx, func(message string) {
 		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_SYSTEM_ASKING, c.Name, message)
 	})
+	callCtx = tools.WithChanges(callCtx, func(ch tools.Change) {
+		r.showChange(ctx, c.Name, ch)
+	})
 	var shown []tools.Picture
 	var shownMu sync.Mutex
 	callCtx = tools.WithPictures(callCtx, func(p tools.Picture) {
@@ -758,6 +761,19 @@ func (r *run) progress(ctx context.Context, kind agentosv1.ProgressKind, toolNam
 	_ = r.emit(ctx, &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Progress{Progress: &agentosv1.Progress{
 		Kind: kind, RunId: r.id, ParentRunId: r.parentID, Tool: toolName, Message: message,
 	}}})
+}
+
+// showChange tells the SDK about a change a built-in tool made, so the person sees it as it happens.
+func (r *run) showChange(ctx context.Context, toolName string, ch tools.Change) {
+	p := &agentosv1.Progress{RunId: r.id, ParentRunId: r.parentID, Tool: toolName}
+	if ch.Action == "ran" {
+		p.Kind, p.Message = agentosv1.ProgressKind_PROGRESS_KIND_COMMAND_RAN, ch.Path
+	} else {
+		p.Kind, p.Path, p.Diff = agentosv1.ProgressKind_PROGRESS_KIND_FILE_CHANGED, ch.Path, ch.Diff
+		p.Added, p.Removed = int32(ch.Added), int32(ch.Removed)
+		p.Message = strings.ToUpper(ch.Action[:1]) + ch.Action[1:] + " " + ch.Path
+	}
+	_ = r.emit(ctx, &agentosv1.AgentEvent{Event: &agentosv1.AgentEvent_Progress{Progress: p}})
 }
 
 // system builds the system message: the developer's instructions, what the agent should know about

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -218,7 +219,7 @@ func TestCommandsRunInTheEngineAndDeletesAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	session.Close()
-	if strings.Contains(byNameTool(t, box, session, "run_command").Description, "no sandbox") {
+	if runtime.GOOS == "windows" || strings.Contains(byNameTool(t, box, session, "run_command").Description, "no sandbox") {
 		t.Skip("this computer has no sandbox for commands")
 	}
 	script := steps("Done.",

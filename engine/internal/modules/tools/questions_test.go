@@ -93,7 +93,8 @@ func TestTheSystemsNoIsRespected(t *testing.T) {
 		t.Errorf("note = %q", note)
 	}
 	mu.Lock()
-	if len(told) != 1 || !strings.Contains(told[0], "please answer it") || !strings.Contains(told[0], "let Terminal control Safari") {
+	if len(told) != 2 || !strings.Contains(told[0], "please answer it") || !strings.Contains(told[0], "let Terminal control Safari") ||
+		!strings.Contains(told[1], "did not let the agent control Safari") || !strings.Contains(told[1], "Automation") {
 		t.Errorf("the person was told %q", told)
 	}
 	mu.Unlock()

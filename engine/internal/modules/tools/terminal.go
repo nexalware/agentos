@@ -34,10 +34,11 @@ const (
 	noSandbox sandboxKind = iota
 	seatbelt
 	bubblewrap
+	appContainer
 )
 
-// detectSandbox finds the sandbox this computer offers: macOS's own, or bubblewrap on Linux when it
-// is installed and allowed to run.
+// detectSandbox finds the sandbox this computer offers: macOS's own, bubblewrap on Linux when it is
+// installed and allowed to run, or an AppContainer on Windows when commands work in it.
 func detectSandbox() sandboxKind {
 	switch runtime.GOOS {
 	case "darwin":
@@ -47,6 +48,10 @@ func detectSandbox() sandboxKind {
 	case "linux":
 		if bwrapWorks() {
 			return bubblewrap
+		}
+	case "windows":
+		if containerWorks() {
+			return appContainer
 		}
 	}
 	return noSandbox
@@ -97,14 +102,19 @@ func terminalTools(s *Session) []Tool {
 	t := &terminal{s: s, shell: shellOf()}
 	rules := "It runs in " + strings.Join(t.shell[:1], "") + " on this computer, without a terminal for input, so use options that never ask questions (e.g. -y). " +
 		"Its environment holds no keys or passwords. Install what is missing the usual way for this computer; put Python packages in the " +
-		"project's virtual environment, not the system's. Never use sudo: show the person the command to run themselves."
-	if s.sandbox != noSandbox {
+		"project's virtual environment, not the system's. Never use sudo. For a program the tools need, use install_program; for " +
+		"anything else that needs an administrator, give the person the exact steps, ask them to tell you when they are done, then check."
+	if s.boxed() != noSandbox {
 		rules += " It may change files only in the starting folder " + s.Start() + " and temporary folders, and has no internet, unless you set " +
 			"write_folders or network; then the person is asked first. Deleting files and installing programs ask first too."
 	} else {
 		rules += " This computer has no sandbox for commands, so the person is asked before each command."
+		if runtime.GOOS == "linux" {
+			rules += " Offer the person once to install bubblewrap with install_program, so commands run in a sandbox and ask less often."
+		}
 	}
 	return []Tool{
+		installTool(s),
 		{Name: "run_command", Touches: "commands", Changes: true, Timeout: maxCommandTime, Run: t.run, Needs: t.needs,
 			Description: "Runs a command in this computer's shell and returns its output and exit code. Use it for anything a person " +
 				"would do in a terminal: run programs, build and test code, use git, convert files, write and run scripts. " +
@@ -229,7 +239,7 @@ func (t *terminal) needs(arguments json.RawMessage) ([]Need, error) {
 	}
 	shown := "`" + clip(c.Command, 300) + "`"
 	var needs []Need
-	if t.s.sandbox == noSandbox {
+	if t.s.boxed() == noSandbox {
 		needs = append(needs, Need{Kind: NeedCommand, Place: programs(c.Command)[0][0], Words: "run " + shown + " in " + t.s.tilde(folder)})
 	}
 	if installs {
@@ -242,10 +252,10 @@ func (t *terminal) needs(arguments json.RawMessage) ([]Need, error) {
 	if deletes {
 		needs = append(needs, Need{Kind: NeedDelete, Place: folder, Words: "run " + shown + " in " + t.s.tilde(folder) + ", which deletes files"})
 	}
-	if t.s.sandbox != noSandbox && t.s.free && t.s.webRead() {
+	if t.s.boxed() != noSandbox && t.s.free && t.s.webRead() {
 		needs = append(needs, t.s.afterWeb("run "+shown+" in "+t.s.tilde(folder)))
 	}
-	if c.Network && !installs && t.s.sandbox != noSandbox {
+	if c.Network && !installs && t.s.boxed() != noSandbox {
 		needs = append(needs, Need{Kind: NeedNetwork, Place: "internet", Words: "let commands use the internet, starting with " + shown})
 	}
 	for _, name := range c.WriteFolders {
@@ -297,18 +307,27 @@ func (t *terminal) launch(ctx context.Context, arguments json.RawMessage) (*exec
 	if q := t.s.refusedBefore(questions(c.Command)); q != nil {
 		return nil, c, fmt.Errorf("not run: %s", refusedNote(*q))
 	}
+	showChange(ctx, Change{Action: "ran", Path: clip(c.Command, 500)})
 	_, installs, _ := kinds(c.Command)
 	args := append(slices.Clone(t.shell), c.Command)
-	if t.s.sandbox != noSandbox && !installs {
+	var extraEnv []string
+	if t.s.boxed() != noSandbox && !installs {
 		writable := t.s.changeFolders()
 		for _, name := range c.WriteFolders {
 			_, real := t.s.resolve(name)
 			writable = append(writable, real)
 		}
 		network := t.s.networkAllowed() || c.Network && approved(ctx)
-		if t.s.sandbox == bubblewrap {
+		switch t.s.boxed() {
+		case appContainer:
+			contained, env, err := t.containerArgs(args, writable, folder, network)
+			if err != nil {
+				return nil, c, err
+			}
+			args, extraEnv = contained, env
+		case bubblewrap:
 			args = append(t.bwrap(writable, network, folder), args...)
-		} else {
+		default:
 			profile, err := t.profile(writable, network)
 			if err != nil {
 				return nil, c, err
@@ -318,7 +337,7 @@ func (t *terminal) launch(ctx context.Context, arguments json.RawMessage) (*exec
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = folder
-	cmd.Env = cleanEnvironment()
+	cmd.Env = append(cleanEnvironment(), extraEnv...)
 	cmd.Stdin = nil
 	detach(cmd)
 	return cmd, c, nil
@@ -468,7 +487,7 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	if ended != "" {
 		answer["stopped"] = ended
 	}
-	if note := t.s.osRefused(asked, out.String()); note != "" {
+	if note := t.s.osRefused(ctx, asked, out.String()); note != "" {
 		answer["note"] = note
 	} else if note := removeCreated(absent); note != "" {
 		answer["note"] = note
@@ -479,9 +498,10 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 }
 
 // unguarded lists the engine's files and key files that do not exist yet where a command runs:
-// bubblewrap can only protect files that exist, so any of these the command makes is removed after it.
+// bubblewrap and AppContainer rules only cover files that exist, so any of these the command makes is
+// removed after it.
 func (t *terminal) unguarded(folder string) []string {
-	if t.s.sandbox != bubblewrap {
+	if t.s.boxed() != bubblewrap && t.s.boxed() != appContainer {
 		return nil
 	}
 	var absent []string
@@ -519,18 +539,20 @@ func (t *terminal) hint(output string, c command) string {
 		return "This needs an administrator, and the engine never acts as one. Show the person the exact command and ask them to run it " +
 			"themselves (on Windows in a terminal opened with Run as administrator), then carry on when they say it is done."
 	}
-	if t.s.sandbox == noSandbox {
+	if t.s.boxed() == noSandbox {
 		return ""
 	}
 	switch {
 	case strings.Contains(lower, "operation not permitted") || strings.Contains(lower, "read-only file system") ||
-		(t.s.sandbox == bubblewrap && strings.Contains(lower, "permission denied")):
+		(t.s.boxed() == bubblewrap && strings.Contains(lower, "permission denied")) ||
+		(t.s.boxed() == appContainer && (strings.Contains(lower, "access is denied") || strings.Contains(lower, "access to the path"))):
 		return "The sandbox may have blocked this. Commands may change files only in " + t.s.Start() + " and temporary folders, " +
 			"and never the engine's files or files that hold keys. If the command must change another folder, run it again with " +
 			"write_folders; the person will be asked. If it is the operating system refusing, tell the person what was refused."
 	case !c.Network && (strings.Contains(lower, "could not resolve") || strings.Contains(lower, "failed to connect") ||
 		strings.Contains(lower, "network is unreachable") || strings.Contains(lower, "name or service not known") ||
-		strings.Contains(lower, "temporary failure in name resolution") || strings.Contains(lower, "nodename nor servname")):
+		strings.Contains(lower, "temporary failure in name resolution") || strings.Contains(lower, "nodename nor servname") ||
+		strings.Contains(lower, "no such host is known") || strings.Contains(lower, "unable to connect to the remote server")):
 		return "Commands have no internet unless you set network; run it again with network set and the person will be asked."
 	}
 	return ""

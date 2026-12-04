@@ -71,7 +71,14 @@ _PROGRESS = {
     pb.PROGRESS_KIND_MESSAGE_RECEIVED: "message_received",
     pb.PROGRESS_KIND_MESSAGE_REFUSED: "message_refused",
     pb.PROGRESS_KIND_SYSTEM_ASKING: "system_asking",
+    pb.PROGRESS_KIND_FILE_CHANGED: "file_changed",
+    pb.PROGRESS_KIND_COMMAND_RAN: "command_ran",
 }
+_NOTICES = (
+    pb.PROGRESS_KIND_SYSTEM_ASKING,
+    pb.PROGRESS_KIND_FILE_CHANGED,
+    pb.PROGRESS_KIND_COMMAND_RAN,
+)
 
 
 class AgentAdvice(UserWarning):
@@ -373,15 +380,28 @@ class Notice:
         message: Plain words for the person, e.g. "macOS may be asking whether to let Terminal
             control Safari. If a macOS window is open, please answer it; the agent is waiting."
         kind: What it is about: ``system_asking`` when the operating system is asking the person
-            something in its own window and the agent waits for the answer.
+            something in its own window and the agent waits for the answer; ``file_changed``
+            when a built-in tool made, changed, moved or deleted a file or folder (``message``
+            says which, e.g. "Edited ~/app/main.py"); ``command_ran`` when it started a command
+            (``message`` is the command).
         run_id: The run it is about: the agent's or a helper's.
         tool: The tool that was running.
+        path: ``file_changed``: the file or folder, from the folder the agent started in when it
+            is inside it, else with the home folder as ``~``.
+        diff: ``file_changed``: the lines removed (``-``) and added (``+``), numbered, with a
+            little context; empty for folders, moves and deletes.
+        added: ``file_changed``: lines added.
+        removed: ``file_changed``: lines removed.
     """
 
     message: str
     kind: str
     run_id: str = ""
     tool: str = ""
+    path: str = ""
+    diff: str = ""
+    added: int = 0
+    removed: int = 0
 
 
 Notifier = Callable[[Notice], "Awaitable[None] | None"]
@@ -396,8 +416,24 @@ def tell_in_terminal(notice: Notice) -> None:
     Example:
         >>> agent = Agent(tools=[toolbox.computer], notifier=tell_in_terminal)
     """
+    color = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
+
+    def paint(text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if color else text
+
+    if notice.kind == "command_ran":
+        text = f"{paint('●', '36')} Ran {paint(notice.message, '1')}"
+    elif notice.kind == "file_changed":
+        counts = f" (+{notice.added} -{notice.removed})" if notice.added or notice.removed else ""
+        text = f"{paint('●', '32')} {notice.message}{paint(counts, '2')}"
+        for line in notice.diff.splitlines():
+            mark = line[5:6]
+            code = {"+": "32", "-": "31"}.get(mark, "2")
+            text += "\n  " + paint(line, code)
+    else:
+        text = f"\n{notice.message}"
     with _terminal_lock:
-        print(f"\n{notice.message}", file=sys.stderr, flush=True)
+        print(text, file=sys.stderr, flush=True)
 
 
 _terminal_lock = threading.Lock()
@@ -517,8 +553,8 @@ class AgentEvent:
         text: The agent's words, for ``text``.
         progress: What happened, for ``progress``: ``tool_started``, ``tool_finished``,
             ``message_received``, ``message_refused``, ``system_asking`` (the operating system
-            may be asking the person something in its own window; show ``message``) or a
-            ``helper_...`` kind.
+            may be asking the person something in its own window; show ``message``),
+            ``file_changed``, ``command_ran`` or a ``helper_...`` kind.
         message: Plain words fit for the end user, for ``progress``.
         task: A helper's part in a few words, e.g. ``"Nigeria"``, for helper progress.
         run_id: The run it is about, for ``progress``: the agent's or a helper's.
@@ -956,6 +992,7 @@ class AgentRun(Generic[T]):
         self._labels = labels
         self._loop = loop
         self._pool = ThreadPoolExecutor(max_workers=_TOOL_WORKERS, thread_name_prefix="agent-tool")
+        self._notices = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent-notice")
         self._reply: AgentReply | None = None
         self._finished = threading.Event()
         self._send_lock = threading.Lock()
@@ -1040,9 +1077,18 @@ class AgentRun(Generic[T]):
         if kind == "progress":
             p = event.progress
             telling = self._agent.notifier is not None and not self._finished.is_set()
-            if p.kind == pb.PROGRESS_KIND_SYSTEM_ASKING and telling:
-                notice = Notice(p.message, "system_asking", run_id=p.run_id, tool=p.tool)
-                self._pool.submit(self._notify, notice)
+            if p.kind in _NOTICES and telling:
+                notice = Notice(
+                    p.message,
+                    _PROGRESS[p.kind],
+                    run_id=p.run_id,
+                    tool=p.tool,
+                    path=p.path,
+                    diff=p.diff,
+                    added=p.added,
+                    removed=p.removed,
+                )
+                self._notices.submit(self._notify, notice)
             if not self._want_events:
                 return None
             return AgentEvent(
@@ -1227,6 +1273,7 @@ class AgentRun(Generic[T]):
             never = [call for future, call in self._pending.values() if future.cancel()]
             self._pending.clear()
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self._notices.shutdown(wait=False)
         for call in never:
             if call.action_id:
                 self._report(call.action_id, "failed", _NEVER_STARTED, "", "")

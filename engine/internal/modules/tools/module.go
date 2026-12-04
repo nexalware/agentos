@@ -64,13 +64,13 @@ type Policy struct {
 // Fields:
 //
 //	dataDir: The engine's own folder, which agents may never change; deleted files go to its trash.
-//	sandbox: How this computer keeps commands inside their folders.
+//	box: How this computer keeps commands inside their folders, a sandboxKind.
 //	scratch: Folders where agents may change anything; nil means the computer's temporary folders.
 //	saved: Held while the saved "always" answers are changed.
 type Module struct {
 	policy  atomic.Pointer[Policy]
 	dataDir string
-	sandbox sandboxKind
+	box     atomic.Int32
 	scratch *[]string
 	saved   sync.Mutex
 }
@@ -78,7 +78,8 @@ type Module struct {
 // NewModule creates the toolbox with the default rules.
 func NewModule() *Module {
 	dir, _ := filepath.Abs(".nexalware")
-	m := &Module{dataDir: dir, sandbox: detectSandbox()}
+	m := &Module{dataDir: dir}
+	m.box.Store(int32(detectSandbox()))
 	m.policy.Store(&Policy{AskFirst: defaultAskFirst})
 	return m
 }

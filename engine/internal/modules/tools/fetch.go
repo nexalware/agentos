@@ -219,8 +219,7 @@ func getPage(ctx context.Context, client *http.Client, address string) (fetched,
 func pdfText(ctx context.Context, body []byte) (string, error) {
 	program, err := exec.LookPath("pdftotext")
 	if err != nil {
-		return "", errors.New("reading PDFs needs pdftotext, which comes with Poppler; it is not on this computer. " +
-			"Tell the person, or install it (e.g. brew install poppler, apt install poppler-utils) if they agree")
+		return "", needsProgram("poppler")
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()

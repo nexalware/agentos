@@ -76,7 +76,7 @@ func TestOpenOpensOnlyFilesLinksAndApps(t *testing.T) {
 func TestDesktopToolsAskWhereTheyShould(t *testing.T) {
 	s := sessionIn(t, t.TempDir())
 	got := byName(desktopTools(s))
-	for name, asks := range map[string]bool{"screenshot": true, "read_clipboard": true, "write_clipboard": true, "open": true, "notify": false} {
+	for name, asks := range map[string]bool{"screenshot": true, "record_screen": true, "read_clipboard": true, "write_clipboard": true, "open": true, "notify": false} {
 		tool, ok := got[name]
 		if !ok || tool.AsksFirst != asks {
 			t.Errorf("%s: present %v, asks first %v", name, ok, tool.AsksFirst)
@@ -128,7 +128,7 @@ func TestComputerCanLeaveOutParts(t *testing.T) {
 	for settings, want := range map[string]string{
 		`{"leave_out":["mouse"]}`: "no part",
 		`{"leave_out":"files"}`:   "list of names",
-		`{"leave_out":["terminal","files","screenshot","clipboard","open","notify","web_fetch","web_search","read_site","clock"]}`: "leaves nothing",
+		`{"leave_out":["` + strings.Join(computerParts, `","`) + `"]}`: "leaves nothing",
 	} {
 		if _, err := m.Build("computer", settings, s); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", settings, err)
@@ -150,15 +150,18 @@ func TestMouseAndKeyboardAskAndCheckFirst(t *testing.T) {
 			t.Errorf("%s does not ask first", name)
 		}
 	}
-	if all, _ := m.Build("computer", "", s); byName(all)["click"].Name != "" {
-		t.Error("computer controls the mouse without being asked to")
+	if all, _ := m.Build("computer", "", s); !byName(all)["click"].AsksFirst {
+		t.Error("computer cannot use the mouse")
+	}
+	if lean, _ := m.Build("computer", `{"leave_out":["mouse_and_keyboard"]}`, s); byName(lean)["click"].Name != "" {
+		t.Error("leave_out kept the mouse")
 	}
 	d := &desktop{s: s}
 	ctx := context.Background()
 	if _, err := d.click(ctx, json.RawMessage(`{"x":5,"y":5}`)); err == nil || !strings.Contains(err.Error(), "screenshot") {
 		t.Errorf("clicked without a screenshot: %v", err)
 	}
-	s.rememberShot(100, 50)
+	s.rememberShot(100, 50, 200, 100)
 	if _, err := d.click(ctx, json.RawMessage(`{"x":120,"y":5}`)); err == nil || !strings.Contains(err.Error(), "outside") {
 		t.Errorf("clicked outside the screenshot: %v", err)
 	}

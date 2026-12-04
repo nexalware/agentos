@@ -315,10 +315,11 @@ agent = Agent(tools=[toolbox.computer(can_only_use=["~/projects"])], approver=as
 
 | Tool | What the agent can do |
 |---|---|
-| `toolbox.computer` | Everything below but mouse and keyboard: the terminal, files, the screen, clipboard, apps and notifications, web search, web pages and the clock. Leave parts out with `toolbox.computer(leave_out=["clipboard", "screenshot"])` |
-| `toolbox.terminal` | `run_command` in the computer's own shell, and `start_command`, `command_output`, `stop_command` for servers and long builds |
+| `toolbox.computer` | Everything below, in one line. Leave parts out with `toolbox.computer(leave_out=["clipboard", "mouse_and_keyboard"])` |
+| `toolbox.terminal` | `run_command` in the computer's own shell, `start_command`, `command_output`, `stop_command` for servers and long builds, and `install_program` for programs the tools need (asks first) |
 | `toolbox.files` | `read_file`, `read_files`, `list_folder`, `find_files`, `search_text`, `write_file`, `edit_file`, `edit_files` (many files, all or nothing), `make_folder`, `copy`, `move`, `delete` |
 | `toolbox.screenshot` | A picture of the screen, shown to the model; asks every time |
+| `toolbox.record_screen` | A video of the screen saved to a file, up to 5 minutes; asks every time |
 | `toolbox.clipboard` | Read the clipboard, or put text on it; asks first |
 | `toolbox.open` | Open a file, a web link or (on macOS) an app; asks first, never runs programs |
 | `toolbox.notify` | A notification on the screen, e.g. "the tests pass" |
@@ -326,12 +327,15 @@ agent = Agent(tools=[toolbox.computer(can_only_use=["~/projects"])], approver=as
 | `toolbox.web_fetch` | Read a public web page or PDF, with headings, code and links kept; long pages in parts |
 | `toolbox.read_site` | Read up to 30 pages of one part of a site, e.g. a library's docs, following its robots.txt |
 | `toolbox.clock` | The current date, time, weekday and time zone |
-| `toolbox.mouse_and_keyboard` | Click, type and press keys; asks every time. Not part of `toolbox.computer`: add it with `toolbox.screenshot` so the model can see where to click. Needs Accessibility permission on macOS, `xdotool` on Linux (X11) |
+| `toolbox.mouse_and_keyboard` | Click, type and press keys; asks every time. Used alone, add `toolbox.screenshot` so the model can see where to click. macOS asks for Accessibility permission; Linux uses `xdotool` (X11) or `wtype`/`ydotool` (Wayland), installed with the person's yes |
 
 Safety, built in:
 - Deleted files go to `.nexalware/trash`, never straight away.
 - Agents never change the engine's own files (`.nexalware`, `nexalware.toml`, `.env`) and never act as an administrator: for `sudo` the agent shows the person the command to run.
-- Commands get no keys or passwords from the environment. On macOS, and on Linux with [bubblewrap](https://github.com/containers/bubblewrap) installed (`sudo apt install bubblewrap`), each command runs in a sandbox that lets it change only its approved folders, keeps it off the internet until allowed, and keeps files that hold keys closed. Where there is no sandbox (Windows, Linux without bubblewrap), every command asks first.
+- You see each change as it happens: every file made, edited (with the changed lines), moved or deleted, and every command run, through the agent's notifier (the terminal by default).
+- Commands get no keys or passwords from the environment. Each command runs in a sandbox that lets it change only its approved folders, keeps it off the internet until allowed, and keeps files that hold keys closed: macOS's own, an AppContainer on Windows, and [bubblewrap](https://github.com/containers/bubblewrap) on Linux, which the agent offers to install (your computer asks for your password in its own window; the agent never sees it). Where no sandbox works, every command asks first.
+- When a tool needs a program that is missing (ffmpeg, xdotool, pdftotext and others), the agent asks the person and installs it, or gives them simple numbered steps and checks again when they say they are done.
+- When the screen is locked or asleep, or macOS has not allowed something (screen recording, Accessibility, controlling an app), the person is told what to do, and System Settings is opened at the right place.
 - Once the agent has read the web, changes in the folder it started in ask first too, since a page can hide instructions.
 - When a command makes macOS ask the person in its own window, e.g. whether Terminal may control Safari, the engine never answers it. If the command is still waiting after a few seconds, the person is told which window to answer. If macOS says no, the agent stops trying in that task and tells the person where to change it in System Settings.
 - Installs ask in plain words, e.g. "install ffmpeg with Homebrew", and Python packages go into the project's virtual environment.

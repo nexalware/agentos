@@ -573,9 +573,11 @@ func (f *filesTool) writeFile(ctx context.Context, arguments json.RawMessage) (s
 	}
 	defer unlock()
 	_, statErr := t.root.Stat(t.rel)
+	before, _ := f.current(t)
 	if err := f.put(t, []byte(in.Content)); err != nil {
 		return "", err
 	}
+	showEdit(ctx, f.s.near(t.shown), before, in.Content, errors.Is(statErr, fs.ErrNotExist))
 	return result(map[string]any{"path": f.s.tilde(t.shown), "bytes": len(in.Content), "created": errors.Is(statErr, fs.ErrNotExist)})
 }
 
@@ -645,6 +647,7 @@ func (f *filesTool) editFile(ctx context.Context, arguments json.RawMessage) (st
 	if err := f.put(t, []byte(updated)); err != nil {
 		return "", err
 	}
+	showEdit(ctx, f.s.near(t.shown), content, updated, false)
 	return result(map[string]any{"path": f.s.tilde(t.shown), "replaced": n})
 }
 
@@ -767,6 +770,7 @@ func (f *filesTool) editFiles(ctx context.Context, arguments json.RawMessage) (s
 	paths := make([]string, len(ready))
 	for i, p := range ready {
 		paths[i] = f.s.tilde(p.t.shown)
+		showEdit(ctx, f.s.near(p.t.shown), string(p.before), string(p.content), !p.existed)
 	}
 	return result(map[string]any{"changed": paths})
 }
@@ -786,6 +790,7 @@ func (f *filesTool) makeFolder(ctx context.Context, arguments json.RawMessage) (
 	if err := t.root.MkdirAll(t.rel, 0o755); err != nil {
 		return "", f.plain(t.shown, err)
 	}
+	showChange(ctx, Change{Action: "made", Path: f.s.near(t.shown)})
 	return result(map[string]any{"path": f.s.tilde(t.shown), "made": true})
 }
 
@@ -819,6 +824,7 @@ func (f *filesTool) copy(ctx context.Context, arguments json.RawMessage) (string
 	if err := copyInto(to.root, to.rel, fromReal); err != nil {
 		return "", f.plain(fromShown, err)
 	}
+	showChange(ctx, Change{Action: "copied", Path: f.s.near(fromShown) + " → " + f.s.near(to.shown)})
 	return result(map[string]any{"from": f.s.tilde(fromShown), "to": f.s.tilde(to.shown)})
 }
 
@@ -866,6 +872,7 @@ func (f *filesTool) move(ctx context.Context, arguments json.RawMessage) (string
 			return "", fmt.Errorf("%s was copied to %s but could not be removed from where it was", f.s.tilde(from.shown), f.s.tilde(to.shown))
 		}
 	}
+	showChange(ctx, Change{Action: "moved", Path: f.s.near(from.shown) + " → " + f.s.near(to.shown)})
 	return result(map[string]any{"from": f.s.tilde(from.shown), "to": f.s.tilde(to.shown)})
 }
 
@@ -900,6 +907,7 @@ func (f *filesTool) delete(ctx context.Context, arguments json.RawMessage) (stri
 	if err != nil {
 		return "", err
 	}
+	showChange(ctx, Change{Action: "deleted", Path: f.s.near(t.shown)})
 	return result(map[string]any{"deleted": f.s.tilde(t.shown), "trash": f.s.tilde(where),
 		"note": "It is in the trash and can be restored from there."})
 }

@@ -655,7 +655,9 @@ message RunStarted {
 
 // ProgressKind is what happened. SYSTEM_ASKING: the operating system may be asking the person
 // something in its own window, e.g. whether to let Terminal control Safari, and the agent waits for
-// the answer; show it to the person.
+// the answer; show it to the person. FILE_CHANGED: a built-in tool made, changed, moved or deleted a
+// file or folder; path, diff, added and removed say how. COMMAND_RAN: a built-in tool started a
+// command; message is the command.
 enum ProgressKind {
   PROGRESS_KIND_UNSPECIFIED = 0;
   PROGRESS_KIND_HELPER_STARTED = 1;
@@ -667,6 +669,8 @@ enum ProgressKind {
   PROGRESS_KIND_MESSAGE_RECEIVED = 7;
   PROGRESS_KIND_MESSAGE_REFUSED = 8;
   PROGRESS_KIND_SYSTEM_ASKING = 9;
+  PROGRESS_KIND_FILE_CHANGED = 10;
+  PROGRESS_KIND_COMMAND_RAN = 11;
 }
 
 // Progress says what is happening, in plain words fit for the end user.
@@ -675,7 +679,13 @@ enum ProgressKind {
 //   run_id: The run it is about: the agent's or a helper's.
 //   parent_run_id: The agent's run when run_id is a helper.
 //   task: A helper's task, in a few words.
-//   message: e.g. "Started a helper: Nigeria"; never technical details.
+//   message: e.g. "Started a helper: Nigeria"; never technical details, except the command of
+//     COMMAND_RAN.
+//   path: FILE_CHANGED: the file or folder, from the starting folder when inside it, else with the
+//     home folder as ~.
+//   diff: FILE_CHANGED: the lines removed ("- ") and added ("+ ") with a little context ("  "),
+//     shortened for long changes; empty for folders, moves and deletes.
+//   added, removed: FILE_CHANGED: how many lines were added and removed.
 message Progress {
   ProgressKind kind = 1;
   string run_id = 2;
@@ -683,6 +693,10 @@ message Progress {
   string task = 4;
   string tool = 5;
   string message = 6;
+  string path = 7;
+  string diff = 8;
+  int32 added = 9;
+  int32 removed = 10;
 }
 
 // ToolCallRequested asks the SDK to run one of its function tools.

@@ -150,7 +150,7 @@ func TestChangesAskAfterTheWebWasRead(t *testing.T) {
 	if len(needs) != 1 || !strings.Contains(needs[0].Words, "read the web") {
 		t.Fatalf("after the web = %+v", needs)
 	}
-	s.sandbox = seatbelt
+	s.box.Store(int32(seatbelt))
 	if needs := needsOf(t, byName(terminalTools(s))["run_command"], `{"command":"ls"}`); len(needs) != 1 || !strings.Contains(needs[0].Words, "read the web") {
 		t.Errorf("a command after the web = %+v", needs)
 	}

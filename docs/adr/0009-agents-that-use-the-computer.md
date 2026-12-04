@@ -58,13 +58,14 @@ It is part of the engine, not a tool, so it cannot be forgotten. Because it goes
 | `toolbox.open` | Opens a file, app or link in its usual app; asks |
 | `toolbox.notify` | A desktop notification |
 | `toolbox.clock` | Already built |
-| `toolbox.mouse_and_keyboard` | Click, type and press keys; asks every time. Not part of `toolbox.computer` |
+| `toolbox.record_screen` | A video of the screen saved to a file; asks every time |
+| `toolbox.mouse_and_keyboard` | Click, type and press keys; asks every time |
 
-`toolbox.computer(leave_out=["clipboard", "screenshot"])` gives every part but those. The parts are `terminal`, `files`, `screenshot`, `clipboard`, `open`, `notify`, `web_fetch`, `web_search`, `read_site` and `clock`.
+`toolbox.computer(leave_out=["clipboard", "screenshot"])` gives every part but those. The parts are `terminal`, `files`, `screenshot`, `record_screen`, `clipboard`, `open`, `notify`, `mouse_and_keyboard`, `web_fetch`, `web_search`, `read_site` and `clock`.
 
 **File tools:** read a file or some of its lines, read many files at once, list a folder as a tree, find files by pattern, search inside files, write, edit, change several files in one step (all or nothing), make a folder, move, delete. Deleted files go to a trash folder in `.nexalware/trash`, never straight away.
 
-Mouse and keyboard control is its own built-in (section 10), so an agent never gets it without the developer naming it.
+Mouse and keyboard control (section 10) is part of `toolbox.computer`, since every click and key press asks the person.
 
 ### 3. Where the agent may work
 
@@ -133,7 +134,7 @@ Permissions no longer need it: every setting is an argument in code first. It ke
 - `type_text(text)`: types up to 2,000 characters where the cursor is.
 - `press_keys(keys)`: one key or shortcut from a fixed list (`enter`, `tab`, `escape`, arrows, `pagedown`, `f1`–`f12`, letters and digits, with `cmd`, `ctrl`, `alt`, `shift`). Anything else is refused, so no text can slip through as keys.
 
-Each system uses its own programs, nothing to install on macOS or Windows: CoreGraphics events and System Events through `osascript` on macOS (the Accessibility question is asked once, and a no is handled as in section 6), `user32` and `SendKeys` through PowerShell on Windows, `xdotool` on Linux with X11. Wayland is not supported yet, and the error says so. The model is told to take a screenshot after acting, and never to type passwords.
+Each system uses its own programs, nothing to install on macOS or Windows: CoreGraphics events and System Events through `osascript` on macOS (the Accessibility question is asked once, and a no is handled as in section 6), `user32` and `SendKeys` through PowerShell on Windows, `xdotool` on Linux with X11. On Wayland, `wtype` types and presses keys where the desktop allows it (Sway and similar), and `ydotool` does everything else on any Wayland desktop, GNOME and KDE included: version 1 through its helper `ydotoold`, the older 0.1 (Ubuntu 24.04) through `/dev/uinput`. `install_program` installs them and, with the person's password in the system's own window, starts the helper or opens `/dev/uinput` to the person until the computer restarts. Clicks on Wayland are placed from the screenshot's full size, so they can be off on scaled displays; the model checks with a screenshot. The model is told to take a screenshot after acting, and never to type passwords.
 
 ## Phases
 
@@ -175,16 +176,26 @@ Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal
 - **No screen:** the engine checks for a desktop (`DISPLAY`/`WAYLAND_DISPLAY` on Linux, the Aqua session on macOS, `SESSIONNAME` on Windows). Without one, screenshots and clicks are refused with a note, and a command waiting for a system question tells the person at once.
 - **CI** runs the engine's tests on Linux, macOS and Windows, and the Python SDK on all three.
 
+**As built (after step 5, with the user).**
+- **Changes shown as they happen:** `PROGRESS_KIND_FILE_CHANGED` (with `path`, a numbered diff of the changed lines, and lines added and removed) and `PROGRESS_KIND_COMMAND_RAN`. The Python SDK passes them to the agent's notifier as `Notice(kind="file_changed" | "command_ran")`; `tell_in_terminal` prints them like a code editor's change list, in colour when it can.
+- **`install_program`** (part of `terminal`): installs only a fixed list of helper programs (bubblewrap, ffmpeg, poppler, xdotool, ydotool, wtype, grim, wf-recorder, scrot, wl-clipboard, xclip, libnotify), with Homebrew, winget or the Linux package manager, after asking. On Linux it uses `pkexec`, so the system asks for the password in its own window and the engine never sees it. With no such window, or when the install fails, it returns numbered steps for the person, and the model is told to ask them to say when they are done, then check again. Every "missing program" error points to it.
+- **Bubblewrap on Ubuntu 24.04 and later:** AppArmor stops it from making sandboxes; `install_program` adds Ubuntu's documented profile (`/etc/apparmor.d/nexalware-bwrap`) with the person's password, or gives the steps. The sandbox switches on for the rest of the run and for later runs, with no restart.
+- **Windows sandbox:** commands run in an AppContainer (`nexalware.agentos.commands`). The engine starts itself again with `NEXALWARE_APPCONTAINER` set; that copy starts the command inside the AppContainer with the same input and output, in a job that ends it with the engine. The AppContainer gets full access to the writable folders, read access to the command's folder and to the folders on `PATH` inside the home folder, and is denied `.nexalware`, `.env`, files that hold keys and changes to `nexalware.toml`. These rules stay on the folders (only processes of this AppContainer use them). No internet unless allowed (then `internetClient` and `privateNetworkClientServer`); `localhost` is never reachable. When the engine starts, a test command must write where allowed and fail elsewhere; if not, commands ask first as before. Verified only in CI so far.
+- **Screen readiness:** before a screenshot, a recording or a click, the engine checks the screen is not locked or asleep (macOS session and display state, Windows' `LogonUI`, Linux's `LockedHint`) and, on macOS, that screen recording is allowed (`CGPreflightScreenCaptureAccess`; when not, macOS's question is shown with `CGRequestScreenCaptureAccess`). Any no from macOS opens System Settings at the right pane (Screen Recording, Accessibility or Automation) and tells the person what to turn on.
+- **`record_screen`:** up to 5 minutes into a file the agent may change: `screencapture -v` on macOS, `ffmpeg` (gdigrab or x11grab) on Windows and X11, `wf-recorder` on wlroots Wayland desktops. GNOME on Wayland allows only its own recorder, so the person is told to press Ctrl+Shift+Alt+R.
+- **Mouse and keyboard** are part of `toolbox.computer`.
+- **Tested:** Linux in Docker (the full suite with bubblewrap; a real bubblewrap install as root that turned the sandbox on mid-run; the steps given to a user with no password window; Wayland on a headless Sway desktop with wtype and with ydotool 0.1), and a real 2-second recording on macOS.
+
 ## Not done yet
 
 To come back to, with the user:
-- **Wayland** for mouse and keyboard on Linux (X11 works with `xdotool`).
-- **A Windows sandbox**: commands there still ask every time.
 - **The commands test** in `models check` and its warning (step 6).
+- **The Windows sandbox on a real Windows computer**: so far only CI's Windows Server has run it.
+- **The password windows** (`pkexec`) on a real Linux desktop: Docker has no desktop to show them.
 
 ## Consequences
 
 - AgentOS agents can do real work on a computer with one line of tools, and the developer writes no commands.
 - The engine now runs arbitrary commands for agents. Its safety rests on the sandbox, the approvals and the person's answers, and its tests must cover escapes from the folder, the network, secrets, deletes and denied prompts.
-- The sandbox differs by operating system: macOS (seatbelt) and Linux (bubblewrap) limit commands to approved folders; Windows, and Linux without bubblewrap, ask before every command. The docs say this plainly.
+- Every system has a sandbox: seatbelt on macOS, bubblewrap on Linux (installed on request), an AppContainer on Windows. Where it cannot work, commands ask first. The docs say this plainly.
 - How well an agent uses the computer depends on its model. The commands test and the warning make that visible instead of surprising.

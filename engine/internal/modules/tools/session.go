@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/semaphore"
@@ -97,6 +98,9 @@ func systemFolders() []string {
 //	temp: Temporary folders, where anything may be changed.
 //	engine: The engine's own folder, which agents may never change.
 //	trash: Where this run's deleted files go.
+//	box: How this run keeps commands inside their folders, a sandboxKind; it changes when a sandbox is
+//	  installed during the run.
+//	module: The toolbox the session came from, told when a sandbox is installed.
 //	agent: The name of the program's agent, which "always" answers are saved for.
 //	saved: Held while the saved "always" answers are changed.
 //	granted: What the person allowed for the rest of the run or always, by kind; folders cover the
@@ -118,7 +122,8 @@ type Session struct {
 	temp         []string
 	engine       string
 	trash        string
-	sandbox      sandboxKind
+	box          atomic.Int32
+	module       *Module
 	limit        []string
 	limited      bool
 	changes      *semaphore.Weighted
@@ -158,8 +163,10 @@ func (m *Module) Open(folder, agent string) (*Session, error) {
 	if info, err := os.Stat(real); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%s is not a folder", folder)
 	}
-	s := &Session{start: real, shown: filepath.Clean(folder), engine: m.dataDir, sandbox: m.sandbox,
+	s := &Session{start: real, shown: filepath.Clean(folder), engine: m.dataDir,
 		changes: semaphore.NewWeighted(everyChange), agent: agent, saved: &m.saved, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}, refusedOS: map[string]bool{}}
+	s.box.Store(m.box.Load())
+	s.module = m
 	if home, err := os.UserHomeDir(); err == nil {
 		s.home, _ = filepath.EvalSymlinks(home)
 	}
@@ -589,4 +596,26 @@ func (s *Session) afterWeb(verb string) Need {
 func inside(base, target string) bool {
 	rel, err := filepath.Rel(base, target)
 	return err == nil && (rel == "." || filepath.IsLocal(rel))
+}
+
+// boxed is how this run keeps commands inside their folders.
+func (s *Session) boxed() sandboxKind {
+	return sandboxKind(s.box.Load())
+}
+
+// sandboxFound turns on a sandbox installed during the run, for this run and every later one.
+func (s *Session) sandboxFound(kind sandboxKind) {
+	s.box.Store(int32(kind))
+	if s.module != nil {
+		s.module.box.Store(int32(kind))
+	}
+}
+
+// near writes a path for the person: from the starting folder when it is inside it, else with the
+// home folder as ~.
+func (s *Session) near(path string) string {
+	if rel, err := filepath.Rel(s.shown, path); err == nil && rel != "." && filepath.IsLocal(rel) {
+		return rel
+	}
+	return s.tilde(path)
 }

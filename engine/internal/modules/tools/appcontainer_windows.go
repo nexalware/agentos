@@ -1,0 +1,363 @@
+//go:build windows
+
+package tools
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// containedEnv marks the engine started again to run one command inside the AppContainer; its value
+// is "net" when the command may use the internet.
+const containedEnv = "NEXALWARE_APPCONTAINER"
+
+// containerName is the AppContainer every sandboxed command runs in.
+const containerName = "nexalware.agentos.commands"
+
+const (
+	procThreadAttributeSecurityCapabilities = 0x00020009
+	readAndRun                              = windows.FILE_GENERIC_READ | windows.FILE_GENERIC_EXECUTE
+	allAccess                               = windows.STANDARD_RIGHTS_REQUIRED | windows.SYNCHRONIZE | 0x1FF
+	changeAccess                            = windows.FILE_GENERIC_WRITE | windows.DELETE | 0x40
+)
+
+var (
+	userenv          = windows.NewLazySystemDLL("userenv.dll")
+	createProfile    = userenv.NewProc("CreateAppContainerProfile")
+	deriveSid        = userenv.NewProc("DeriveAppContainerSidFromAppContainerName")
+	containerFolder  = userenv.NewProc("GetAppContainerFolderPath")
+	networkCaps      = []string{"S-1-15-3-1", "S-1-15-3-3"}
+	grantedMu        sync.Mutex
+	grantedThisStart = map[string]bool{}
+)
+
+// securityCapabilities is Windows' SECURITY_CAPABILITIES: the AppContainer and what it may do.
+type securityCapabilities struct {
+	AppContainerSid *windows.SID
+	Capabilities    *windows.SIDAndAttributes
+	CapabilityCount uint32
+	Reserved        uint32
+}
+
+// containerSID is the AppContainer's identity, made once per computer.
+var containerSID = sync.OnceValues(func() (*windows.SID, error) {
+	name, _ := windows.UTF16PtrFromString(containerName)
+	display, _ := windows.UTF16PtrFromString("Nexalware AgentOS commands")
+	var sid *windows.SID
+	hr, _, _ := createProfile.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(display)), uintptr(unsafe.Pointer(display)),
+		0, 0, uintptr(unsafe.Pointer(&sid)))
+	if hr != 0 {
+		hr, _, _ = deriveSid.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&sid)))
+		if hr != 0 {
+			return nil, fmt.Errorf("the AppContainer could not be made (0x%x)", hr)
+		}
+	}
+	defer windows.FreeSid(sid)
+	return sid.Copy()
+})
+
+func init() {
+	if mode, ok := os.LookupEnv(containedEnv); ok {
+		os.Exit(runContained(mode == "net", os.Args[1:]))
+	}
+}
+
+// runContained runs a command inside the AppContainer with this process's input and output, waits
+// for it, and returns its exit code; the command dies with this process.
+func runContained(network bool, args []string) int {
+	if len(args) == 0 {
+		return 2
+	}
+	sid, err := containerSID()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox:", err)
+		return 125
+	}
+	caps := make([]windows.SIDAndAttributes, 0, len(networkCaps))
+	if network {
+		for _, c := range networkCaps {
+			capSid, err := windows.StringToSid(c)
+			if err == nil {
+				caps = append(caps, windows.SIDAndAttributes{Sid: capSid, Attributes: windows.SE_GROUP_ENABLED})
+			}
+		}
+	}
+	sc := securityCapabilities{AppContainerSid: sid, CapabilityCount: uint32(len(caps))}
+	if len(caps) > 0 {
+		sc.Capabilities = &caps[0]
+	}
+	var handles []windows.Handle
+	for _, std := range []uint32{windows.STD_INPUT_HANDLE, windows.STD_OUTPUT_HANDLE, windows.STD_ERROR_HANDLE} {
+		h, err := windows.GetStdHandle(std)
+		if err != nil || h == 0 || h == windows.InvalidHandle || slices.Contains(handles, h) {
+			continue
+		}
+		if windows.SetHandleInformation(h, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT) == nil {
+			handles = append(handles, h)
+		}
+	}
+	attrs, err := windows.NewProcThreadAttributeList(2)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox:", err)
+		return 125
+	}
+	defer attrs.Delete()
+	if err := attrs.Update(procThreadAttributeSecurityCapabilities, unsafe.Pointer(&sc), unsafe.Sizeof(sc)); err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox:", err)
+		return 125
+	}
+	if len(handles) > 0 {
+		if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]),
+			uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil {
+			fmt.Fprintln(os.Stderr, "sandbox:", err)
+			return 125
+		}
+	}
+	si := windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
+	si.Cb = uint32(unsafe.Sizeof(si))
+	si.Flags = windows.STARTF_USESTDHANDLES
+	si.StdInput, _ = windows.GetStdHandle(windows.STD_INPUT_HANDLE)
+	si.StdOutput, _ = windows.GetStdHandle(windows.STD_OUTPUT_HANDLE)
+	si.StdErr, _ = windows.GetStdHandle(windows.STD_ERROR_HANDLE)
+	env := containedEnvironment(sid)
+	block, err := environmentBlock(env)
+	if err != nil {
+		return 125
+	}
+	line, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine(args))
+	dir, _ := os.Getwd()
+	cwd, _ := windows.UTF16PtrFromString(dir)
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 125
+	}
+	defer windows.CloseHandle(job)
+	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)),
+		uint32(unsafe.Sizeof(limits))); err != nil {
+		return 125
+	}
+	var pi windows.ProcessInformation
+	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT)
+	if err := windows.CreateProcess(nil, line, nil, nil, true, flags, block, cwd, &si.StartupInfo, &pi); err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox: the command could not start:", err)
+		return 126
+	}
+	defer windows.CloseHandle(pi.Process)
+	defer windows.CloseHandle(pi.Thread)
+	if err := windows.AssignProcessToJobObject(job, pi.Process); err != nil {
+		_ = windows.TerminateProcess(pi.Process, 125)
+		return 125
+	}
+	if _, err := windows.ResumeThread(pi.Thread); err != nil {
+		_ = windows.TerminateProcess(pi.Process, 125)
+		return 125
+	}
+	if _, err := windows.WaitForSingleObject(pi.Process, windows.INFINITE); err != nil {
+		return 125
+	}
+	var code uint32
+	if err := windows.GetExitCodeProcess(pi.Process, &code); err != nil {
+		return 125
+	}
+	return int(code)
+}
+
+// containedEnvironment is this process's environment for the command, with temporary folders it
+// may write to.
+func containedEnvironment(sid *windows.SID) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		key, _, _ := strings.Cut(kv, "=")
+		if strings.EqualFold(key, containedEnv) || strings.EqualFold(key, "TEMP") || strings.EqualFold(key, "TMP") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	if temp := containerTemp(sid); temp != "" {
+		env = append(env, "TEMP="+temp, "TMP="+temp)
+	}
+	return env
+}
+
+// containerTemp is the AppContainer's own temporary folder.
+func containerTemp(sid *windows.SID) string {
+	text, _ := windows.UTF16PtrFromString(sid.String())
+	var path *uint16
+	if hr, _, _ := containerFolder.Call(uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(&path))); hr != 0 || path == nil {
+		return ""
+	}
+	defer windows.CoTaskMemFree(unsafe.Pointer(path))
+	temp := filepath.Join(windows.UTF16PtrToString(path), "Temp")
+	_ = os.MkdirAll(temp, 0o700)
+	return temp
+}
+
+// environmentBlock turns an environment into Windows' form: NUL-separated, sorted, ending in two NULs.
+func environmentBlock(env []string) (*uint16, error) {
+	slices.SortFunc(env, func(a, b string) int { return strings.Compare(strings.ToUpper(a), strings.ToUpper(b)) })
+	var block []uint16
+	for _, kv := range env {
+		if strings.ContainsRune(kv, 0) {
+			continue
+		}
+		block = append(block, windows.StringToUTF16(kv)...)
+	}
+	block = append(block, 0)
+	return &block[0], nil
+}
+
+// setAccess gives the AppContainer access to a file or folder, or denies it, unless it already has
+// that rule; folders pass the rule to what is inside them.
+func setAccess(path string, mask windows.ACCESS_MASK, mode windows.ACCESS_MODE) error {
+	key := fmt.Sprintf("%d:%d:%s", mode, mask, strings.ToLower(path))
+	grantedMu.Lock()
+	defer grantedMu.Unlock()
+	if grantedThisStart[key] {
+		return nil
+	}
+	sid, err := containerSID()
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	if hasRule(dacl, sid, mode, mask) {
+		grantedThisStart[key] = true
+		return nil
+	}
+	inherit := uint32(windows.NO_INHERITANCE)
+	if info.IsDir() {
+		inherit = windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT
+	}
+	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{AccessPermissions: mask, AccessMode: mode, Inheritance: inherit,
+		Trustee: windows.TRUSTEE{TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_UNKNOWN,
+			TrusteeValue: windows.TrusteeValueFromSID(sid)}}}, dacl)
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil); err != nil {
+		return err
+	}
+	grantedThisStart[key] = true
+	return nil
+}
+
+// hasRule reports whether a DACL already gives or denies the AppContainer this access explicitly.
+func hasRule(dacl *windows.ACL, sid *windows.SID, mode windows.ACCESS_MODE, mask windows.ACCESS_MASK) bool {
+	if dacl == nil {
+		return false
+	}
+	want := uint8(windows.ACCESS_ALLOWED_ACE_TYPE)
+	if mode == windows.DENY_ACCESS {
+		want = windows.ACCESS_DENIED_ACE_TYPE
+	}
+	for i := range uint32(dacl.AceCount) {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if windows.GetAce(dacl, i, &ace) != nil || ace.Header.AceType != want || ace.Header.AceFlags&windows.INHERITED_ACE != 0 {
+			continue
+		}
+		if (*windows.SID)(unsafe.Pointer(&ace.SidStart)).Equals(sid) && ace.Mask&mask == mask {
+			return true
+		}
+	}
+	return false
+}
+
+// containerArgs prepares the folders a command may use and returns how to start it in the
+// AppContainer: the engine itself, started again with containedEnv.
+func (t *terminal) containerArgs(args, writable []string, folder string, network bool) ([]string, []string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, nil, errors.New("the sandbox cannot find the engine's program")
+	}
+	for _, w := range writable {
+		if _, err := os.Stat(w); err != nil {
+			continue
+		}
+		if err := setAccess(w, allAccess, windows.GRANT_ACCESS); err != nil {
+			return nil, nil, fmt.Errorf("the sandbox could not open %s to commands: %v", t.s.tilde(w), err)
+		}
+		for _, guarded := range append([]string{filepath.Join(w, ".nexalware"), filepath.Join(w, ".env")}, keyFiles(w)...) {
+			if _, err := os.Lstat(guarded); err == nil {
+				if err := setAccess(guarded, allAccess, windows.DENY_ACCESS); err != nil {
+					return nil, nil, fmt.Errorf("the sandbox could not close %s to commands: %v", t.s.tilde(guarded), err)
+				}
+			}
+		}
+		if toml := filepath.Join(w, "nexalware.toml"); fileExists(toml) {
+			if err := setAccess(toml, changeAccess, windows.DENY_ACCESS); err != nil {
+				return nil, nil, fmt.Errorf("the sandbox could not close %s to commands: %v", t.s.tilde(toml), err)
+			}
+		}
+	}
+	if t.s.engine != "" && fileExists(t.s.engine) {
+		_ = setAccess(t.s.engine, allAccess, windows.DENY_ACCESS)
+	}
+	if !slices.ContainsFunc(writable, func(w string) bool { return inside(w, folder) }) {
+		if err := setAccess(folder, readAndRun, windows.GRANT_ACCESS); err != nil {
+			return nil, nil, fmt.Errorf("the sandbox could not let commands read %s: %v", t.s.tilde(folder), err)
+		}
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if t.s.home != "" && inside(t.s.home, dir) && fileExists(dir) {
+			_ = setAccess(dir, readAndRun, windows.GRANT_ACCESS)
+		}
+	}
+	mode := "local"
+	if network {
+		mode = "net"
+	}
+	return append([]string{self}, args...), []string{containedEnv + "=" + mode}, nil
+}
+
+// containerWorks checks once that a command in the AppContainer runs, can write where it was let,
+// and cannot write anywhere else.
+var containerWorks = sync.OnceValue(func() bool {
+	if _, err := containerSID(); err != nil {
+		return false
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	allowed, err := os.MkdirTemp("", "nexalware-sandbox-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(allowed)
+	other, err := os.MkdirTemp("", "nexalware-sandbox-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(other)
+	if setAccess(allowed, allAccess, windows.GRANT_ACCESS) != nil {
+		return false
+	}
+	script := "Set-Content -Path ok.txt -Value ok; Set-Content -Path '" + filepath.Join(other, "no.txt") + "' -Value no"
+	cmd := exec.Command(self, append(shellOf(), script)...)
+	cmd.Dir = allowed
+	cmd.Env = append(cleanEnvironment(), containedEnv+"=local")
+	_ = cmd.Run()
+	return fileExists(filepath.Join(allowed, "ok.txt")) && !fileExists(filepath.Join(other, "no.txt"))
+})

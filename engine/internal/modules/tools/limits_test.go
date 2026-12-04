@@ -74,7 +74,7 @@ func TestAgentsStayInsideTheOwnersFolders(t *testing.T) {
 			t.Errorf("%s was accepted", bad)
 		}
 	}
-	if s.sandbox == seatbelt && s.home != "" {
+	if s.boxed() == seatbelt && s.home != "" {
 		profile, err := (&terminal{s: s}).profile(nil, false)
 		if err != nil || !strings.Contains(profile, "(deny file-read* (subpath \""+s.home+"\"))") {
 			t.Errorf("the sandbox does not keep commands out of the home folder: %v\n%s", err, profile)

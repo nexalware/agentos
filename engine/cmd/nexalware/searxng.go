@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/nexalware/agentos/engine/internal/modules/tools"
@@ -61,14 +62,37 @@ func searxngCommand(args []string) error {
 // docker runs one docker command, explaining when Docker is missing.
 func docker(out io.Writer, args ...string) error {
 	if _, err := exec.LookPath("docker"); err != nil {
-		return errors.New("SearXNG runs in Docker, which is not on this computer. Install Docker Desktop (or Docker Engine on Linux), then try again")
+		return errors.New(dockerMissing())
+	}
+	if err := exec.Command("docker", "info").Run(); err != nil {
+		return errors.New("Docker is installed but not running.\n  1. Open Docker Desktop (on Linux: sudo systemctl start docker).\n" +
+			"  2. Wait until it says Docker is running.\n  3. Run this command again.")
 	}
 	cmd := exec.Command("docker", args...)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker %s did not work; is Docker running?", args[0])
+		return fmt.Errorf("docker %s did not work. Check that Docker Desktop is running, then try again", args[0])
 	}
 	return nil
+}
+
+// dockerMissing explains, step by step for this computer, how to install Docker.
+func dockerMissing() string {
+	steps := map[string]string{
+		"darwin": "  1. Open https://www.docker.com/products/docker-desktop and download Docker Desktop for Mac\n" +
+			"     (Apple chip or Intel chip: Apple menu → About This Mac tells you which).\n" +
+			"  2. Open the downloaded file and drag Docker into Applications.\n  3. Open Docker from Applications and wait until it says it is running.",
+		"windows": "  1. Open https://www.docker.com/products/docker-desktop and download Docker Desktop for Windows.\n" +
+			"  2. Run the installer and click Yes if Windows asks. Restart the computer if it asks.\n" +
+			"  3. Open Docker Desktop and wait until it says it is running.",
+	}[runtime.GOOS]
+	if steps == "" {
+		steps = "  1. Open a terminal.\n  2. Type: curl -fsSL https://get.docker.com | sudo sh   and press Enter.\n" +
+			"  3. Type your password when asked (nothing shows while you type) and press Enter.\n" +
+			"  4. Type: sudo usermod -aG docker $USER   then log out and back in."
+	}
+	return "SearXNG runs in Docker, which is not on this computer yet. To install Docker:\n" + steps +
+		"\nThen run this command again: nexalware agentos searxng install"
 }
 
 // installSearXNG writes SearXNG's settings, downloads it and starts it on this computer only.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -21,11 +22,13 @@ import (
 //	asking: What the window asks, in plain words, e.g. "let Terminal control Safari".
 //	settings: Where the person can change the answer later.
 //	refused: Matches the command's output when the person or the system said no.
+//	pane: The part of System Settings where it is turned on, e.g. "Privacy_ScreenCapture".
 type osQuestion struct {
 	key      string
 	asking   string
 	settings string
 	refused  *regexp.Regexp
+	pane     string
 }
 
 // tellKey marks a context that carries a way to tell the person something while a call runs.
@@ -88,7 +91,7 @@ func questions(line string) []osQuestion {
 			scripts = true
 		case "screencapture":
 			found = append(found, osQuestion{key: "screen", asking: "let " + host + " record the screen",
-				settings: "System Settings → Privacy & Security → Screen & System Audio Recording, then turn on " + host, refused: screenNo})
+				settings: "System Settings → Privacy & Security → Screen & System Audio Recording, then turn on " + host, refused: screenNo, pane: "Privacy_ScreenCapture"})
 		}
 	}
 	if !scripts {
@@ -100,11 +103,12 @@ func questions(line string) []osQuestion {
 			continue
 		}
 		found = append(found, osQuestion{key: "automation:" + app, asking: "let " + host + " control " + app,
-			settings: "System Settings → Privacy & Security → Automation → " + host + ", then turn on " + app, refused: automationNo})
+			settings: "System Settings → Privacy & Security → Automation → " + host + ", then turn on " + app, refused: automationNo, pane: "Privacy_Automation"})
 	}
 	if keystrokes.MatchString(line) {
 		found = append(found, osQuestion{key: "accessibility", asking: "let " + host + " control this computer (Accessibility)",
-			settings: "System Settings → Privacy & Security → Accessibility, then turn on " + host, refused: accessibleNo})
+			settings: "System Settings → Privacy & Security → Accessibility, then turn on " + host, refused: accessibleNo,
+			pane: "Privacy_Accessibility"})
 	}
 	return found
 }
@@ -123,24 +127,56 @@ func (s *Session) refusedBefore(asked []osQuestion) *osQuestion {
 }
 
 // osRefused finds the question the operating system said no to in a command's output, remembers it
-// for the task, and returns the note for the model.
-func (s *Session) osRefused(asked []osQuestion, output string) string {
+// for the task, opens the place in System Settings where the person can allow it, tells them how,
+// and returns the note for the model.
+func (s *Session) osRefused(ctx context.Context, asked []osQuestion, output string) string {
 	for _, q := range asked {
 		if q.refused.MatchString(output) {
-			s.mu.Lock()
-			s.refusedOS[q.key] = true
-			s.mu.Unlock()
+			s.refuse(ctx, q)
 			return refusedNote(q)
 		}
 	}
 	return ""
 }
 
+// refuse remembers a no from the operating system for the task and, the first time, helps the
+// person change it.
+func (s *Session) refuse(ctx context.Context, q osQuestion) {
+	s.mu.Lock()
+	first := !s.refusedOS[q.key]
+	s.refusedOS[q.key] = true
+	s.mu.Unlock()
+	if !first {
+		return
+	}
+	opened := openSettings(ctx, q.pane)
+	where := "open " + q.settings
+	if opened {
+		where = "System Settings is now open at the right place: " + strings.TrimPrefix(q.settings, "System Settings → ")
+	}
+	tell(ctx, fmt.Sprintf("macOS did not let the agent %s. To allow it: %s. If macOS asks you to quit and reopen %s, "+
+		"do that, then ask the agent again.", strings.TrimPrefix(q.asking, "let "+hostApp()+" "), where, hostApp()))
+}
+
+// openSettings opens a part of System Settings' Privacy & Security on macOS for the person.
+var openSettings = openSettingsPane
+
+// openSettingsPane opens a part of System Settings' Privacy & Security on macOS.
+func openSettingsPane(ctx context.Context, pane string) bool {
+	if runtime.GOOS != "darwin" || pane == "" || !hasScreen() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "open", "x-apple.systempreferences:com.apple.preference.security?"+pane).Run() == nil
+}
+
 // refusedNote tells the model what macOS refused and what the person can do, without trying again.
 func refusedNote(q osQuestion) string {
 	return fmt.Sprintf("macOS did not allow this: it asked whether to %s, and the answer was no (or it was turned off). "+
-		"macOS asks only once, so do not try again in this task. Tell the person what you could not do, and that "+
-		"they can allow it in %s, then run the task again.", q.asking, q.settings)
+		"macOS asks only once, so do not try again in this task. The person was told how to allow it and System Settings "+
+		"was opened for them where possible. Tell them in plain words what you could not do, that they can allow it in %s "+
+		"(macOS may ask them to quit and reopen the app), and to ask you again once they have.", q.asking, q.settings)
 }
 
 // watchQuestions tells the person, once, to answer the operating system's window when a command that
