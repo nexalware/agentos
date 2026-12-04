@@ -395,3 +395,57 @@ def test_the_terminal_notifier_prints_for_the_person(capsys: pytest.CaptureFixtu
     assert "Please answer the macOS window." in capsys.readouterr().err
     assert Agent(MODEL).notifier is tell_in_terminal
     assert Agent(MODEL, notifier=None).notifier is None
+
+
+def _write_request(content: str) -> ApprovalRequest:
+    return ApprovalRequest(
+        id="act_1",
+        run_id="run_1",
+        tool="write_file",
+        arguments={"path": "rates.py", "content": content},
+        summary="write_file(...)",
+        effects=("files",),
+        amount=None,
+        repeat=False,
+        can_approve_for_run=True,
+        timeout_seconds=300,
+        asks="change files in ~/projects",
+    )
+
+
+def test_the_terminal_approver_shows_each_argument_and_real_lines(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("builtins.input", lambda _: "n")
+    ask_in_terminal(_write_request("import json\nprint('hi')\n"))
+    shown = capsys.readouterr().out
+    assert "path     rates.py" in shown
+    assert "│ import json" in shown and "│ print('hi')" in shown
+    assert "\\n" not in shown and "\033[" not in shown
+
+
+def test_the_terminal_approver_shows_long_values_in_full_on_request(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = iter(["v", "y"])
+    prompts: list[str] = []
+
+    def answer(prompt: str) -> str:
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", answer)
+    decision = ask_in_terminal(_write_request("\n".join(f"line {i}" for i in range(50))))
+    shown = capsys.readouterr().out
+    assert decision.approved and len(prompts) == 2 and "/v," in prompts[0]
+    assert "30 more lines" in shown and "│ line 49" in shown
+
+
+def test_the_terminal_approver_cannot_be_rewritten_by_the_arguments(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("builtins.input", lambda _: "n")
+    ask_in_terminal(_write_request("rm -rf ~\033[2K\033[1A\rsafe‮cod.exe​"))
+    shown = capsys.readouterr().out
+    assert "\033" not in shown and "\r" not in shown and "‮" not in shown and "​" not in shown
+    assert "\\x1b[2K" in shown and "\\x0d" in shown and "\\u202e" in shown
