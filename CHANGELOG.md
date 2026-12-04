@@ -5,6 +5,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Security
+- A sign-in is refused when the browser comes back with an `iss` that is not the sign-in service's own address, or without one when the service says it always sends it (RFC 9207). This stops a sign-in being swapped for one from another service.
 - Once an agent of a run has read the web, changes and commands in the starting folder ask first, since a page can hide instructions.
 - A run whose time ran out while it waited for a tool now always ends as out of time. Before, it could sometimes take one more step and end as completed.
 - Errors about a tool's arguments no longer show the engine's folder, which could hold the person's account name.
@@ -12,6 +13,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - The engine and the Python wheels are built with Go 1.27.4, which fixes known flaws in the standard library's HTTP, HTTP/2 and certificate code that Go 1.27.1 had (GO-2026-6859, GO-2026-6809, GO-2026-6617 and others). `nexalware agentos driver new` writes drivers that need Go 1.27.4 too.
 
 ### Added
+- `MCP(sign_in_permissions=[...])` asks people to allow only what the agent needs, e.g. `["repo"]` for GitHub or `["channels:read", "chat:write"]` for Slack. `nexalware agentos mcp sign-in --url ... --name github --app-id GITHUB_APP_ID --app-secret GITHUB_APP_SECRET --permission repo` does the same from the terminal.
+- Sign-ins work with services that name their whole site as the resource, as Slack's does, and accept Slack's "user" tokens.
 - MCP servers in the engine (ADR 0010, step 1): an agent's `ToolSpec.mcp` names a program on this computer (`start_command`) or a server on the internet (`url`), and its tools reach the model as `<server>__<tool>`. Keys come from `.env` through `secrets` or `headers`, or per user through `StartRun.user_secrets`; `use_only_these_tools`, `never_use_these_tools` and `run_without_asking` choose what is offered and what asks. Every MCP call asks first by default and is logged with the new effect `EFFECT_MCP`. Nothing is downloaded by itself: `npx`, `uvx` and `docker` are started so they never download, and what is missing is explained with steps. In Python: `MCP(name, start_command=... | url=..., ...)` in `Agent(tools=[...])`, `MCP.load("mcp.json")`, and `.check()`, `.tools()`, `.call()` and `.for_user()` to look at a server and call its tools from code with no agent (engine calls `InspectMcpServer` and `CallMcpTool`).
 - `nexalware agentos mcp tools|check|install`: see every tool of an MCP server and whether agents get it and whether it asks, check every server in `mcp.json` with steps for each problem, and download a server after saying what will be downloaded and asking.
 - Signing in to MCP servers with an account (OAuth), so nobody copies tokens: the first time an agent uses a server that needs it, the person gets a link (`Agent(ask_to_sign_in=...)`, by default printed and opened in the browser), signs in, and the run carries on. Sign-ins are kept encrypted with `NEXALWARE_SECRETS_KEY` (added to `.env` by `nexalware agentos init`), renewed by themselves, and kept per user with `each_user_has_own_account=True`. `MCP.sign_in()`, `MCP.sign_out()`, `sign_ins()`, `finish_sign_in()` for apps on a server, and `nexalware agentos mcp sign-in|sign-ins|sign-out`.
@@ -87,13 +90,6 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Python SDK 0.2.0a1: agents (`Agent`, tools from functions, memory, approvals, agents as tools, helpers), plus `audio.list_voices()`, `audio.named_voices()`, `audio.preview()`, `Voice`, `Speech.play()`, and an automatic restart of an engine left running from an older release.
 - Python SDK 0.1.0a3: `audio.speak(voice=[...])` and `NexalwareError.retry_after`.
 - Python SDK 0.1.0a2: images in messages (`Message(..., images=[...])`, any number), usage `Labels` on chat, stream, transcribe and speak, `served_model` on replies and streams, and `status()` for the engine's providers, modules and drivers.
-
-### Added (signing in to GitHub and Slack)
-- `MCP(sign_in_permissions=[...])` asks people to allow only what the agent needs, e.g. `["repo"]` for GitHub or `["channels:read", "chat:write"]` for Slack. `nexalware agentos mcp sign-in --url ... --name github --app-id GITHUB_APP_ID --app-secret GITHUB_APP_SECRET --permission repo` does the same from the terminal.
-- Sign-ins work with services that name their whole site as the resource, as Slack's does, and accept Slack's "user" tokens.
-
-### Security
-- A sign-in is refused when the browser comes back with an `iss` that is not the sign-in service's own address, or without one when the service says it always sends it (RFC 9207). This stops a sign-in being swapped for one from another service.
 
 ### Changed
 - `nexalware.toml` written by `init` is reorganised for beginners: how to change a setting in three steps, the sections people change most first (what agents may do, MCP servers, models, memory, agents), advanced ones last. It now lists `ask_first`, `[tools.mcp]` and `[agents] helpers`.
