@@ -127,6 +127,7 @@ Every example is a complete project you can run. New examples are added next to 
 | Example | What it shows |
 |---|---|
 | [Alisa](examples/alisa) | An assistant you talk or type to, that can see: speech to text, images, chat with fallback, text to speech |
+| [Voice assistant](examples/voice-assistant) | Wakes on its name, pushes your code to GitHub, tells your Slack community, and asks for approval by voice: `toolbox.computer` and MCP servers (needs 0.2.0a2) |
 | [Embedded engine](engine/examples/embedded) | Running the engine inside a Go program |
 
 ## How it works
