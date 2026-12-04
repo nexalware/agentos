@@ -93,7 +93,20 @@ def test_ask_settings(engine: Engine) -> None:
     assert dict(toolbox.computer.settings) == {}
     with pytest.raises(ValueError):
         toolbox.files(ask="sometimes")  # type: ignore[arg-type]
+    both = toolbox.computer(ask="everything")(can_only_use=Path("~/projects"))
+    assert dict(both.settings) == {"ask": "everything", "can_only_use": ["~/projects"]}
+    assert dict(toolbox.files(can_only_use=["a", "b"]).settings) == {"can_only_use": ["a", "b"]}
+    for empty in ([], [" "]):
+        with pytest.raises(ValueError, match="at least one folder"):
+            toolbox.computer(can_only_use=empty)
     with pytest.raises(TypeError):
         toolbox.clock(ask="everything")  # type: ignore[operator]
     with pytest.raises(ToolDefinitionError, match="added twice"):
         Agent(MODEL, tools=[toolbox.clock, toolbox.clock], engine=engine)
+
+
+def test_agents_stay_in_the_folders_they_can_use(engine: Engine, project: Path) -> None:
+    elsewhere = Path.home() / "nexalware-test-elsewhere" / "diary.txt"
+    agent = Agent(MODEL, tools=[toolbox.files(can_only_use=[project])], engine=engine)
+    reply = agent.run(calls(("read_file", {"path": str(elsewhere)})))
+    assert "outside the folders" in reply.text and "can_only_use" in reply.text

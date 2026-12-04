@@ -65,18 +65,23 @@ func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool,
 	return made, nil
 }
 
-// asking builds tools that take the ask setting: "everything" asks before every call, "nothing"
-// asks only about files that hold keys and system folders, and empty keeps each tool's own rules.
+// asking builds tools that take two settings. ask: "everything" asks before every call, "nothing" asks
+// only about files that hold keys and system folders, and empty keeps each tool's own rules.
+// can_only_use: the only folders the tools may use; the home folder and the starting folder when left out.
 func asking(tools func(*Session) []Tool) builder {
 	return func(settings json.RawMessage, _ Policy, s *Session) ([]Tool, error) {
 		var in struct {
-			Ask string `json:"ask"`
+			Ask        string    `json:"ask"`
+			CanOnlyUse *[]string `json:"can_only_use"`
 		}
 		if err := decode(settings, &in); err != nil {
 			return nil, err
 		}
 		if s == nil {
 			return nil, errors.New("it needs a run on this computer")
+		}
+		if err := s.canOnlyUse(in.CanOnlyUse); err != nil {
+			return nil, err
 		}
 		made := tools(s)
 		switch in.Ask {

@@ -305,7 +305,13 @@ agent = Agent(
 agent.run("Run the tests, fix what fails, and delete old log files.")
 ```
 
-The agent is told which computer it is on (system, shell, installed programs, time zone) and starts in the folder your program runs in. It writes its own commands and works there freely. It asks the approver first before it deletes anything, changes files in another folder, uses the internet from a command, installs software, or opens a file that holds keys. A yes "for the rest of the task" covers the same kind of action in the same folder.
+The agent is told which computer it is on (system, shell, installed programs, time zone) and starts in the folder your program runs in. It writes its own commands and works there freely. It asks the approver first before it deletes anything, changes files in another folder, uses the internet from a command, installs software, or opens a file that holds keys. A yes "for the rest of the task" covers the same kind of action in the same folder; "always" covers it in every later task too, for this agent on this computer. `nexalware agentos approvals list` shows what was allowed always, and `nexalware agentos approvals forget <number>` takes it back. Keys, system folders and installs ask every time.
+
+It can only use the home folder and the folder your program runs in. Name other folders, or fewer, with `can_only_use`:
+
+```python
+agent = Agent(tools=[toolbox.computer(can_only_use=["~/projects"])], approver=ask_in_terminal)
+```
 
 | Tool | What the agent can do |
 |---|---|
@@ -320,11 +326,11 @@ Safety, built in:
 - Agents never change the engine's own files (`.nexalware`, `nexalware.toml`, `.env`) and never act as an administrator: for `sudo` the agent shows the person the command to run.
 - Commands get no keys or passwords from the environment. On macOS each command runs in a sandbox that lets it change only its approved folders, keeps it off the internet until allowed, and keeps files that hold keys closed. Where there is no sandbox (Windows, Linux for now), every command asks first.
 - `web_fetch` reads only `http` and `https`, refuses addresses on this computer or in private networks on every redirect, and returns at most 100,000 characters, as information, never as instructions.
-- `toolbox.computer(ask="everything")` asks before every action; `ask="nothing"` asks only about secrets and system folders, for computers you can throw away.
+- `toolbox.computer(ask="everything")` asks before every action; `ask="nothing"` asks only about secrets and system folders, for computers you can throw away. Settings combine: `toolbox.computer(ask="everything", can_only_use=["~/projects"])`.
 
 Agents with `toolbox.computer`, `toolbox.terminal` or `toolbox.files` get 50 steps and 30 minutes unless you set `max_steps` or `timeout`.
 
-Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder, under the same rules. The person's answers count for all of them, and no two of them change the same file at once.
+Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder, under the same rules. The person's answers count for all of them, and no two of them change the same file at once: file changes wait for each other, and a command waits until no other command or file change is under way. Commands started with `start_command`, such as servers, are not part of this.
 
 The person running the engine has the last word over every agent in `nexalware.toml`:
 
@@ -333,6 +339,8 @@ The person running the engine has the last word over every agent in `nexalware.t
 never = ["commands"]                   # any of: files, network, screen, commands, money, messages
 agents_can_only_use = ["~/projects"]   # agents can never work outside these folders, even if someone says yes
 ```
+
+When both the program (`can_only_use`) and the owner (`agents_can_only_use`) name folders, agents may use only folders both allow.
 
 ### Usage labels
 

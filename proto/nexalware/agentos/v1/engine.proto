@@ -608,6 +608,9 @@ message ToolResult {
 //     built-in tool what asks names, e.g. changing files in that folder.
 //   approver: Who decided, written to the action log.
 //   confirm_repeat: Needed to approve a repeat.
+//   always: Approve, and allow what asks names for this agent in every later task on this computer,
+//     where can_approve_always allows it. The person sees and removes these with
+//     nexalware agentos approvals list|forget.
 message ApprovalDecision {
   string approval_id = 1;
   bool approved = 2;
@@ -615,6 +618,7 @@ message ApprovalDecision {
   bool for_run = 4;
   string approver = 5;
   bool confirm_repeat = 6;
+  bool always = 7;
 }
 
 // CancelRun stops the run and every helper.
@@ -710,6 +714,9 @@ message ToolCallRequested {
 //   agent: The name of the agent whose tool it is.
 //   asks: What the person is asked to allow, in plain words, e.g. "change files in ~/Videos"; empty for
 //     a tool that always asks.
+//   can_approve_always: always is allowed: only for changing or deleting files in a folder, the
+//     internet for commands, or a program's commands; never for keys, system folders, installs, money,
+//     repeats or tools that ask every time.
 message ApprovalRequired {
   string approval_id = 1;
   string run_id = 2;
@@ -723,6 +730,7 @@ message ApprovalRequired {
   bool can_approve_for_run = 10;
   string agent = 11;
   string asks = 12;
+  bool can_approve_always = 13;
 }
 
 // HelperOutcome is how a helper ended.

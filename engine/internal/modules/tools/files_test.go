@@ -16,7 +16,7 @@ func sessionIn(t *testing.T, folder string) *Session {
 	t.Helper()
 	m := NewModule()
 	m.dataDir = filepath.Join(t.TempDir(), ".nexalware")
-	s, err := m.Open(folder)
+	s, err := m.Open(folder, "worker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,15 +390,15 @@ func TestWritingEditingAndChangingManyFiles(t *testing.T) {
 func TestSessionsAndAskSettings(t *testing.T) {
 	m := NewModule()
 	for _, folder := range []string{"relative/path", filepath.Join(t.TempDir(), "missing")} {
-		if _, err := m.Open(folder); err == nil {
+		if _, err := m.Open(folder, "worker"); err == nil {
 			t.Errorf("%s was accepted", folder)
 		}
 	}
 	home, _ := os.UserHomeDir()
-	if s, err := m.Open(home); err != nil || s.free {
+	if s, err := m.Open(home, "worker"); err != nil || s.free {
 		t.Errorf("the home folder is free to change: %v", err)
 	}
-	if s, err := m.Open(string(filepath.Separator)); err != nil || s.free {
+	if s, err := m.Open(string(filepath.Separator), "worker"); err != nil || s.free {
 		t.Errorf("the whole disk is free to change: %v", err)
 	}
 	s := sessionIn(t, t.TempDir())

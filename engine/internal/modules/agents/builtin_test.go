@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,7 +87,7 @@ func TestComputerAgentsWorkFreelyInTheirFolderAndAskElsewhere(t *testing.T) {
 	log := withActions(t, h)
 	withToolbox(t, h, tools.Settings{})
 	agent := agentSpec("worker")
-	agent.Tools = append(agent.Tools, builtin("computer", nil), builtin("clock", nil))
+	agent.Tools = append(agent.Tools, builtin("computer", map[string]any{"can_only_use": []string{filepath.Dir(folder)}}), builtin("clock", nil))
 
 	answer := func(a *agentosv1.ApprovalRequired) []*agentosv1.ApprovalDecision {
 		first := strings.Contains(a.GetAsks(), "change files in")
@@ -123,7 +124,8 @@ func TestComputerAgentsWorkFreelyInTheirFolderAndAskElsewhere(t *testing.T) {
 	for _, a := range got {
 		statuses = append(statuses, a.Tool+":"+string(a.Status))
 	}
-	if strings.Join(statuses, ",") != "write_file:done,write_file:done,write_file:done,delete:rejected" {
+	slices.Sort(statuses)
+	if strings.Join(statuses, ",") != "delete:rejected,write_file:done,write_file:done,write_file:done" {
 		t.Errorf("action log = %v", statuses)
 	}
 }
@@ -132,7 +134,7 @@ func TestAgentsThatUseTheComputerGetMoreRoom(t *testing.T) {
 	folder, _ := project(t)
 	box := tools.NewModule()
 	box.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
-	session, err := box.Open(folder)
+	session, err := box.Open(folder, "worker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +213,7 @@ func TestBuiltInMistakesAreClear(t *testing.T) {
 func TestCommandsRunInTheEngineAndDeletesAsk(t *testing.T) {
 	folder, _ := project(t)
 	box := tools.NewModule()
-	session, err := box.Open(folder)
+	session, err := box.Open(folder, "worker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,4 +264,54 @@ func byNameTool(t *testing.T, box *tools.Module, s *tools.Session, name string) 
 	}
 	t.Fatalf("no tool %s", name)
 	return tools.Tool{}
+}
+
+func TestAlwaysIsRememberedAcrossTasks(t *testing.T) {
+	folder, other := project(t)
+	box, data := tools.NewModule(), filepath.Join(t.TempDir(), ".nexalware")
+	box.SetDataDir(data)
+	box.SetScratch()
+	if err := box.Reload(kernel.Env{Settings: &tools.Settings{}}); err != nil {
+		t.Fatal(err)
+	}
+	agent := agentSpec("editor")
+	agent.Tools = append(agent.Tools, builtin("computer", map[string]any{"can_only_use": []string{filepath.Dir(folder)}}))
+	task := func(file string, answer approver) []*agentosv1.ApprovalRequired {
+		h := newHarness(t, steps("Done.",
+			[]models.ToolCall{call("w", "write_file", map[string]any{"path": filepath.Join(other, file), "content": "x"})},
+			[]models.ToolCall{call("s", "read_file", map[string]any{"path": ".env"})}), say("unused"))
+		h.folder = folder
+		withActions(t, h)
+		h.module.toolbox = box
+		out, asked, _ := driveApproving(start(t, t.Context(), h, agent, "Save it"), answer, receipt)
+		if out.err != nil {
+			t.Fatal(out.err)
+		}
+		if _, err := os.Stat(filepath.Join(other, file)); err != nil {
+			t.Errorf("%s was not written: %v", file, err)
+		}
+		return asked
+	}
+	if err := os.WriteFile(filepath.Join(folder, ".env"), []byte("KEY=1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	always := func(a *agentosv1.ApprovalRequired) []*agentosv1.ApprovalDecision {
+		return []*agentosv1.ApprovalDecision{{ApprovalId: a.GetApprovalId(), Approved: true, Always: true, Approver: "ada"}}
+	}
+	asked := task("a.txt", always)
+	if len(asked) != 2 || !asked[0].GetCanApproveAlways() || asked[1].GetCanApproveAlways() {
+		t.Fatalf("first task asked = %v", asked)
+	}
+	asked = task("b.txt", always)
+	if len(asked) != 1 || asked[0].GetTool() != "read_file" {
+		t.Fatalf("an always answer was not remembered; asked = %v", asked)
+	}
+	saved, err := tools.LoadSaved(data)
+	if err != nil || len(saved) != 1 || saved[0].Agent != "editor" || saved[0].Kind != tools.NeedChange || !strings.HasPrefix(saved[0].Words, "change files in ") {
+		t.Errorf("saved = %+v, %v", saved, err)
+	}
+	agent.Name = "writer"
+	if asked := task("c.txt", always); len(asked) != 2 {
+		t.Errorf("another agent used editor's always answer; asked = %v", asked)
+	}
 }

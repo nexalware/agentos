@@ -109,7 +109,7 @@ print(agent.run("Where is order A-1042?").text)
 
 - **Your own tools:** any function, with ` + "`@tool`" + `. Add ` + "`approval=True`" + ` to ask a person first.
 - **Ready-made tools** in ` + "`toolbox`" + `: ` + "`toolbox.computer`" + ` lets the agent use this computer like a person at a terminal: run commands, read and change files, read web pages, check the time. ` + "`toolbox.terminal`" + `, ` + "`toolbox.files`" + `, ` + "`toolbox.web_fetch`" + ` and ` + "`toolbox.clock`" + ` give one part each.
-- **Approvals:** ` + "`ask_in_terminal`" + ` says what the agent wants to do and shows the exact call. Answer yes once, yes for the rest of the task, no, or no for the rest of the task. A no is remembered for the whole task.
+- **Approvals:** ` + "`ask_in_terminal`" + ` says what the agent wants to do and shows the exact call. Answer yes once, yes for the rest of the task, no, or no for the rest of the task. For changing or deleting files in a folder, you can also type ` + "`always`" + `: that agent stops asking about it in later tasks too. A no is remembered for the whole task.
 - **Big tasks:** the agent can split them among helpers that work at the same time. You see each one start and finish.
 
 ## Step 6: Remember conversations
@@ -137,11 +137,20 @@ print(agent.run("Run the tests, fix what fails, and delete old log files").text)
 The agent is told which computer it is on and starts in the folder your program runs in. It writes its own commands and works there freely. It asks you first before it:
 
 - deletes anything (deleted files go to ` + "`.nexalware/trash`" + `, so you can restore them)
-- changes files in any other folder (say yes for the rest of the task and it stops asking about that folder)
+- changes files in any other folder (say yes for the rest of the task, or always, and it stops asking about that folder)
 - uses the internet from a command, or installs software
 - opens files that hold keys or passwords, such as ` + "`.env`" + `
 
 It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
+
+It can only use your home folder and this project's folder. To choose the folders yourself: ` + "`toolbox.computer(can_only_use=[\"~/projects\"])`" + `.
+
+See what agents may always do, and take it back:
+
+` + "```bash" + `
+nexalware agentos approvals list
+nexalware agentos approvals forget 1
+` + "```" + `
 
 Two optional lines in ` + "`nexalware.toml`" + ` give you, the person who runs this computer, the last word over every agent:
 
@@ -151,7 +160,7 @@ never = ["commands"]                   # no agent may run commands here
 agents_can_only_use = ["~/projects"]   # agents can never work outside these folders, even if someone says yes
 ` + "```" + `
 
-Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder and under the same rules. Your answers count for all of them, and no two of them change the same file at once.
+Big jobs can be shared out: the agent can start helpers that work at the same time, in the same folder and under the same rules. Your answers count for all of them, and no two of them change the same file at once; their commands take turns.
 
 Every action that needed approval, such as a payment, is kept in a permanent log:
 

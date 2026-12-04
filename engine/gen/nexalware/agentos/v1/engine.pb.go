@@ -3889,6 +3889,9 @@ func (*ToolResult_Error) isToolResult_Result() {}
 //	  built-in tool what asks names, e.g. changing files in that folder.
 //	approver: Who decided, written to the action log.
 //	confirm_repeat: Needed to approve a repeat.
+//	always: Approve, and allow what asks names for this agent in every later task on this computer,
+//	  where can_approve_always allows it. The person sees and removes these with
+//	  nexalware agentos approvals list|forget.
 type ApprovalDecision struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
@@ -3897,6 +3900,7 @@ type ApprovalDecision struct {
 	ForRun        bool                   `protobuf:"varint,4,opt,name=for_run,json=forRun,proto3" json:"for_run,omitempty"`
 	Approver      string                 `protobuf:"bytes,5,opt,name=approver,proto3" json:"approver,omitempty"`
 	ConfirmRepeat bool                   `protobuf:"varint,6,opt,name=confirm_repeat,json=confirmRepeat,proto3" json:"confirm_repeat,omitempty"`
+	Always        bool                   `protobuf:"varint,7,opt,name=always,proto3" json:"always,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3969,6 +3973,13 @@ func (x *ApprovalDecision) GetApprover() string {
 func (x *ApprovalDecision) GetConfirmRepeat() bool {
 	if x != nil {
 		return x.ConfirmRepeat
+	}
+	return false
+}
+
+func (x *ApprovalDecision) GetAlways() bool {
+	if x != nil {
+		return x.Always
 	}
 	return false
 }
@@ -4452,6 +4463,9 @@ func (x *ToolCallRequested) GetAgent() string {
 //	agent: The name of the agent whose tool it is.
 //	asks: What the person is asked to allow, in plain words, e.g. "change files in ~/Videos"; empty for
 //	  a tool that always asks.
+//	can_approve_always: always is allowed: only for changing or deleting files in a folder, the
+//	  internet for commands, or a program's commands; never for keys, system folders, installs, money,
+//	  repeats or tools that ask every time.
 type ApprovalRequired struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId       string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
@@ -4466,6 +4480,7 @@ type ApprovalRequired struct {
 	CanApproveForRun bool                   `protobuf:"varint,10,opt,name=can_approve_for_run,json=canApproveForRun,proto3" json:"can_approve_for_run,omitempty"`
 	Agent            string                 `protobuf:"bytes,11,opt,name=agent,proto3" json:"agent,omitempty"`
 	Asks             string                 `protobuf:"bytes,12,opt,name=asks,proto3" json:"asks,omitempty"`
+	CanApproveAlways bool                   `protobuf:"varint,13,opt,name=can_approve_always,json=canApproveAlways,proto3" json:"can_approve_always,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -4582,6 +4597,13 @@ func (x *ApprovalRequired) GetAsks() string {
 		return x.Asks
 	}
 	return ""
+}
+
+func (x *ApprovalRequired) GetCanApproveAlways() bool {
+	if x != nil {
+		return x.CanApproveAlways
+	}
+	return false
 }
 
 // HelperSummary is one helper's task, outcome, time and cost.
@@ -5099,7 +5121,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\voutput_json\x18\x02 \x01(\tH\x00R\n" +
 	"outputJson\x12\x16\n" +
 	"\x05error\x18\x03 \x01(\tH\x00R\x05errorB\b\n" +
-	"\x06result\"\xc3\x01\n" +
+	"\x06result\"\xdb\x01\n" +
 	"\x10ApprovalDecision\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1a\n" +
@@ -5107,7 +5129,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x17\n" +
 	"\afor_run\x18\x04 \x01(\bR\x06forRun\x12\x1a\n" +
 	"\bapprover\x18\x05 \x01(\tR\bapprover\x12%\n" +
-	"\x0econfirm_repeat\x18\x06 \x01(\bR\rconfirmRepeat\"\v\n" +
+	"\x0econfirm_repeat\x18\x06 \x01(\bR\rconfirmRepeat\x12\x16\n" +
+	"\x06always\x18\a \x01(\bR\x06always\"\v\n" +
 	"\tCancelRun\"\x9a\x03\n" +
 	"\n" +
 	"AgentEvent\x12<\n" +
@@ -5139,7 +5162,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\x12'\n" +
 	"\x0ftimeout_seconds\x18\x06 \x01(\x01R\x0etimeoutSeconds\x12\x1b\n" +
 	"\taction_id\x18\a \x01(\tR\bactionId\x12\x14\n" +
-	"\x05agent\x18\b \x01(\tR\x05agent\"\x99\x03\n" +
+	"\x05agent\x18\b \x01(\tR\x05agent\"\xc7\x03\n" +
 	"\x10ApprovalRequired\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x15\n" +
@@ -5154,7 +5177,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x13can_approve_for_run\x18\n" +
 	" \x01(\bR\x10canApproveForRun\x12\x14\n" +
 	"\x05agent\x18\v \x01(\tR\x05agent\x12\x12\n" +
-	"\x04asks\x18\f \x01(\tR\x04asksB\t\n" +
+	"\x04asks\x18\f \x01(\tR\x04asks\x12,\n" +
+	"\x12can_approve_always\x18\r \x01(\bR\x10canApproveAlwaysB\t\n" +
 	"\a_amount\"\x96\x02\n" +
 	"\rHelperSummary\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x12\n" +

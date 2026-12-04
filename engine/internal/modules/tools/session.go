@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/semaphore"
 )
 
 // Kinds of access a call can need beyond what its agent already has.
@@ -95,10 +97,16 @@ func systemFolders() []string {
 //	temp: Temporary folders, where anything may be changed.
 //	engine: The engine's own folder, which agents may never change.
 //	trash: Where this run's deleted files go.
-//	granted: What the person allowed for the rest of the run, by kind; folders cover the folders inside.
+//	agent: The name of the program's agent, which "always" answers are saved for.
+//	saved: Held while the saved "always" answers are changed.
+//	granted: What the person allowed for the rest of the run or always, by kind; folders cover the
+//	  folders inside.
 //	jobs: Background commands, stopped when the run ends.
-//	limit: The only folders the owner lets agents use; empty means no limit.
+//	limit, limited: The only folders agents of the run may use, when limited: what every list, the
+//	  owner's and each tool's can_only_use, has in common.
 //	locks: One lock per file being changed, so agents of the run never change a file at the same time.
+//	changes: Lets one command run alone, or file changes side by side, so a command of one agent never
+//	  changes files while another agent's command or file tool does.
 type Session struct {
 	start, shown string
 	free         bool
@@ -108,6 +116,10 @@ type Session struct {
 	trash        string
 	sandbox      sandboxKind
 	limit        []string
+	limited      bool
+	changes      *semaphore.Weighted
+	agent        string
+	saved        *sync.Mutex
 
 	mu      sync.Mutex
 	locks   map[string]*sync.Mutex
@@ -117,8 +129,9 @@ type Session struct {
 	closed  bool
 }
 
-// Open starts a session in folder, the folder the program runs in; empty means the engine's folder.
-func (m *Module) Open(folder string) (*Session, error) {
+// Open starts a session for the program's agent in folder, the folder the program runs in; empty means
+// the engine's folder. What the person allowed the agent always is allowed from the start.
+func (m *Module) Open(folder, agent string) (*Session, error) {
 	if strings.TrimSpace(folder) == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -137,7 +150,7 @@ func (m *Module) Open(folder string) (*Session, error) {
 		return nil, fmt.Errorf("%s is not a folder", folder)
 	}
 	s := &Session{start: real, shown: filepath.Clean(folder), engine: m.dataDir, sandbox: m.sandbox,
-		limit: m.Policy().Limit, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}}
+		changes: semaphore.NewWeighted(everyChange), agent: agent, saved: &m.saved, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}}
 	if home, err := os.UserHomeDir(); err == nil {
 		s.home, _ = filepath.EvalSymlinks(home)
 	}
@@ -151,12 +164,24 @@ func (m *Module) Open(folder string) (*Session, error) {
 		}
 	}
 	s.free = filepath.Dir(real) != real && real != s.home && !s.inSystem(real)
-	if s.outside(real) {
-		return nil, fmt.Errorf("this program runs in %s, which is outside the folders agents can use on this computer "+
-			"(agents_can_only_use in nexalware.toml)", s.tilde(s.shown))
+	if owner := m.Policy().Limit; len(owner) > 0 {
+		s.narrow(owner)
+		if s.outside(real) {
+			return nil, fmt.Errorf("this program runs in %s, which is outside the folders agents can use on this computer "+
+				"(agents_can_only_use in nexalware.toml)", s.tilde(s.shown))
+		}
 	}
 	if m.dataDir != "" {
 		_, s.engine = s.resolve(m.dataDir)
+		saved, err := LoadSaved(s.engine)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range saved {
+			if v.Agent == agent && CanSave([]Need{{Kind: v.Kind}}) {
+				s.granted[v.Kind] = append(s.granted[v.Kind], v.Place)
+			}
+		}
 	}
 	suffix := make([]byte, 4)
 	_, _ = rand.Read(suffix)
@@ -346,23 +371,99 @@ func (s *Session) inSystem(real string) bool {
 	return false
 }
 
-// outside reports whether a real path is outside the folders the owner lets agents use.
-func (s *Session) outside(real string) bool {
-	if len(s.limit) == 0 || s.inTemp(real) {
-		return false
+// narrow keeps agents of the run to what both the folders they may use so far and these real folders
+// hold, so the strictest list always wins.
+func (s *Session) narrow(folders []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.limited {
+		s.limit, s.limited = slices.Clone(folders), true
+		return
 	}
-	return !slices.ContainsFunc(s.limit, func(f string) bool { return inside(f, real) })
+	var both []string
+	for _, a := range s.limit {
+		for _, b := range folders {
+			switch {
+			case inside(b, a):
+				both = append(both, a)
+			case inside(a, b):
+				both = append(both, b)
+			}
+		}
+	}
+	slices.Sort(both)
+	s.limit = slices.Compact(both)
 }
 
-// refuseOutside is the error for a path outside the owner's folders.
+// canOnlyUse keeps the run to the folders a developer named for a tool, or to the home folder and the
+// starting folder when they named none.
+func (s *Session) canOnlyUse(names *[]string) error {
+	folders := []string{s.start}
+	if s.home != "" {
+		folders = append(folders, s.home)
+	}
+	if names != nil {
+		if len(*names) == 0 {
+			return errors.New("can_only_use needs at least one folder, e.g. [\"~/projects\"]")
+		}
+		folders = folders[:0]
+		for _, name := range *names {
+			shown, real := s.resolve(name)
+			if info, err := os.Stat(real); err != nil || !info.IsDir() {
+				return fmt.Errorf("can_only_use: %s is not a folder on this computer", s.tilde(shown))
+			}
+			folders = append(folders, real)
+		}
+		if !slices.ContainsFunc(folders, func(f string) bool { return inside(f, s.start) }) {
+			return fmt.Errorf("can_only_use: the program runs in %s, which is not inside any of these folders; add it", s.Start())
+		}
+	}
+	s.narrow(folders)
+	return nil
+}
+
+// usable returns the only folders agents of the run may use and whether there is such a limit.
+func (s *Session) usable() ([]string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.limit), s.limited
+}
+
+// outside reports whether a real path is outside the folders agents of the run may use.
+func (s *Session) outside(real string) bool {
+	folders, limited := s.usable()
+	if !limited || s.inTemp(real) {
+		return false
+	}
+	return !slices.ContainsFunc(folders, func(f string) bool { return inside(f, real) })
+}
+
+// refuseOutside is the error for a path outside the folders agents of the run may use.
 func (s *Session) refuseOutside(shown string) error {
-	return fmt.Errorf("%s is outside the folders agents can use on this computer, so it was not used. "+
-		"The computer's owner set this in nexalware.toml (agents_can_only_use); tell the person", s.tilde(shown))
+	return fmt.Errorf("%s is outside the folders this agent can use, so it was not used. The program's "+
+		"developer sets these with can_only_use, and the computer's owner with agents_can_only_use in "+
+		"nexalware.toml; tell the person which folder you need", s.tilde(shown))
+}
+
+// everyChange is the weight of a command, which runs alone; a file change weighs one.
+const everyChange = 1 << 30
+
+// alone waits until no other command or file change of the run is under way and holds them off until
+// the returned function is called.
+func (s *Session) alone(ctx context.Context) (func(), error) {
+	if err := s.changes.Acquire(ctx, everyChange); err != nil {
+		return nil, errors.New("the run ended while this command waited for another agent's command to finish")
+	}
+	return func() { s.changes.Release(everyChange) }, nil
 }
 
 // lock holds the files at these real paths until the returned function is called, so no other agent
-// of the run changes them meanwhile. Files are locked in order, so two agents never wait on each other.
-func (s *Session) lock(paths ...string) func() {
+// of the run changes them meanwhile and no command runs. Files are locked in order, so two agents never
+// wait on each other.
+func (s *Session) lock(ctx context.Context, paths ...string) (func(), error) {
+	if err := s.changes.Acquire(ctx, 1); err != nil {
+		return nil, errors.New("the run ended while this change waited for another agent's command to finish")
+	}
 	sorted := slices.Clone(paths)
 	slices.Sort(sorted)
 	sorted = slices.Compact(sorted)
@@ -382,7 +483,8 @@ func (s *Session) lock(paths ...string) func() {
 		for _, l := range held {
 			l.Unlock()
 		}
-	}
+		s.changes.Release(1)
+	}, nil
 }
 
 // inTemp reports whether a real path is in a temporary folder.
@@ -396,7 +498,7 @@ func (s *Session) forReading(name string) (string, string, []Need, error) {
 	if s.engineFile(real) {
 		return "", "", nil, fmt.Errorf("%s belongs to the engine, so agents may not open it", s.tilde(shown))
 	}
-	if s.outside(real) {
+	if s.outside(real) && !s.inSystem(real) {
 		return "", "", nil, s.refuseOutside(shown)
 	}
 	if s.secret(real) {

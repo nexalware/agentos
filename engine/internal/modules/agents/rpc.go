@@ -38,7 +38,7 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	if box == nil {
 		box = tools.NewModule()
 	}
-	session, err := box.Open(start.GetFolder())
+	session, err := box.Open(start.GetFolder(), start.GetAgent().GetName())
 	if err != nil {
 		return models.ToStatus(bad("%s", err.Error()))
 	}

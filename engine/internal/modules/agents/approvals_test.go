@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -514,7 +515,8 @@ func TestANoIsRememberedForTheWholeRun(t *testing.T) {
 		t.Fatalf("asked %d times; want Ada once and Bola once: %v", len(asked), asked)
 	}
 	got := recorded(t, log, out.completed.GetRunId())
-	if len(got) != 3 || got[1].Status != actions.Refused || !strings.Contains(got[1].Reason, "already declined") {
+	refused := slices.IndexFunc(got, func(a actions.Action) bool { return a.Status == actions.Refused })
+	if len(got) != 3 || refused < 0 || !strings.Contains(got[refused].Reason, "already declined") || !strings.Contains(got[refused].Arguments, "Ada") {
 		t.Errorf("recorded = %+v", got)
 	}
 

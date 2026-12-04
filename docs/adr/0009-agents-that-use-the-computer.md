@@ -1,6 +1,6 @@
 # ADR 0009: Agents that use the computer
 
-**Status:** Accepted; step 1 built
+**Status:** Accepted; steps 1 and 2 built
 **Date:** 2026-12-04
 **Replaces:** phase T2 of [ADR 0008](0008-built-in-tools-and-permissions.md), and its `[tools.files]` folder list
 
@@ -86,7 +86,7 @@ The environment a command sees holds no keys from `.env`.
 
 - *Always* is per folder and per kind of action. A new folder asks again once. There is no "always, everywhere".
 - For commands outside the sandbox (Windows), *always* covers that program, e.g. `git`, never every command.
-- *Always* answers are kept in the engine's database. `nexalware agentos approvals list` shows them and `nexalware agentos approvals forget` takes one back.
+- *Always* answers are kept in the engine's folder (see "As built (step 2)"). `nexalware agentos approvals list` shows them and `nexalware agentos approvals forget` takes one back.
 - Developers can still change what asks, per tool, in plain words: `toolbox.computer(ask="everything")`, or `ask="nothing"` for throwaway machines. A beginner never needs these.
 
 ### 5. Installing what is missing
@@ -128,7 +128,7 @@ Permissions no longer need it. It keeps two optional lines for the person who ru
 | Step | What |
 |---|---|
 | 1 | Computer information, `toolbox.computer`, `toolbox.terminal` and the file tools with move, delete, trash and multi-file changes, the folder rule and the sandbox |
-| 2 | The new approval answers and saved *always* approvals |
+| 2 | The new approval answers and saved *always* approvals (built) |
 | 3 | Questions from the operating system, installs and administrator prompts |
 | 4 | `screenshot`, `clipboard`, `open`, `notify` |
 | 5 | `web_search`, the new `web_fetch`, `read_site` |
@@ -137,6 +137,10 @@ Permissions no longer need it. It keeps two optional lines for the person who ru
 Each step is tested and committed on its own.
 
 **As built (step 1).** `tools.Session` holds one run's starting folder, what the person allowed for the rest of the run, and its background commands; helpers and agents used as tools share it. Each built-in call reports its needs from its arguments (`change`, `delete`, `secret`, `system`, `network`, `install`, `command`); the agent loop asks only for what is missing, grants it for the run on a yes for the task, and runs the call with an approved context. Paths are judged after links are followed, and every change runs inside an `os.Root` at the folder that bounds it, so a link swapped in later cannot lead it elsewhere. Temporary folders may be changed freely; deleting asks everywhere. Secrets, system folders and installs ask every time. On macOS commands run under `sandbox-exec` with a profile written per call: writes only to the allowed folders, temporary folders and caches; never to `.nexalware`, `nexalware.toml` or `.env`; no reading of keys; no internet unless allowed. Installs run outside the sandbox once approved. Linux has no sandbox yet (bubblewrap or Landlock comes later), so there, as on Windows, every command asks. The engine's folder is protected for the whole run. `agents_can_only_use` refuses every path, command folder and `write_folders` outside the owner's folders (temporary folders excepted); on macOS the sandbox also keeps commands from reading the rest of the home folder, apart from the settings and caches programs need. Helpers share the session, so the person's answers and the sandbox cover them too, and every file change holds a per-file lock for the run, so two helpers never change one file at once; commands are not locked. A live test has an agent split three bug fixes among three helpers. Agents with these tools get 50 steps and 30 minutes unless the developer sets limits. `[tools.files]` was removed, since it was never released.
+
+**As built (step 2).** `ApprovalRequired.can_approve_always` and `ApprovalDecision.always`. *Always* is offered only when everything asked is a change, delete, internet or command need, the tool does not ask every time, and the call is not a repeat. The answers live in `.nexalware/approvals.json` (owner-only, written atomically), keyed by the name of the program's agent, the kind and the place; the engine reads them when each task starts, so `approvals forget` holds from the next task. They are a JSON file rather than database rows so the command-line tool can list and remove them without a running engine, and so they never mix with agent data. Folder rules are checked before saved answers, so a saved answer never reaches past `can_only_use` or `agents_can_only_use`.
+
+Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal` and `files` take `can_only_use=[...]`; left out it is the home folder and the starting folder. The session keeps what every list of the run has in common, the owner's included, so the strictest wins, and the agent is told the result. Reading system folders stays allowed, since programs need them and they hold nothing personal. On macOS, when the result is narrower than the home folder, the sandbox keeps commands from reading the rest of it. **Commands take turns:** a run-wide lock lets one command run alone, or file changes side by side (each still holding its per-file lock), so a helper's command never overwrites a file another helper is changing. Background commands are not covered, since they would hold the lock until stopped.
 
 ## Consequences
 

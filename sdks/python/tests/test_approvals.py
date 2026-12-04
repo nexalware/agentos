@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import queue
 import threading
@@ -359,3 +360,29 @@ def test_the_terminal_approver_says_no_without_a_terminal(monkeypatch: pytest.Mo
     )
     decision = ask_in_terminal(request)
     assert not decision.approved and decision.approver == "terminal"
+
+
+def test_the_terminal_approver_offers_always_only_in_full(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = ApprovalRequest(
+        id="act_1",
+        run_id="run_1",
+        tool="write_file",
+        arguments={"path": "~/Videos/a.txt"},
+        summary='write_file(path="~/Videos/a.txt")',
+        effects=("files",),
+        amount=None,
+        repeat=False,
+        can_approve_for_run=True,
+        timeout_seconds=300,
+        asks="change files in ~/Videos",
+        can_approve_always=True,
+    )
+    monkeypatch.setattr("builtins.input", lambda _: "always")
+    decision = ask_in_terminal(request)
+    assert decision.approved and decision.always and not decision.for_run
+    assert "approvals list" in capsys.readouterr().out
+    monkeypatch.setattr("builtins.input", lambda _: "always")
+    closed = ask_in_terminal(dataclasses.replace(request, can_approve_always=False))
+    assert not closed.approved

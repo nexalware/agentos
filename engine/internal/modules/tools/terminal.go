@@ -99,7 +99,8 @@ func terminalTools(s *Session) []Tool {
 	return []Tool{
 		{Name: "run_command", Touches: "commands", Changes: true, Timeout: maxCommandTime, Run: t.run, Needs: t.needs,
 			Description: "Runs a command in this computer's shell and returns its output and exit code. Use it for anything a person " +
-				"would do in a terminal: run programs, build and test code, use git, convert files, write and run scripts. " + rules,
+				"would do in a terminal: run programs, build and test code, use git, convert files, write and run scripts. " +
+				"Other agents of the task wait while it runs, so use start_command for servers and watchers. " + rules,
 			Parameters: `{"type":"object","properties":{` + commandParams + `,` +
 				`"timeout_seconds":{"type":"number","minimum":1,"maximum":600,"description":"Stop it after this long; 120 when left out."}},` +
 				`"required":["command"],"additionalProperties":false}`},
@@ -310,8 +311,8 @@ func (t *terminal) profile(writable []string, network bool) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString("(version 1)\n(allow default)\n")
-	if len(t.s.limit) > 0 && t.s.home != "" {
-		if err := t.homeReads(&b, quote); err != nil {
+	if folders, limited := t.s.usable(); limited && t.s.home != "" && !slices.ContainsFunc(folders, func(f string) bool { return inside(f, t.s.home) }) {
+		if err := t.homeReads(&b, quote, folders); err != nil {
 			return "", err
 		}
 	}
@@ -358,9 +359,9 @@ func (t *terminal) profile(writable []string, network bool) (string, error) {
 	return b.String(), nil
 }
 
-// homeReads keeps commands from reading the home folder outside the owner's folders, except the
+// homeReads keeps commands from reading the home folder outside the folders agents may use, except the
 // settings and caches that programs need to start.
-func (t *terminal) homeReads(b *strings.Builder, quote func(string) (string, error)) error {
+func (t *terminal) homeReads(b *strings.Builder, quote func(string) (string, error), folders []string) error {
 	home, err := quote(t.s.home)
 	if err != nil {
 		return err
@@ -368,7 +369,7 @@ func (t *terminal) homeReads(b *strings.Builder, quote func(string) (string, err
 	b.WriteString("(deny file-read* (subpath " + home + "))\n(allow file-read* (literal " + home + ")")
 	b.WriteString(" (regex #\"^" + regexp.QuoteMeta(t.s.home) + "/\\.[^/]+\")")
 	b.WriteString(" (regex #\"^" + regexp.QuoteMeta(t.s.home) + "/\\.[^/]+/\")")
-	for _, f := range append([]string{"Library/Caches", "Library/Preferences", "Library/Developer", "go"}, t.s.limit...) {
+	for _, f := range append([]string{"Library/Caches", "Library/Preferences", "Library/Developer", "go"}, folders...) {
 		if !filepath.IsAbs(f) {
 			f = filepath.Join(t.s.home, f)
 		}
@@ -409,6 +410,11 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	}
 	out := &capped{limit: commandOutputChars}
 	cmd.Stdout, cmd.Stderr = out, out
+	release, err := t.s.alone(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	began := time.Now()
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("the command could not start: %v", err)

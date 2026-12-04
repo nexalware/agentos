@@ -309,6 +309,8 @@ class ApprovalRequest:
         amount: The value of the tool's amount argument, when it has one.
         repeat: The same call already ran in this run; approving needs ``confirm_repeat=True``.
         can_approve_for_run: ``for_run=True`` is allowed; never for money tools or repeats.
+        can_approve_always: ``always=True`` is allowed: only for changing or deleting files in a
+            folder, the internet for commands, or one program's commands.
         timeout_seconds: With no answer by then, the call is rejected.
         user: The end user from the run's labels.
         thread: The conversation from the run's labels.
@@ -331,6 +333,7 @@ class ApprovalRequest:
     thread: str = ""
     agent: str = ""
     asks: str = ""
+    can_approve_always: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,6 +346,9 @@ class Approval:
         for_run: Also approve this tool for the rest of the run, where the request allows it.
         approver: Who decided, kept in the action log; the approver function's name by default.
         confirm_repeat: Approve a call that repeats one already done in this run.
+        always: Approve, and allow what ``asks`` names for this agent in every later task on
+            this computer, where the request allows it. The person sees and removes these with
+            ``nexalware agentos approvals list`` and ``forget``.
     """
 
     approved: bool
@@ -350,6 +356,7 @@ class Approval:
     for_run: bool = False
     approver: str = ""
     confirm_repeat: bool = False
+    always: bool = False
 
 
 Approver = Callable[[ApprovalRequest], "bool | Approval | Awaitable[bool | Approval]"]
@@ -361,8 +368,9 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
     """Ask the person at the terminal whether a tool may run: an approver ready to use.
 
     It says what the agent wants to do and the exact call, and offers yes once, yes for the rest
-    of the task, no, and no for the rest of the task. Pressing Enter, or having no terminal, is
-    no. Questions from helpers working at the same time are asked one after another.
+    of the task, yes always (typed in full, as it lasts beyond this task), no, and no for the rest
+    of the task. Pressing Enter, or having no terminal, is no. Questions from helpers working at
+    the same time are asked one after another.
 
     Args:
         request: The call waiting for a decision.
@@ -377,6 +385,14 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
     if request.can_approve_for_run:
         same = "the same again" if request.asks else f"every {request.tool} call"
         choices.append(("a", f"yes, and to {same} for the rest of this task"))
+    if request.can_approve_always:
+        choices.append(
+            (
+                "always",
+                "yes, and always for this agent on this computer"
+                " (see: nexalware agentos approvals list)",
+            )
+        )
     choices += [("n", "no"), ("x", f"no, and to every {request.tool} call in this task")]
     wants = request.asks or f"use {request.tool}"
     lines = [f"\nThe agent wants to {wants}:", f"  {request.summary}"]
@@ -396,6 +412,8 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
         return Approval(True, approver="terminal", confirm_repeat=request.repeat)
     if answer == "a" and request.can_approve_for_run:
         return Approval(True, for_run=True, approver="terminal")
+    if answer == "always" and request.can_approve_always:
+        return Approval(True, always=True, approver="terminal")
     return Approval(False, for_run=answer == "x", reason="the person said no", approver="terminal")
 
 
@@ -1070,6 +1088,7 @@ class AgentRun(Generic[T]):
             for_run=decision.for_run,
             approver=decision.approver[:_MAX_TEXT],
             confirm_repeat=decision.confirm_repeat,
+            always=decision.always,
         )
         with self._send_lock:
             if not self._finished.is_set():
@@ -1241,6 +1260,7 @@ def _approval_request(a: pb.ApprovalRequired, labels: Labels) -> ApprovalRequest
         thread=labels.thread,
         agent=a.agent,
         asks=a.asks,
+        can_approve_always=a.can_approve_always,
     )
 
 

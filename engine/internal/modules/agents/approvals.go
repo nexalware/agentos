@@ -161,7 +161,7 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action, missing []t
 		ApprovalId: a.ID, RunId: r.id, Tool: t.def.Name, ArgumentsJson: a.Arguments,
 		TimeoutSeconds: r.spec.approvalTimeout.Seconds(), Summary: summary(t.def.Name, a.Arguments),
 		Repeat: a.Repeat, Amount: a.Amount, CanApproveForRun: !t.money() && !a.Repeat && !onlyEveryTime(missing), Agent: r.spec.name,
-		Asks: asks(missing),
+		Asks: asks(missing), CanApproveAlways: !t.approval && !a.Repeat && r.s.session != nil && tools.CanSave(missing),
 	}
 	for _, name := range t.effects {
 		request.Effects = append(request.Effects, actions.ToProto(actions.Action{Effects: []string{name}}).GetEffects()...)
@@ -207,8 +207,18 @@ func (r *run) approve(ctx context.Context, t tool, a actions.Action, missing []t
 			Reason: "it repeats an earlier action of this run and the approver did not confirm the repeat"})
 		return "it repeats an action already done in this run, and the approver did not confirm doing it again."
 	}
+	always := d.GetAlways() && request.GetCanApproveAlways()
+	if always {
+		approver += " (always)"
+	}
 	if !r.move(a, actions.AwaitingApproval, actions.Change{Status: actions.Running, Approver: approver}) {
 		return "the approval could not be recorded."
+	}
+	if always {
+		if err := r.s.session.Always(missing); err != nil {
+			r.log.Warn("an always answer could not be saved; it holds for this task only", "error", err)
+		}
+		return ""
 	}
 	if d.GetForRun() && request.GetCanApproveForRun() {
 		if len(missing) > 0 && r.s.session != nil {

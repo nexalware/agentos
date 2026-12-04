@@ -126,6 +126,13 @@ func (s *Session) Describe() string {
 		b.WriteString(" (files here may be changed without asking)")
 	}
 	b.WriteString("\n")
+	if folders, limited := s.usable(); limited {
+		shown := make([]string, 0, len(folders))
+		for _, folder := range folders {
+			shown = append(shown, s.tilde(folder))
+		}
+		fmt.Fprintf(&b, "- Folders you can use: %s, and temporary folders; nothing else\n", strings.Join(shown, ", "))
+	}
 	if len(f.programs) > 0 {
 		fmt.Fprintf(&b, "- Programs found: %s\n", strings.Join(f.programs, ", "))
 	}

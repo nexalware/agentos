@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/nexalware/agentos/engine/internal/kernel"
@@ -65,11 +66,13 @@ type Policy struct {
 //	dataDir: The engine's own folder, which agents may never change; deleted files go to its trash.
 //	sandbox: How this computer keeps commands inside their folders.
 //	scratch: Folders where agents may change anything; nil means the computer's temporary folders.
+//	saved: Held while the saved "always" answers are changed.
 type Module struct {
 	policy  atomic.Pointer[Policy]
 	dataDir string
 	sandbox sandboxKind
 	scratch *[]string
+	saved   sync.Mutex
 }
 
 // NewModule creates the toolbox with the default rules.
