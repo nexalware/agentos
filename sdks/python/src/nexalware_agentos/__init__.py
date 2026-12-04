@@ -1,6 +1,6 @@
 """Nexalware AgentOS: the open-source agent OS. This is its Python SDK."""
 
-from nexalware_agentos import actions, agents, audio, mcp, models, toolbox
+from nexalware_agentos import actions, agents, audio, driver, mcp, models, toolbox
 from nexalware_agentos._engine import Engine
 from nexalware_agentos._status import EngineStatus, status
 from nexalware_agentos.agents import (
@@ -23,6 +23,7 @@ from nexalware_agentos.agents import (
     tool,
 )
 from nexalware_agentos.audio import Voice
+from nexalware_agentos.driver import Driver
 from nexalware_agentos.errors import EngineUnavailableError, NexalwareError
 from nexalware_agentos.mcp import (
     MCP,
@@ -49,6 +50,7 @@ __all__ = [
     "Approval",
     "ApprovalRequest",
     "AsyncAgentRun",
+    "Driver",
     "Engine",
     "EngineStatus",
     "EngineUnavailableError",
@@ -74,6 +76,7 @@ __all__ = [
     "agents",
     "ask_in_terminal",
     "audio",
+    "driver",
     "finish_sign_in",
     "mcp",
     "models",

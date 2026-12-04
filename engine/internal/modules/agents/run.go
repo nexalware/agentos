@@ -632,6 +632,10 @@ func (r *run) perform(ctx context.Context, c models.ToolCall, t tool, arguments,
 	defer r.progress(context.WithoutCancel(ctx), agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, "Finished "+c.Name)
 	callCtx, cancel := context.WithTimeout(ctx, min(max(toolTimeout, t.timeout), r.clock.left()))
 	defer cancel()
+	if key == "" {
+		key = idempotencyKey(r.id, c.ID)
+	}
+	callCtx = tools.WithCallID(callCtx, key)
 	callCtx = tools.WithTell(callCtx, func(message string) {
 		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_SYSTEM_ASKING, c.Name, message)
 	})

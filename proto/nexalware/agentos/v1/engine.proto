@@ -575,6 +575,8 @@ enum Effect {
 //   builtin: A tool of the engine's toolbox.
 //   mcp: The tools of an MCP server; name is the server's name, and each tool reaches the model as
 //     <name>__<tool>.
+//   driver: The tools of a tool driver named in nexalware.toml; name is the driver's name, and each
+//     tool reaches the model as <name>__<tool>.
 message ToolSpec {
   string name = 1;
   string description = 2;
@@ -586,8 +588,22 @@ message ToolSpec {
     AgentSpec agent = 7;
     BuiltinTool builtin = 8;
     McpServer mcp = 10;
+    DriverTools driver = 11;
   }
   ToolLimits limits = 9;
+}
+
+// DriverTools chooses which tools of a tool driver an agent gets.
+//
+// Fields:
+//   use_only_these_tools: When set, the agent gets only these of the driver's tools.
+//   never_use_these_tools: The agent never gets these.
+//   ask_before_using: These ask the approver before every call, on top of the tools the driver
+//     or the owner already makes ask.
+message DriverTools {
+  repeated string use_only_these_tools = 1;
+  repeated string never_use_these_tools = 2;
+  repeated string ask_before_using = 3;
 }
 
 // ToolLimits bound the amount a sensitive tool moves.

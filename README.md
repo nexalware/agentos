@@ -57,7 +57,7 @@ nexalware agentos init            # set up this folder and start the engine
 - [Use cases](#use-cases)
 - [What is ready](#what-is-ready)
 - [Quick start](#quick-start)
-- [Guides](#guides): [models](#talk-to-models) · [voice](#voice) · [agents](#agents) · [teams and helpers](#teams-and-helpers) · [approvals](#actions-that-need-a-yes-first) · [built-in tools](#built-in-tools) · [MCP servers](#mcp-servers) · [local models](#local-models-with-ollama) · [choosing models](#choosing-models)
+- [Guides](#guides): [models](#talk-to-models) · [voice](#voice) · [agents](#agents) · [teams and helpers](#teams-and-helpers) · [approvals](#actions-that-need-a-yes-first) · [built-in tools](#built-in-tools) · [MCP servers](#mcp-servers) · [tool drivers](#tool-drivers) · [local models](#local-models-with-ollama) · [choosing models](#choosing-models)
 - [Configuration](#configuration)
 - [Safety and privacy](#safety-and-privacy)
 - [Command-line reference](#command-line-reference)
@@ -88,7 +88,8 @@ nexalware agentos init            # set up this folder and start the engine
 | **Teams and helpers** | Agents used as tools by other agents; helpers that split big tasks | Ready |
 | **Built-in tools** | `toolbox.computer`: terminal, files, screen, clipboard, web search and reading, mouse and keyboard, with sandboxes on every system | Next release (0.2.0a2) |
 | **MCP servers** | Any MCP server in one line, tools chosen by name, every tool asking first, signing in with an account (OAuth), nothing downloaded by itself | Next release (0.2.0a2) |
-| **Drivers** | Add any model with a small program in any language; driver kit and checker | Ready |
+| **Model drivers** | Add any model with a small program in any language; driver kit and checker | Ready |
+| **Tool drivers** | Tools written in any language, used from every SDK, following the owner's rules | Next release (0.2.0a2) |
 | **Embedding** | Run the whole engine inside a Go program | Ready |
 | **TypeScript and Go SDKs** | The same API in more languages | Planned |
 | **Workflows, agent-to-agent (A2A)** | Long-running steps that survive restarts; agents on other machines | Planned ([ADR 0006](docs/adr/0006-workflows.md), [ADR 0007](docs/adr/0007-agent-to-agent.md)) |
@@ -319,6 +320,26 @@ agent.run("Which of my notes mention the release? Then list this week's commits.
 - **Nothing downloads by itself:** `npx`, `uvx` and `docker` are started so they never download. A missing program or package is explained with steps, and `nexalware agentos mcp install -- <command>` says what will be downloaded and asks first.
 - **Existing setups work:** `MCP.load("mcp.json")` reads the file Claude Desktop, Cursor and VS Code use. Keys typed into that file are never used; they are read from `.env` by name.
 
+### Tool drivers
+
+A tool driver is a program, in any language, that gives agents tools. Write it once and agents from every SDK use it. The owner lists it in `nexalware.toml`, and the engine starts it and keeps it running:
+
+```toml
+[drivers.weather]
+kind = "tool"
+command = ["./drivers/weather"]
+secrets = ["WEATHER_API_KEY"]                 # the only keys it receives
+```
+
+```python
+from nexalware_agentos import Agent, Driver
+
+agent = Agent(tools=[Driver("weather", ask_before_using=["send_alert"])], approver=ask_in_terminal)
+agent.run("Warn the team if it will rain in Lagos.")
+```
+
+Each tool says what it touches and whether it changes something, so the owner's rules decide what asks first, and changes go to the action log. Start one with `nexalware agentos driver new weather -kind tool`, a working Go project made with the driver kit, and check it with `driver test -kind tool -- ./weather`.
+
 ### Local models with Ollama
 
 Local models run on your own machine, with no key and no internet. Nothing is downloaded unless you ask:
@@ -375,8 +396,8 @@ agents_can_only_use = ["~/projects"]          # agents never work outside these 
 allowed = true                                # false turns MCP servers off on this machine
 sign_in_return_address = ""                   # apps on a server: where the browser comes back after signing in
 
-[drivers.acme-llm]                            # a model driver: a program you install
-kind = "model"
+[drivers.acme-llm]                            # a driver: a program you install
+kind = "model"                                # model or tool
 command = ["./drivers/acme-llm"]
 secrets = ["ACME_API_KEY"]
 ```
@@ -417,14 +438,15 @@ Every command is `nexalware agentos <command>`. Run `nexalware agentos help` for
 | `mcp sign-in\|sign-ins\|sign-out` | Sign in to MCP servers, list sign-ins and remove them |
 | `searxng install\|start\|stop\|status\|remove` | Free, private web search for agents (needs Docker) |
 | `ollama status\|install\|pull` | Local models; nothing downloads unless you ask |
-| `driver new\|test` | Create a driver, or check that one follows the driver protocol |
+| `driver new\|test [-kind model\|tool]` | Create a model or tool driver, or check that one follows the driver protocol |
 | `conformance -- <runner>` | Check that an SDK behaves as every SDK must |
 
 </details>
 
 ## Extending AgentOS
 
-- **Drivers:** add models the engine has no built-in provider for, such as your company's model server, with a small program in any language. `nexalware agentos driver new` creates a working one and `driver test` checks it. See [Drivers](engine#drivers).
+- **Model drivers:** add models the engine has no built-in provider for, such as your company's model server, with a small program in any language. `nexalware agentos driver new <name>` creates a working one and `driver test` checks it. See [Drivers](engine#drivers).
+- **Tool drivers:** write tools once, in any language, and every SDK's agents can use them: `Agent(tools=[Driver("weather")])`. Each tool says what it touches, so the owner's rules apply. `nexalware agentos driver new weather -kind tool` creates one. See [Tool drivers](sdks/python#tool-drivers).
 - **Embedding:** run the whole engine inside a Go program, with no separate process. See [Embedding the engine in Go](engine#embedding-the-engine-in-go).
 - **New SDKs:** every SDK speaks the same [AgentOS protocol](proto), and the [conformance suite](engine/conformance) proves an SDK behaves like the others.
 
@@ -447,7 +469,7 @@ your code ──► SDK ──► AgentOS engine ──► OpenAI · Anthropic �
                          ├─ agents: the tool loop, helpers, teams, limits, memory
                          ├─ tools: the computer, the web, sandboxes, approvals, action log
                          ├─ MCP servers ──► programs on this computer · servers on the internet
-                         └─ drivers ──► your own models, in any language
+                         └─ drivers ──► your own models and tools, in any language
 ```
 
 Your code imports a small SDK. The SDK talks to the engine, which runs in the background on the same machine and does the real work: choosing a model, falling back, running the agent's steps and tools, asking people, and keeping track of usage. Because the logic lives in the engine, every SDK behaves the same. The engine is a small kernel running modules ([ADR 0005](docs/adr/0005-kernel-and-extensibility.md)), and each module owns one section of `nexalware.toml`.

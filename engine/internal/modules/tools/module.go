@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/nexalware/agentos/engine/internal/driverhost"
 	"github.com/nexalware/agentos/engine/internal/kernel"
 	"github.com/nexalware/agentos/engine/internal/oauth"
 )
@@ -86,6 +87,7 @@ type Policy struct {
 //	pool: Open connections to MCP servers.
 //	signIns: Sign-ins to MCP servers waiting for the person, and the page the browser comes back to.
 //	env, log: How to read .env, and the module's logger, as the engine gave them.
+//	drivers: The tool drivers in nexalware.toml, running or not.
 type Module struct {
 	policy  atomic.Pointer[Policy]
 	dataDir string
@@ -96,6 +98,7 @@ type Module struct {
 	signIns signIns
 	env     atomic.Value
 	log     atomic.Value
+	drivers atomic.Pointer[[]*driverhost.Driver]
 }
 
 // NewModule creates the toolbox with the default rules.
@@ -145,6 +148,8 @@ func (m *Module) Reload(env kernel.Env) error {
 		return err
 	}
 	m.policy.Store(p)
+	drivers := slices.Clone(env.Drivers)
+	m.drivers.Store(&drivers)
 	if env.Getenv != nil {
 		m.env.Store(env.Getenv)
 	}

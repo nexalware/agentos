@@ -186,6 +186,8 @@ func parseSpecAt(ctx context.Context, a *agentosv1.AgentSpec, depth int, box *to
 			parsed, err = parseBuiltin(t, box, session)
 		case t.GetMcp() != nil:
 			parsed, err = parseMCP(ctx, t, box, session)
+		case t.GetDriver() != nil:
+			parsed, err = parseDriver(ctx, t, box, session)
 		default:
 			var one tool
 			one, err = parseTool(ctx, t, depth, box, policy, session)
@@ -254,6 +256,23 @@ func parseMCP(ctx context.Context, t *agentosv1.ToolSpec, box *tools.Module, ses
 		return nil, fmt.Errorf("MCP server %q: effects, limits and parameters come from the server and cannot be set", t.GetName())
 	}
 	made, err := box.BuildMCP(ctx, tools.MCPServerFrom(t.GetName(), m), session)
+	if err != nil {
+		return nil, err
+	}
+	return fromToolbox(made, t.GetRequiresApproval())
+}
+
+// parseDriver lists a tool driver's tools and makes the ones the agent gets for this run.
+func parseDriver(ctx context.Context, t *agentosv1.ToolSpec, box *tools.Module, session *tools.Session) ([]tool, error) {
+	d := t.GetDriver()
+	switch {
+	case !namePattern.MatchString(t.GetName()):
+		return nil, errors.New("a tool driver's name must be 1-64 letters, digits, - or _")
+	case len(t.GetEffects()) > 0 || t.GetLimits() != nil || t.GetParametersJson() != "":
+		return nil, fmt.Errorf("tool driver %q: effects, limits and parameters come from the driver and cannot be set", t.GetName())
+	}
+	made, err := box.BuildDriver(ctx, tools.DriverChoice{Name: t.GetName(), UseOnlyTheseTools: d.GetUseOnlyTheseTools(),
+		NeverUseTheseTools: d.GetNeverUseTheseTools(), AskBeforeUsing: d.GetAskBeforeUsing()}, session)
 	if err != nil {
 		return nil, err
 	}

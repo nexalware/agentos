@@ -106,26 +106,37 @@ What a tool touches is one of `files`, `network`, `screen`, `clipboard`, `comman
 
 ## Drivers
 
-A driver is a separate program, in any language, that adds models the engine has no built-in provider for, such as a company's own model server. The engine starts it, talks to it over gRPC on a private Unix socket, and restarts it if it crashes. Drivers are declared in `nexalware.toml`:
+A driver is a separate program, in any language, that the engine starts, talks to over gRPC on a private Unix socket, and restarts if it crashes. There are two kinds:
+- a **model driver** adds models the engine has no built-in provider for, such as a company's own model server;
+- a **tool driver** gives agents tools, written once and used from every SDK.
+
+Drivers are declared in `nexalware.toml`:
 
 ```toml
 [drivers.acme-llm]
-kind = "model"                           # the only kind for now
+kind = "model"                           # model or tool
 command = ["./drivers/acme-llm"]         # relative to nexalware.toml; you install it, the engine never downloads drivers
 secrets = ["ACME_API_KEY"]               # the only variables from the environment or .env it receives
+
+[drivers.weather]
+kind = "tool"
+command = ["./drivers/weather"]
+secrets = ["WEATHER_API_KEY"]
 ```
 
-- **Models:** the driver lists its models when it starts. They are called `<driver>/<model>`, e.g. `acme-llm/large`, and join routing like any provider: tier aliases, fallback, circuit breakers, rate-limit pauses and usage records all work. A model the catalog file already lists keeps the catalog's entry.
+- **Tools:** an agent names a tool driver (in Python, `Agent(tools=[Driver("weather")])`), and the engine lists its tools at the start of each run. The model sees them as `<driver>__<tool>`, e.g. `weather__forecast`. Each tool says what it touches (files, network, screen, clipboard, commands, money or messages) and whether it changes something, so the owner's `[tools.permissions]` rules apply, calls that change something are written to the action log, and a tool can ask first. The agent can choose tools with `use_only_these_tools` and `never_use_these_tools`, and make more ask with `ask_before_using`. A run waits up to 20 seconds for a driver that is still starting.
+- **Models:** a model driver lists its models when it starts. They are called `<driver>/<model>`, e.g. `acme-llm/large`, and join routing like any provider: tier aliases, fallback, circuit breakers, rate-limit pauses and usage records all work. A model the catalog file already lists keeps the catalog's entry.
 - **Clean environment:** the driver receives only its listed `secrets` and `NEXALWARE_DRIVER_SOCKET`, the socket it must listen on. It never receives the engine token or other keys. The socket's directory is readable only by you.
-- **Supervision:** the engine checks the driver every 5 seconds. If it exits or misses 3 checks, its models are skipped and it is restarted after 1, 2, 4… up to 60 seconds. Each change is logged once. A driver that speaks another protocol version or reports another kind is stopped, not restarted; save `nexalware.toml` to try again.
+- **Supervision:** the engine checks the driver every 5 seconds. If it exits or misses 3 checks, its models are skipped (and its tools fail with a plain message) and it is restarted after 1, 2, 4… up to 60 seconds. Each change is logged once. A driver that speaks another protocol version or reports another kind is stopped, not restarted; save `nexalware.toml` to try again.
 - **Trust:** a driver runs with your permissions, like any program you install. The engine limits its secrets but not its network or file access. Install only drivers you trust.
 - **Status:** `nexalware agentos engine status` shows each driver's state, version and restarts.
 
 The protocol is in [`proto/nexalware/agentos/driver/v1/driver.proto`](../proto/nexalware/agentos/driver/v1/driver.proto). A driver:
 - listens on the Unix socket named by `NEXALWARE_DRIVER_SOCKET`
 - exits when its standard input closes, so it never outlives the engine
-- reports errors with gRPC codes: `INVALID_ARGUMENT` for a refused request, `UNAUTHENTICATED` for a bad key, `NOT_FOUND` for an unknown model, `RESOURCE_EXHAUSTED` for a rate limit (optionally with a `retry-after` trailer in seconds), `UNIMPLEMENTED` for an optional call it does not offer, and `UNAVAILABLE` or `DEADLINE_EXCEEDED` for an outage
+- a model driver reports errors with gRPC codes: `INVALID_ARGUMENT` for a refused request, `UNAUTHENTICATED` for a bad key, `NOT_FOUND` for an unknown model, `RESOURCE_EXHAUSTED` for a rate limit (optionally with a `retry-after` trailer in seconds), `UNIMPLEMENTED` for an optional call it does not offer, and `UNAVAILABLE` or `DEADLINE_EXCEEDED` for an outage
 - sends streamed text as pieces, then the finished reply last; text in the finished reply counts as one more piece
+- a tool driver answers `ListTools` and `CallTool`; a call that did not work is a result with `failed = true` and a reason the model can act on, and a tool it does not list is `NOT_FOUND`
 
 ### Writing a driver
 
@@ -137,9 +148,31 @@ cd acme-llm && go mod tidy && go build -o acme-llm .
 nexalware agentos driver test -- ./acme-llm           # start it as the engine would and check it
 ```
 
-`driver test` checks the handshake, health, the model list, chat, streaming, an unknown model, a cancelled stream, voice and shutdown. Give it the driver's secrets with `-secret NAME`. Chat and voice checks make a few small calls to the driver's models, so a driver for a paid API costs a little to test. Drivers in other languages pass the same checks by implementing the protocol directly.
+A tool driver is one type with `Tools` and `Call`:
 
-The kit passes on only the messages of its own errors (`driverkit.Rejected`, `RateLimited` and so on), because callers see them. Any other error is reported as an outage without its text, since it may contain a key or an address.
+```bash
+nexalware agentos driver new weather -kind tool       # a working project with one tool
+cd weather && go mod tidy && go build -o weather .
+nexalware agentos driver test -kind tool -- ./weather
+```
+
+```go
+func (driver) Tools(context.Context) ([]driverkit.Tool, error) {
+	return []driverkit.Tool{{Name: "forecast", Description: "Today's weather in a city.",
+		Parameters: `{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`,
+		Touches: driverkit.TouchesNetwork}}, nil
+}
+
+func (driver) Call(ctx context.Context, call driverkit.Call) (string, error) {
+	return "31°C and sunny", nil
+}
+```
+
+`call.Arguments` are already checked against `Parameters`; `call.User` is the user the agent works for, and `call.CallID` is the same for every try of one call.
+
+For a model driver, `driver test` checks the handshake, health, the model list, chat, streaming, an unknown model, a cancelled stream, voice and shutdown. For a tool driver it checks the tool list, an unknown tool, and one call of a tool that changes and touches nothing, so it never sends messages or spends money. Give it the driver's secrets with `-secret NAME`. Chat and voice checks make a few small calls to the driver's models, so a driver for a paid API costs a little to test. Drivers in other languages pass the same checks by implementing the protocol directly.
+
+The kit passes on only the messages of its own errors (`driverkit.Rejected`, `RateLimited` and so on, and `driverkit.Failed` for tools), because callers and models see them. Any other error is reported as an outage without its text, since it may contain a key or an address.
 
 ## Behaviour
 

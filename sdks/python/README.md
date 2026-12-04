@@ -405,6 +405,8 @@ agent.run("Which of my notes mention the release? Then list this week's commits.
 | `each_user_has_own_account=True` | Each user of your app uses their own account: pass their keys with `agent.run(..., user_secrets={"GITHUB_TOKEN": token})`. They stay in memory for that run only |
 | `download_if_missing=True` | Let `npx`, `uvx` and `docker` download what the command needs. Off by default: nothing downloads unless you allow it |
 | `seconds_per_call=120` | How long one call may take; 60 by default |
+| `sign_in_app_id="..."`, `sign_in_app_secret="..."` | For services that do not let apps register themselves, such as GitHub and Slack: the names in `.env` of the app you registered with them |
+| `sign_in_permissions=[...]` | What signing in asks the person to allow, e.g. `["repo"]` or `["channels:read", "chat:write"]`. Ask only for what your agent needs |
 
 The model sees each tool as `<server>__<tool>`, e.g. `github__list_commits`. Before giving a server to an agent you can look at it from your own code, with no agent and no AI cost:
 
@@ -432,12 +434,40 @@ agent.run("List my open pull requests", labels=Labels(user="ada"))   # Ada signs
 ```
 
 - `github.sign_in()` signs in now instead; `github.sign_out()` removes it; `sign_ins()` lists them. From the terminal: `nexalware agentos mcp sign-in github`, `mcp sign-ins`, `mcp sign-out github`.
-- Some services do not let apps register themselves. Register an app with them once and name its id and secret in `.env`: `MCP(..., sign_in_app_id="GITHUB_APP_ID", sign_in_app_secret="GITHUB_APP_SECRET")`. The error message gives these steps and the return address to register.
+- Some services, GitHub and Slack among them, do not let apps register themselves. Register an app with them once and name its id and secret in `.env`: `MCP(..., sign_in_app_id="GITHUB_APP_ID", sign_in_app_secret="GITHUB_APP_SECRET")`. The error message gives these steps and the return address to register. The [voice GitHub and Slack example](../../examples/voice-github-slack-agent) walks through both.
+- Services list many permissions, often including writing everything. Name only the ones your agent needs with `sign_in_permissions=[...]`; without it, signing in asks for what the server says it needs.
 - Apps on a server set their own return address under `[tools.mcp]` in `nexalware.toml` (`sign_in_return_address = "https://myapp.com/signed-in"`) and pass the address the browser came back to: `finish_sign_in(request.url)`.
 
 `MCP.load("mcp.json")` reads the `mcp.json` file that Claude Desktop, Cursor and VS Code use, so a server's README snippet works as it is: `Agent(tools=[*MCP.load()])`. Keys typed into that file are never used; they are read from `.env` by name.
 
 Nothing is downloaded by itself: `npx` runs with `--no`, `uvx` offline and `docker` without pulling. When the program or its package is missing, `check()` and the agent explain how to install it, step by step. Programs get only the variables they need and their own keys, never your other keys. To start the agent somewhere else than your program's folder, e.g. a project it works on, use `Agent(start_in_folder="~/projects/site")`.
+
+#### Tool drivers
+
+A tool driver is a program, written in any language, that gives agents tools. The computer's owner adds it to `nexalware.toml`, and the engine starts it and keeps it running. Because it runs in the engine, the same tools work from Python, TypeScript and Go:
+
+```toml
+[drivers.weather]
+kind = "tool"
+command = ["./drivers/weather"]
+secrets = ["WEATHER_API_KEY"]
+```
+
+```python
+from nexalware_agentos import Agent, Driver
+
+agent = Agent(tools=[Driver("weather")], approver=ask_in_terminal)
+agent.run("Should I take an umbrella in Lagos today?")
+```
+
+| Setting | What it does |
+|---|---|
+| `Driver("weather")` | Every tool of `[drivers.weather]`; the model sees each as `weather__<tool>` |
+| `use_only_these_tools=[...]` | The agent gets only these tools |
+| `never_use_these_tools=[...]` | The agent never gets these |
+| `ask_before_using=[...]` | These ask before every call, on top of what the driver and the owner already make ask |
+
+Each tool says what it touches (files, network, money, messages and so on), so the owner's rules in `nexalware.toml` decide what asks first, and calls that change something go to the action log. Create one with `nexalware agentos driver new weather -kind tool` and check it with `nexalware agentos driver test -kind tool -- ./weather`; the [engine README](../../engine#drivers) shows how.
 
 ### Usage labels
 

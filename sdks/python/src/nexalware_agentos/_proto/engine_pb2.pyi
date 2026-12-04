@@ -619,7 +619,7 @@ class AgentLimits(_message.Message):
     def __init__(self, max_steps: _Optional[int] = ..., timeout_seconds: _Optional[float] = ..., max_cost_usd: _Optional[float] = ..., approval_timeout_seconds: _Optional[int] = ...) -> None: ...
 
 class ToolSpec(_message.Message):
-    __slots__ = ("name", "description", "parameters_json", "requires_approval", "effects", "function", "agent", "builtin", "mcp", "limits")
+    __slots__ = ("name", "description", "parameters_json", "requires_approval", "effects", "function", "agent", "builtin", "mcp", "driver", "limits")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     PARAMETERS_JSON_FIELD_NUMBER: _ClassVar[int]
@@ -629,6 +629,7 @@ class ToolSpec(_message.Message):
     AGENT_FIELD_NUMBER: _ClassVar[int]
     BUILTIN_FIELD_NUMBER: _ClassVar[int]
     MCP_FIELD_NUMBER: _ClassVar[int]
+    DRIVER_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
     name: str
     description: str
@@ -639,8 +640,19 @@ class ToolSpec(_message.Message):
     agent: AgentSpec
     builtin: BuiltinTool
     mcp: McpServer
+    driver: DriverTools
     limits: ToolLimits
-    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., requires_approval: _Optional[bool] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., function: _Optional[_Union[FunctionTool, _Mapping]] = ..., agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., builtin: _Optional[_Union[BuiltinTool, _Mapping]] = ..., mcp: _Optional[_Union[McpServer, _Mapping]] = ..., limits: _Optional[_Union[ToolLimits, _Mapping]] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., parameters_json: _Optional[str] = ..., requires_approval: _Optional[bool] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., function: _Optional[_Union[FunctionTool, _Mapping]] = ..., agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., builtin: _Optional[_Union[BuiltinTool, _Mapping]] = ..., mcp: _Optional[_Union[McpServer, _Mapping]] = ..., driver: _Optional[_Union[DriverTools, _Mapping]] = ..., limits: _Optional[_Union[ToolLimits, _Mapping]] = ...) -> None: ...
+
+class DriverTools(_message.Message):
+    __slots__ = ("use_only_these_tools", "never_use_these_tools", "ask_before_using")
+    USE_ONLY_THESE_TOOLS_FIELD_NUMBER: _ClassVar[int]
+    NEVER_USE_THESE_TOOLS_FIELD_NUMBER: _ClassVar[int]
+    ASK_BEFORE_USING_FIELD_NUMBER: _ClassVar[int]
+    use_only_these_tools: _containers.RepeatedScalarFieldContainer[str]
+    never_use_these_tools: _containers.RepeatedScalarFieldContainer[str]
+    ask_before_using: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, use_only_these_tools: _Optional[_Iterable[str]] = ..., never_use_these_tools: _Optional[_Iterable[str]] = ..., ask_before_using: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ToolLimits(_message.Message):
     __slots__ = ("amount_argument", "max_amount", "max_total")

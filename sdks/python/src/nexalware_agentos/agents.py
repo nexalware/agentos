@@ -25,6 +25,7 @@ from nexalware_agentos import actions as _actions
 from nexalware_agentos._engine import Engine, StreamCall, default_engine, events
 from nexalware_agentos._proto import engine_pb2 as pb
 from nexalware_agentos._schema import ToolDefinitionError, convert, describe, parameters
+from nexalware_agentos.driver import Driver
 from nexalware_agentos.mcp import MCP, SignInAsker, SignInRequest, _sign_in_request, open_in_browser
 from nexalware_agentos.models import ImageInput, Labels, Message, Usage, _labels, _message, _usage
 from nexalware_agentos.toolbox import BuiltinTool
@@ -610,7 +611,8 @@ class Agent:
         instructions: How the agent should behave, e.g. its role and tone.
         tools: Functions it may call, plain or made with :func:`tool`, other agents from
             :meth:`as_tool`, built-in tools from :mod:`nexalware_agentos.toolbox`, such as
-            ``toolbox.computer``, and MCP servers made with :class:`MCP`.
+            ``toolbox.computer``, MCP servers made with :class:`MCP`, and tool drivers made
+            with :class:`Driver`.
         start_in_folder: The folder the agent starts in, and MCP programs run in; the folder
             your program runs in by default. It must exist.
         name: Names the agent in logs and usage records.
@@ -648,7 +650,7 @@ class Agent:
         model: str | None = None,
         *,
         instructions: str = "",
-        tools: Sequence[Callable[..., Any] | Tool | AgentTool | BuiltinTool | MCP] = (),
+        tools: Sequence[Callable[..., Any] | Tool | AgentTool | BuiltinTool | MCP | Driver] = (),
         start_in_folder: str | os.PathLike[str] | None = None,
         name: str = "agent",
         helpers: int = 4,
@@ -690,17 +692,24 @@ class Agent:
         self.agents: dict[str, AgentTool] = {}
         self.builtins: dict[str, BuiltinTool] = {}
         self.mcp: dict[str, MCP] = {}
+        self.drivers: dict[str, Driver] = {}
         self.start_in_folder = _folder(start_in_folder)
         self._team: dict[str, Agent] = {name: self}
         self._depth = 1
         self._warned_approver = False
         for t in tools:
-            if isinstance(t, MCP):
-                if t.name in self.mcp or t.name in self.tools or t.name in self.agents:
+            if isinstance(t, (MCP, Driver)):
+                if t.name in self.mcp or t.name in self.drivers or t.name in self.tools:
                     raise ToolDefinitionError(
-                        f"two tools or MCP servers are named {t.name!r}; give each its own name"
+                        f"two tools, MCP servers or drivers are named {t.name!r};"
+                        " give each its own name"
                     )
-                self.mcp[t.name] = t
+                if t.name in self.agents:
+                    raise ToolDefinitionError(f"an agent is already named {t.name!r}")
+                if isinstance(t, MCP):
+                    self.mcp[t.name] = t
+                else:
+                    self.drivers[t.name] = t
                 continue
             if isinstance(t, BuiltinTool):
                 if t.name in self.builtins:
@@ -708,7 +717,8 @@ class Agent:
                 self.builtins[t.name] = t
                 continue
             made = t if isinstance(t, (Tool, AgentTool)) else tool(t)
-            if made.name in self.tools or made.name in self.agents or made.name in self.mcp:
+            taken = (self.tools, self.agents, self.mcp, self.drivers)
+            if any(made.name in names for names in taken):
                 raise ToolDefinitionError(
                     f"two tools are named {made.name!r}; pass name=... to one"
                 )
@@ -1012,6 +1022,8 @@ class Agent:
             )
         for server in self.mcp.values():
             spec.tools.append(pb.ToolSpec(name=server.name, mcp=server._spec()))
+        for d in self.drivers.values():
+            spec.tools.append(pb.ToolSpec(name=d.name, driver=d._spec()))
         for member in self.agents.values():
             spec.tools.append(
                 pb.ToolSpec(
