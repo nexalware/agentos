@@ -302,6 +302,14 @@ func hasRule(dacl *windows.ACL, sid *windows.SID, mode windows.ACCESS_MODE, mask
 	return false
 }
 
+// containedScript readies PowerShell in the AppContainer before the command: there it does not load
+// its own commands by itself, since it may not read the person's AppData, and it starts in C:\ rather
+// than in the command's folder.
+func containedScript(folder, script string) string {
+	return "Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue; " +
+		"Set-Location -LiteralPath '" + strings.ReplaceAll(folder, "'", "''") + "'; " + script
+}
+
 // containerArgs prepares the folders a command may use and returns how to start it in the
 // AppContainer: the engine itself, started again with containedEnv.
 func (t *terminal) containerArgs(args, writable []string, folder string, network bool) ([]string, []string, error) {
@@ -345,6 +353,9 @@ func (t *terminal) containerArgs(args, writable []string, folder string, network
 	mode := "local"
 	if network {
 		mode = "net"
+	}
+	if len(args) > 0 {
+		args = append(slices.Clone(args[:len(args)-1]), containedScript(folder, args[len(args)-1]))
 	}
 	return append([]string{self}, args...), []string{containedEnv + "=" + mode}, nil
 }
@@ -420,9 +431,7 @@ var containerProblem = sync.OnceValue(func() error {
 	if err := setAccess(allowed, allAccess, windows.GRANT_ACCESS); err != nil {
 		return fmt.Errorf("the sandbox could not be let into a folder: %w", err)
 	}
-	script := "Write-Output ('language: ' + $ExecutionContext.SessionState.LanguageMode + '; modules: ' + $env:PSModulePath); " +
-		"Import-Module Microsoft.PowerShell.Management -ErrorAction Continue; " +
-		"Set-Content -Path ok.txt -Value ok; Set-Content -Path '" + filepath.Join(other, "no.txt") + "' -Value no"
+	script := containedScript(allowed, "Set-Content -Path ok.txt -Value ok; Set-Content -Path '"+filepath.Join(other, "no.txt")+"' -Value no")
 	ctx, cancel := context.WithTimeout(context.Background(), containerCheckTime)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, self, append(shellOf(), script)...)
