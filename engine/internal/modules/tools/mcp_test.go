@@ -21,7 +21,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("FAKE_MCP") == "1" {
+	if os.Getenv("FAKE_MCP") == "1" || (len(os.Args) > 1 && os.Args[1] == "fake-mcp") {
 		fakeMCP()
 		return
 	}

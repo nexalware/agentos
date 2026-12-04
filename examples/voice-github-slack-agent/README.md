@@ -105,7 +105,14 @@ Answer "yes", "no", or "yes for this task" to allow the same kind of action unti
 To see every tool GitHub or Slack offers before choosing which run without asking:
 
 ```bash
-nexalware agentos mcp tools
+nexalware agentos mcp tools --url https://api.githubcopilot.com/mcp/
+nexalware agentos mcp tools --url https://mcp.slack.com/mcp
+```
+
+Or from Python, which also shows which tools the agent gets with the settings in `servers.py`:
+
+```bash
+python -c "import servers; [print(t.name, t.offered, t.asks_first) for t in servers.github.tools()]"
 ```
 
 ## When something goes wrong

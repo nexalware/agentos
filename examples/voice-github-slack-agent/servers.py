@@ -5,7 +5,8 @@ first time the assistant uses one, the person signs in with their own GitHub or 
 in the browser (see ``sign_in.py``); the engine keeps that sign-in, encrypted, and renews it.
 
 Every tool asks before it runs, except those in ``run_without_asking``: here, tools that only
-read. To see every tool a server offers, run ``nexalware agentos mcp tools`` in this folder.
+read. To see every tool a server offers, run
+``nexalware agentos mcp tools --url <the server's url>``, or call ``servers.github.tools()``.
 """
 
 import settings

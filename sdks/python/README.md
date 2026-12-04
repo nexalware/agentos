@@ -412,6 +412,8 @@ print(notes.call("list_allowed_directories").text)   # call one tool yourself
 github.for_user("ada", {"GITHUB_TOKEN": token}).call("get_me")   # with one user's account
 ```
 
+The same from the terminal: `nexalware agentos mcp check` checks every server in `mcp.json`, `nexalware agentos mcp tools github` lists one server's tools, and `nexalware agentos mcp install -- npx <package>` says what will be downloaded, asks, and downloads it.
+
 `MCP.load("mcp.json")` reads the `mcp.json` file that Claude Desktop, Cursor and VS Code use, so a server's README snippet works as it is: `Agent(tools=[*MCP.load()])`. Keys typed into that file are never used; they are read from `.env` by name.
 
 Nothing is downloaded by itself: `npx` runs with `--no`, `uvx` offline and `docker` without pulling. When the program or its package is missing, `check()` and the agent explain how to install it, step by step. Programs get only the variables they need and their own keys, never your other keys. To start the agent somewhere else than your program's folder, e.g. a project it works on, use `Agent(start_in_folder="~/projects/site")`.

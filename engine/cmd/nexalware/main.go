@@ -41,6 +41,7 @@ const usageText = `usage: nexalware agentos <command>
   actions list|show|resolve   review sensitive tool calls and record what really happened
   approvals list|forget    see and remove what agents may always do without asking
   searxng install|start|stop|status|remove   free, private web search for agents (needs Docker)
+  mcp tools|check|install  see an MCP server's tools, check it, or download it after asking
   ollama status|install|pull   set up local models; nothing downloads unless you ask
   conformance -- <runner>  check that an SDK behaves as every SDK must
   driver new|test          create a driver, or check that one follows the driver protocol`
@@ -98,6 +99,8 @@ func agentos(args []string) {
 		err = approvalsCommand(args[1:])
 	case "searxng":
 		err = searxngCommand(args[1:])
+	case "mcp":
+		err = mcpCommand(args[1:])
 	case "ollama":
 		err = ollamaCommand(args[1:])
 	case "conformance":
