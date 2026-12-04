@@ -71,7 +71,8 @@ def test_a_conversation_remembers_each_message_until_the_person_leaves(
     assert last is not None and last.text == "You said: What is my name?"
     assert sent_texts() == ["My name is Ada.", "You said: My name is Ada.", "What is my name?"]
     shown = out.getvalue()
-    assert "Nexalware AgentOS" in shown and "1 answers so far" in shown and "Goodbye." in shown
+    assert "A  G  E  N  T  O  S" in shown and "The open-source operating system" in shown
+    assert "1 answers so far" in shown and "Goodbye." in shown
 
 
 def test_the_title_is_the_developers_and_the_conversation_is_forgotten_after(
@@ -83,7 +84,9 @@ def test_the_title_is_the_developers_and_the_conversation_is_forgotten_after(
 
     _chat.talk(agent, None, thread="kept-only-with-memory", console=console)
 
-    assert "Alisa" in out.getvalue() and "Nexalware AgentOS" not in out.getvalue()
+    shown = out.getvalue()
+    assert "Powered by Nexalware AgentOS" in shown and "A  G  E  N  T  O  S" not in shown
+    assert "███████║██║     ██║███████╗███████║" in shown
     assert agent.forget("kept-only-with-memory") == 0
 
 
@@ -133,3 +136,12 @@ def test_answers_are_drawn_a_whole_block_at_a_time() -> None:
     assert ready == "```py\nx = 1\n\ny = 2\n```\n\n" and rest == "after"
     assert _chat.activity("find_files") == "Searching for files"
     assert _chat.activity("my_tool") == "Using my_tool"
+
+
+def test_a_title_too_wide_or_with_other_letters_is_plain() -> None:
+    from nexalware_agentos import _banner
+
+    assert len(_banner.title_lines("Alisa", 100, "x")) == 7
+    plain = _banner.title_lines("Émile", 100, "x")
+    assert [line.plain for line in plain] == ["Émile", "x"]
+    assert [line.plain for line in _banner.title_lines("Alisa", 20, "x")] == ["Alisa", "x"]
