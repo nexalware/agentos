@@ -99,6 +99,7 @@ Everything since the first open-source release; 0.2.0a1 was an early preview of 
 ### Changed
 - `nexalware.toml` written by `init` is reorganised for beginners: how to change a setting in three steps, the sections people change most first (what agents may do, MCP servers, models, memory, agents), advanced ones last. It now lists `ask_first`, `[tools.mcp]` and `[agents] helpers`.
 - Plainer setting names: `longest_reply_seconds` (was `stream_max_seconds`), `skip_provider_after_failures` (`circuit_failure_threshold`), `skip_provider_for_seconds` (`circuit_open_seconds`), `download_missing_ollama_models` (`ollama_auto_pull`), `most_agents_at_once` (`max_runs`) and `database_address_in_env` (`url_env`). The old names keep working; the engine log names the new one, and a file that sets both is refused.
+- When a provider says a request is too large for it (HTTP 413, such as Groq's free-tier tokens-per-minute cap), the engine now moves on to the next model instead of ending the run. The engine log also records the provider's own reason (one short line, never sent to callers) whenever a provider refuses a call.
 - `toolbox.computer(leave_out=...)` is now `toolbox.computer(never_use_these_tools=...)`, the same name MCP servers use.
 
 ### Documentation
