@@ -195,7 +195,7 @@ Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal
 ## Not done yet
 
 To come back to, with the user:
-- **The Windows sandbox on a real Windows computer**: so far only CI's Windows Server has run it.
+- **The Windows sandbox does not work yet.** On CI's Windows Server, PowerShell inside the AppContainer reaches its folder (once started in the folder's long name, not a short one like `RUNNER~1`) but cannot load its own commands (`Set-Content` is not recognized), even with its module path and module cache moved inside the container. Until this is solved every command on Windows asks first. The check runs in the background, so the engine starts without waiting for it, and its reason is printed by `TestWindowsCommandsRunInTheSandbox`.
 - **The password windows** (`pkexec`) on a real Linux desktop: Docker has no desktop to show them.
 
 ## Consequences

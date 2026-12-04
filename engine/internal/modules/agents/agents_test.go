@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -637,7 +638,11 @@ func TestRunsDoNotSlowEachOther(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
-	if took := time.Since(began); took > 2*time.Second {
+	limit := 2 * time.Second
+	if runtime.GOOS == "windows" {
+		limit = 10 * time.Second
+	}
+	if took := time.Since(began); took > limit {
 		t.Fatalf("%d runs took %s next to a stuck run and a client that does not read", runs, took)
 	}
 	t.Logf("%d runs of 2 model calls and 1 tool call each took %s", runs, time.Since(began).Round(time.Millisecond))

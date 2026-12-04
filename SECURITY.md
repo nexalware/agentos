@@ -85,7 +85,7 @@ Examples of what we especially want to hear about:
 
 - **Secrets** come only from the environment or `.env`, never from code or `nexalware.toml`, and are never logged.
 - **Programs the engine starts** (commands, MCP servers, drivers) get a minimal environment plus only their own named keys.
-- **Sandboxes on every system** (macOS's own, bubblewrap on Linux, an AppContainer on Windows) let commands change only approved folders and keep them off the internet until allowed. The engine's own files and `.env` are always off limits.
+- **Sandboxes** (macOS's own, bubblewrap on Linux; Windows' AppContainer does not work yet, so there every command asks first) let commands change only approved folders and keep them off the internet until allowed. The engine's own files and `.env` are always off limits.
 - **Approvals** are shown in plain words built from the exact call, never from the model's text. The engine refuses what the owner forbids before any model is paid.
 - **Sign-ins** to MCP servers use OAuth 2.1 with PKCE, a single-use `state` that expires, and the `resource` parameter so tokens work only for that server. They are stored encrypted with AES-256-GCM, bound to the server and account they belong to, in owner-only files written atomically.
 - **The sign-in return page** listens only on this computer and sends no-store, no-referrer, nosniff and content-security-policy headers.

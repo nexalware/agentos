@@ -274,7 +274,7 @@ agent.run("Run the tests, fix what fails, and delete old log files.")
 
 </details>
 
-Commands run in a sandbox on every system: macOS's own, bubblewrap on Linux, and an AppContainer on Windows. The sandbox lets them change only approved folders and keeps them off the internet until allowed. Deleted files go to `.nexalware/trash`. The person sees every file change and command as it happens, through the agent's `notifier`. `nexalware agentos approvals list` shows what was allowed always, and `approvals forget` takes it back.
+Commands run in a sandbox: macOS's own, and bubblewrap on Linux. The sandbox lets them change only approved folders and keeps them off the internet until allowed. On Windows the sandbox (an AppContainer) does not work yet, so every command asks you first. Deleted files go to `.nexalware/trash`. The person sees every file change and command as it happens, through the agent's `notifier`. `nexalware agentos approvals list` shows what was allowed always, and `approvals forget` takes it back.
 
 ### MCP servers
 

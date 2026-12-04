@@ -393,7 +393,9 @@ var containerProblem = sync.OnceValue(func() error {
 	if err := setAccess(allowed, allAccess, windows.GRANT_ACCESS); err != nil {
 		return fmt.Errorf("the sandbox could not be let into a folder: %w", err)
 	}
-	script := "Set-Content -Path ok.txt -Value ok; Set-Content -Path '" + filepath.Join(other, "no.txt") + "' -Value no"
+	script := "Write-Output ('language: ' + $ExecutionContext.SessionState.LanguageMode + '; modules: ' + $env:PSModulePath); " +
+		"Import-Module Microsoft.PowerShell.Management -ErrorAction Continue; " +
+		"Set-Content -Path ok.txt -Value ok; Set-Content -Path '" + filepath.Join(other, "no.txt") + "' -Value no"
 	ctx, cancel := context.WithTimeout(context.Background(), containerCheckTime)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, self, append(shellOf(), script)...)
