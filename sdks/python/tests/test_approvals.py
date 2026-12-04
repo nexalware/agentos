@@ -20,11 +20,13 @@ from nexalware_agentos import (
     Engine,
     Labels,
     NexalwareError,
+    Notice,
     Tool,
     ToolContext,
     ToolDefinitionError,
     actions,
     ask_in_terminal,
+    tell_in_terminal,
     tool,
 )
 from nexalware_agentos._proto import engine_pb2 as pb
@@ -386,3 +388,10 @@ def test_the_terminal_approver_offers_always_only_in_full(
     monkeypatch.setattr("builtins.input", lambda _: "always")
     closed = ask_in_terminal(dataclasses.replace(request, can_approve_always=False))
     assert not closed.approved
+
+
+def test_the_terminal_notifier_prints_for_the_person(capsys: pytest.CaptureFixture[str]) -> None:
+    tell_in_terminal(Notice("Please answer the macOS window.", "system_asking"))
+    assert "Please answer the macOS window." in capsys.readouterr().err
+    assert Agent(MODEL).notifier is tell_in_terminal
+    assert Agent(MODEL, notifier=None).notifier is None

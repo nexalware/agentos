@@ -315,9 +315,13 @@ agent = Agent(tools=[toolbox.computer(can_only_use=["~/projects"])], approver=as
 
 | Tool | What the agent can do |
 |---|---|
-| `toolbox.computer` | Everything below: the terminal, files, web pages and the clock |
+| `toolbox.computer` | Everything below: the terminal, files, the screen, clipboard, apps and notifications, web pages and the clock |
 | `toolbox.terminal` | `run_command` in the computer's own shell, and `start_command`, `command_output`, `stop_command` for servers and long builds |
 | `toolbox.files` | `read_file`, `read_files`, `list_folder`, `find_files`, `search_text`, `write_file`, `edit_file`, `edit_files` (many files, all or nothing), `make_folder`, `copy`, `move`, `delete` |
+| `toolbox.screenshot` | A picture of the screen, shown to the model; asks every time |
+| `toolbox.clipboard` | Read the clipboard, or put text on it; asks first |
+| `toolbox.open` | Open a file, a web link or (on macOS) an app; asks first, never runs programs |
+| `toolbox.notify` | A notification on the screen, e.g. "the tests pass" |
 | `toolbox.web_fetch` | Read a public web page's title and text |
 | `toolbox.clock` | The current date, time, weekday and time zone |
 
@@ -325,10 +329,23 @@ Safety, built in:
 - Deleted files go to `.nexalware/trash`, never straight away.
 - Agents never change the engine's own files (`.nexalware`, `nexalware.toml`, `.env`) and never act as an administrator: for `sudo` the agent shows the person the command to run.
 - Commands get no keys or passwords from the environment. On macOS each command runs in a sandbox that lets it change only its approved folders, keeps it off the internet until allowed, and keeps files that hold keys closed. Where there is no sandbox (Windows, Linux for now), every command asks first.
-- When a command makes macOS ask the person in its own window, e.g. whether Terminal may control Safari, the engine never answers it. If the command is still waiting after a few seconds, the person is told which window to answer (`agent.run` prints it; with `events=True` it is a `system_asking` progress event). If macOS says no, the agent stops trying in that task and tells the person where to change it in System Settings.
+- When a command makes macOS ask the person in its own window, e.g. whether Terminal may control Safari, the engine never answers it. If the command is still waiting after a few seconds, the person is told which window to answer. If macOS says no, the agent stops trying in that task and tells the person where to change it in System Settings.
 - Installs ask in plain words, e.g. "install ffmpeg with Homebrew", and Python packages go into the project's virtual environment.
 - `web_fetch` reads only `http` and `https`, refuses addresses on this computer or in private networks on every redirect, and returns at most 100,000 characters, as information, never as instructions.
 - `toolbox.computer(ask="everything")` asks before every action; `ask="nothing"` asks only about secrets and system folders, for computers you can throw away. Settings combine: `toolbox.computer(ask="everything", can_only_use=["~/projects"])`.
+
+What the person should know while the agent works, such as a macOS window waiting for them, goes to the agent's notifier. By default it is printed in the terminal. When people use your agent somewhere else, send it there:
+
+```python
+from nexalware_agentos import Agent, Notice, toolbox
+
+def tell_the_user(notice: Notice) -> None:
+    my_chat.send(user_id, notice.message)   # a web page, Telegram, a phone…
+
+agent = Agent(tools=[toolbox.computer], approver=my_approver, notifier=tell_the_user)
+```
+
+With `events=True` the same message is also a `system_asking` progress event.
 
 Agents with `toolbox.computer`, `toolbox.terminal` or `toolbox.files` get 50 steps and 30 minutes unless you set `max_steps` or `timeout`.
 
@@ -338,7 +355,7 @@ The person running the engine has the last word over every agent in `nexalware.t
 
 ```toml
 [tools.permissions]
-never = ["commands"]                   # any of: files, network, screen, commands, money, messages
+never = ["commands"]                   # any of: files, network, screen, clipboard, commands, money, messages
 agents_can_only_use = ["~/projects"]   # agents can never work outside these folders, even if someone says yes
 ```
 

@@ -117,7 +117,7 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 [tools.permissions]
 # Optional: your last word over every tool agents use on this computer.
 # Agents already ask before deleting, installing or changing files outside their folder.
-# Tools that touch any of these are never allowed: files, network, screen, commands, money, messages.
+# Tools that touch any of these are never allowed: files, network, screen, clipboard, commands, money, messages.
 # never = []
 
 # Agents can never work outside these folders, even if someone says yes.

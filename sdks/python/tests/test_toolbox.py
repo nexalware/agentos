@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from nexalware_agentos import (
     Agent,
     ApprovalRequest,
     Engine,
+    Notice,
     ToolDefinitionError,
     toolbox,
 )
@@ -110,3 +112,41 @@ def test_agents_stay_in_the_folders_they_can_use(engine: Engine, project: Path) 
     agent = Agent(MODEL, tools=[toolbox.files(can_only_use=[project])], engine=engine)
     reply = agent.run(calls(("read_file", {"path": str(elsewhere)})))
     assert "outside the folders" in reply.text and "can_only_use" in reply.text
+
+
+def test_the_desktop_tools_are_in_the_toolbox(engine: Engine) -> None:
+    assert [
+        t.name for t in (toolbox.screenshot, toolbox.clipboard, toolbox.open, toolbox.notify)
+    ] == [
+        "screenshot",
+        "clipboard",
+        "open",
+        "notify",
+    ]
+    Agent(MODEL, tools=[toolbox.screenshot, toolbox.open, toolbox.notify], engine=engine)
+
+
+def test_opening_asks_first_and_refuses_scripts(engine: Engine, project: Path) -> None:
+    (project / "run.sh").write_text("echo hi")
+    asked: list[ApprovalRequest] = []
+
+    def person(request: ApprovalRequest) -> bool:
+        asked.append(request)
+        return False
+
+    agent = Agent(MODEL, tools=[toolbox.open], approver=person, engine=engine)
+    reply = agent.run(
+        calls(("open", {"path": "run.sh"}), ("open", {"link": "https://example.com"}))
+    )
+    assert "program or script" in reply.text
+    assert [a.tool for a in asked] == ["open"] and "example.com" in asked[0].summary
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS asks in its own windows")
+def test_the_person_is_told_wherever_they_are(engine: Engine, project: Path) -> None:
+    told: list[Notice] = []
+    agent = Agent(MODEL, tools=[toolbox.terminal], notifier=told.append, engine=engine)
+    waits = "osascript() { sleep 4; }; osascript -e 'tell application \"Safari\" to activate'"
+    agent.run(calls(("run_command", {"command": waits})))
+    assert len(told) == 1 and told[0].kind == "system_asking"
+    assert "control Safari" in told[0].message and told[0].tool == "run_command"

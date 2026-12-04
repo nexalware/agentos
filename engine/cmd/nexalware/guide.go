@@ -108,7 +108,7 @@ print(agent.run("Where is order A-1042?").text)
 ` + "```" + `
 
 - **Your own tools:** any function, with ` + "`@tool`" + `. Add ` + "`approval=True`" + ` to ask a person first.
-- **Ready-made tools** in ` + "`toolbox`" + `: ` + "`toolbox.computer`" + ` lets the agent use this computer like a person at a terminal: run commands, read and change files, read web pages, check the time. ` + "`toolbox.terminal`" + `, ` + "`toolbox.files`" + `, ` + "`toolbox.web_fetch`" + ` and ` + "`toolbox.clock`" + ` give one part each.
+- **Ready-made tools** in ` + "`toolbox`" + `: ` + "`toolbox.computer`" + ` lets the agent use this computer like a person at a terminal: run commands, read and change files, read web pages, check the time. It can also take a screenshot, use the clipboard, open files, links and apps, and show notifications, asking you first where it matters. ` + "`toolbox.terminal`" + `, ` + "`toolbox.files`" + `, ` + "`toolbox.screenshot`" + `, ` + "`toolbox.clipboard`" + `, ` + "`toolbox.open`" + `, ` + "`toolbox.notify`" + `, ` + "`toolbox.web_fetch`" + ` and ` + "`toolbox.clock`" + ` give one part each.
 - **Approvals:** ` + "`ask_in_terminal`" + ` says what the agent wants to do and shows the exact call. Answer yes once, yes for the rest of the task, no, or no for the rest of the task. For changing or deleting files in a folder, you can also type ` + "`always`" + `: that agent stops asking about it in later tasks too. A no is remembered for the whole task.
 - **Big tasks:** the agent can split them among helpers that work at the same time. You see each one start and finish.
 
@@ -141,7 +141,7 @@ The agent is told which computer it is on and starts in the folder your program 
 - uses the internet from a command, or installs software
 - opens files that hold keys or passwords, such as ` + "`.env`" + `
 
-It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. If macOS shows its own window, such as *"Terminal wants to control Safari"*, you answer it: the agent waits, and you are told which window to look for. If you say no, the agent stops trying and tells you where to change it in System Settings. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
+It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. If macOS shows its own window, such as *"Terminal wants to control Safari"*, you answer it: the agent waits, and you are told which window to look for. If your agent runs somewhere else, such as a website or chat app, pass ` + "`Agent(notifier=...)`" + ` a function that sends the message there. If you say no, the agent stops trying and tells you where to change it in System Settings. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
 
 It can only use your home folder and this project's folder. To choose the folders yourself: ` + "`toolbox.computer(can_only_use=[\"~/projects\"])`" + `.
 

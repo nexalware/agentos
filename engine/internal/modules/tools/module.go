@@ -18,10 +18,10 @@ import (
 const moduleName = "tools"
 
 // Touches lists what a tool can touch; the owner's rules name these.
-var Touches = []string{"files", "network", "screen", "commands", "money", "messages"}
+var Touches = []string{"files", "network", "screen", "clipboard", "commands", "money", "messages"}
 
 // defaultAskFirst is what asks first when the owner says nothing.
-var defaultAskFirst = []string{"screen", "money", "messages"}
+var defaultAskFirst = []string{"screen", "clipboard", "money", "messages"}
 
 // Settings is the [tools] section of nexalware.toml.
 //
@@ -37,7 +37,7 @@ type Settings struct {
 // Fields:
 //
 //	AskFirst: Tools that touch any of these ask the approver before every call; unset means
-//	  screen, money and messages. Commands and files ask by what each call needs instead.
+//	  screen, clipboard, money and messages. Commands and files ask by what each call needs instead.
 //	Never: Tools that touch any of these are refused before a run starts.
 //	AgentsCanOnlyUse: When set, agents can never read or change files outside these folders, even
 //	  if someone says yes; temporary folders stay usable.

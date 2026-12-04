@@ -1,6 +1,6 @@
 # ADR 0009: Agents that use the computer
 
-**Status:** Accepted; steps 1 to 3 built
+**Status:** Accepted; steps 1 to 4 built
 **Date:** 2026-12-04
 **Replaces:** phase T2 of [ADR 0008](0008-built-in-tools-and-permissions.md), and its `[tools.files]` folder list
 
@@ -130,7 +130,7 @@ Permissions no longer need it. It keeps two optional lines for the person who ru
 | 1 | Computer information, `toolbox.computer`, `toolbox.terminal` and the file tools with move, delete, trash and multi-file changes, the folder rule and the sandbox |
 | 2 | The new approval answers and saved *always* approvals (built) |
 | 3 | Questions from the operating system, installs and administrator prompts (built for macOS) |
-| 4 | `screenshot`, `clipboard`, `open`, `notify` |
+| 4 | `screenshot`, `clipboard`, `open`, `notify` (built) |
 | 5 | `web_search`, the new `web_fetch`, `read_site` |
 | 6 | The commands test in `models check` and the warning |
 
@@ -143,6 +143,23 @@ Each step is tested and committed on its own.
 Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal` and `files` take `can_only_use=[...]`; left out it is the home folder and the starting folder. The session keeps what every list of the run has in common, the owner's included, so the strictest wins, and the agent is told the result. Reading system folders stays allowed, since programs need them and they hold nothing personal. On macOS, when the result is narrower than the home folder, the sandbox keeps commands from reading the rest of it. **Commands take turns:** a run-wide lock lets one command run alone, or file changes side by side (each still holding its per-file lock), so a helper's command never overwrites a file another helper is changing. Background commands are not covered, since they would hold the lock until stopped.
 
 **As built (step 3).** On macOS, `questions` reads a command for what may make the system ask: AppleScript or JavaScript for Automation naming an app (`automation:<app>`), keystrokes and clicks through System Events (Accessibility), and `screencapture` (Screen Recording). The app named is the one macOS asks on behalf of, read from `__CFBundleIdentifier` or `TERM_PROGRAM`. If such a command is still running after 3 seconds, a `PROGRESS_KIND_SYSTEM_ASKING` event tells the person which window to answer; tools receive a way to do this through their context (`tools.WithTell`). A refusal is recognised from the command's output (-1743, -25211, "could not create image from display"), the model gets a note saying where to change it in System Settings and not to try again, and the session refuses the same question for the rest of the task. Installs name what and with what ("install ffmpeg with Homebrew"). `sudo` was already refused with the command shown to the person. Windows administrator prompts and screenless computers are left to step 3's follow-up, since there is nothing to detect without a sandbox there yet.
+
+**As built (step 4).** Four built-ins, each also part of `toolbox.computer`:
+- `screenshot` (`Touches: screen`, asks every time) captures the main screen with the system's own program (`screencapture` on macOS, PowerShell on Windows, `grim`, `gnome-screenshot`, `spectacle`, `scrot` or `import` on Linux), shrinks it to at most 1568 pixels on its longer side as a JPEG, and shows it to the model. Tools pass pictures through their context (`tools.WithPictures`); the agent loop moves them out of the tool result, which providers accept only as text, into one user message after the results, marked as what the screen showed, not instructions. If neither the agent's model nor its fallbacks can see pictures, the result says so and the run goes on. Memory keeps only a note, never the picture. The macOS Screen Recording question is handled as in step 3.
+- `read_clipboard` and `write_clipboard` (`Touches: clipboard`, a new owner category that asks first by default, since clipboards hold passwords), at most 100,000 characters.
+- `open` (asks first) opens a file in its usual app, an `http`, `https` or `mailto` link, or on macOS an app by name. Programs, scripts, installers and link files are refused, so `open` can never run code; files follow the same folder and secret rules as reading.
+- `notify` shows a desktop notification without asking, at most 20 per task.
+
+**Telling the person, wherever they are.** Messages for the person, such as a macOS window waiting for their answer, are `Progress` events, so every SDK receives them. In Python, `Agent(notifier=...)` receives each as a `Notice`; the default, `tell_in_terminal`, prints it, and a developer passes their own function to reach a web page, chat app or phone, or `None` for silence.
+
+## Not done yet
+
+To come back to, with the user:
+- **Windows administrator prompts and computers with no screen** (step 3): nothing reliable to detect until a sandbox exists on those systems.
+- **A real macOS window test** (step 3): run an agent with `toolbox.computer` and ask it to "open Safari and tell me the title of the front tab"; the person should see the notice while the macOS window waits. Needs the person at the screen.
+- **A live screenshot test** (step 4): it sends a picture of the person's screen to a model provider, so it runs only when the person chooses to, e.g. "take a screenshot and tell me which apps are open".
+- **Linux sandbox** (bubblewrap or Landlock), so commands there stop asking every time.
+- **Mouse and keyboard control**, with its own design.
 
 ## Consequences
 

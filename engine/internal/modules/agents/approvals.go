@@ -136,7 +136,7 @@ func (r *run) sensitiveCall(ctx context.Context, c models.ToolCall, t tool, argu
 	switch how {
 	case answered:
 		r.move(a, actions.Running, actions.Change{Status: actions.Done, Output: answer.output})
-		return toolOutput(c, answer.output)
+		return withPictures(toolOutput(c, answer.output), answer.pictures)
 	case reportedError:
 		r.move(a, actions.Running, actions.Change{Status: actions.Failed, Error: answer.err})
 		return toolError(c, answer.err+"."+mayHaveRun)

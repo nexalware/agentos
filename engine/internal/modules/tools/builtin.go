@@ -41,17 +41,21 @@ type Tool struct {
 type builder func(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error)
 
 var builders = map[string]builder{
-	"computer":  buildComputer,
-	"terminal":  asking(terminalTools),
-	"files":     asking(fileTools),
-	"web_fetch": buildWebFetch,
-	"clock":     buildClock,
+	"computer":   buildComputer,
+	"terminal":   asking(terminalTools),
+	"files":      asking(fileTools),
+	"web_fetch":  buildWebFetch,
+	"clock":      buildClock,
+	"screenshot": buildDesktop("screenshot"),
+	"clipboard":  buildDesktop("clipboard"),
+	"open":       buildDesktop("open"),
+	"notify":     buildDesktop("notify"),
 }
 
-// buildComputer makes everything an agent needs to use this computer: commands, files, web pages
-// and the clock.
+// buildComputer makes everything an agent needs to use this computer: commands, files, the screen,
+// clipboard, apps and notifications, web pages and the clock.
 func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error) {
-	made, err := asking(func(s *Session) []Tool { return append(terminalTools(s), fileTools(s)...) })(settings, policy, s)
+	made, err := asking(func(s *Session) []Tool { return slices.Concat(terminalTools(s), fileTools(s), desktopTools(s)) })(settings, policy, s)
 	if err != nil {
 		return nil, err
 	}

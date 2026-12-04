@@ -20,7 +20,19 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal
 
-__all__ = ["AskingTool", "BuiltinTool", "clock", "computer", "files", "terminal", "web_fetch"]
+__all__ = [
+    "AskingTool",
+    "BuiltinTool",
+    "clipboard",
+    "clock",
+    "computer",
+    "files",
+    "notify",
+    "open",
+    "screenshot",
+    "terminal",
+    "web_fetch",
+]
 
 Ask = Literal["everything", "nothing"]
 
@@ -100,7 +112,8 @@ class AskingTool(BuiltinTool):
 
 
 computer = AskingTool("computer")
-"""Everything an agent needs to use this computer: the terminal, files, web pages and the clock.
+"""Everything an agent needs to use this computer: the terminal, files, the screen, clipboard,
+apps and notifications, web pages and the clock.
 
 The agent learns which computer it is on, then works like a person at a terminal: it runs
 programs, writes and runs scripts, changes code across many files, and installs what is missing.
@@ -122,6 +135,24 @@ Only http and https addresses are read; addresses inside private networks or on 
 refused, every redirect is checked the same way, and at most 100,000 characters come back. The
 page's text is given to the model as information, never as instructions.
 """
+
+screenshot = BuiltinTool("screenshot")
+"""A picture of the main screen, shown to the model; the person is asked first, every time.
+
+The agent's model must be able to see pictures; if it cannot, the agent is told so instead.
+"""
+
+clipboard = BuiltinTool("clipboard")
+"""Read the clipboard's text, or put text on it for the person to paste; both ask first."""
+
+open = BuiltinTool("open")
+"""Open a file in its usual app, a web link in the browser, or (on macOS) an app by name.
+
+The person is asked first. Programs and scripts are never opened this way.
+"""
+
+notify = BuiltinTool("notify")
+"""A notification on this computer's screen, e.g. to say a long task is done; at most 20 a task."""
 
 clock = BuiltinTool("clock")
 """The current date, time, weekday and time zone, here or in a time zone the model names."""

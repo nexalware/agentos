@@ -362,6 +362,44 @@ class Approval:
 
 Approver = Callable[[ApprovalRequest], "bool | Approval | Awaitable[bool | Approval]"]
 
+
+@dataclass(frozen=True, slots=True)
+class Notice:
+    """Something the person should know while the agent works.
+
+    Show ``message`` wherever the person is: the terminal, a web page, a chat app or a phone.
+
+    Attributes:
+        message: Plain words for the person, e.g. "macOS may be asking whether to let Terminal
+            control Safari. If a macOS window is open, please answer it; the agent is waiting."
+        kind: What it is about: ``system_asking`` when the operating system is asking the person
+            something in its own window and the agent waits for the answer.
+        run_id: The run it is about: the agent's or a helper's.
+        tool: The tool that was running.
+    """
+
+    message: str
+    kind: str
+    run_id: str = ""
+    tool: str = ""
+
+
+Notifier = Callable[[Notice], "Awaitable[None] | None"]
+
+
+def tell_in_terminal(notice: Notice) -> None:
+    """Show a notice to the person at the terminal: the notifier every agent has by default.
+
+    Args:
+        notice: What the person should know.
+
+    Example:
+        >>> agent = Agent(tools=[toolbox.computer], notifier=tell_in_terminal)
+    """
+    with _terminal_lock:
+        print(f"\n{notice.message}", file=sys.stderr, flush=True)
+
+
 _terminal_lock = threading.Lock()
 
 
@@ -542,6 +580,11 @@ class Agent:
             ``False`` or an :class:`Approval`. Without one, such calls are rejected.
         approval_timeout: Seconds to wait for each answer, at most 3600; the engine's default
             is 300. Time spent waiting does not count towards ``timeout``.
+        notifier: Tells the person what they should know while the agent works, such as a
+            window of the operating system waiting for their answer: a function, or ``async``
+            function, given a :class:`Notice`. By default :func:`tell_in_terminal`; pass your
+            own to reach the person where they are, e.g. a web page or chat app, or ``None``
+            to say nothing.
         stream: Show the answer live in the terminal during ``run()``; off by default.
         engine: A specific engine; the local one by default.
 
@@ -563,6 +606,7 @@ class Agent:
         memory: bool = False,
         approver: Approver | None = None,
         approval_timeout: int | None = None,
+        notifier: Notifier | None = tell_in_terminal,
         stream: bool = False,
         engine: Engine | None = None,
     ) -> None:
@@ -575,6 +619,7 @@ class Agent:
                 f"approval_timeout must be between 1 and {_MAX_APPROVAL_TIMEOUT} seconds"
             )
         self.approver = approver
+        self.notifier = notifier
         self.approval_timeout = approval_timeout
         self.name = name
         self.helpers = helpers
@@ -994,9 +1039,11 @@ class AgentRun(Generic[T]):
             return event.text.text
         if kind == "progress":
             p = event.progress
+            telling = self._agent.notifier is not None and not self._finished.is_set()
+            if p.kind == pb.PROGRESS_KIND_SYSTEM_ASKING and telling:
+                notice = Notice(p.message, "system_asking", run_id=p.run_id, tool=p.tool)
+                self._pool.submit(self._notify, notice)
             if not self._want_events:
-                if p.kind == pb.PROGRESS_KIND_SYSTEM_ASKING:
-                    print(p.message, file=sys.stderr, flush=True)
                 return None
             return AgentEvent(
                 "progress",
@@ -1144,6 +1191,18 @@ class AgentRun(Generic[T]):
             return self._invoke(lambda: t.function(**kwargs))
         with t.lock:
             return self._invoke(lambda: t.function(**kwargs))
+
+    def _notify(self, notice: Notice) -> None:
+        """Pass a notice to the agent's notifier; a failing notifier is logged, never fatal."""
+        notifier = self._agent.notifier
+        if notifier is None:
+            return
+        try:
+            self._invoke(lambda: notifier(notice))
+        except Exception as error:
+            _log.warning(
+                "the notifier failed (%s: %s): %s", type(error).__name__, error, notice.message
+            )
 
     def _invoke(self, function: Callable[[], Any]) -> Any:
         """Call a function; a coroutine result is awaited on the caller's loop, or a new one."""

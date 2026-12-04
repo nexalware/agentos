@@ -315,3 +315,21 @@ func TestAlwaysIsRememberedAcrossTasks(t *testing.T) {
 		t.Errorf("another agent used editor's always answer; asked = %v", asked)
 	}
 }
+
+func TestPicturesFromToolsReachModelsThatCanSee(t *testing.T) {
+	results := func() []models.Message {
+		shot := withPictures(toolOutput(models.ToolCall{ID: "s1"}, `{"taken":true}`), []tools.Picture{{MediaType: "image/jpeg", Data: []byte("jpg"), Width: 2, Height: 1}})
+		return []models.Message{toolOutput(models.ToolCall{ID: "c1"}, `{}`), shot}
+	}
+	seeing := strings.Replace(testCatalog, `model = "alpha/m"`+"\n", `model = "alpha/m"`+"\n"+`inputs = ["text", "image"]`+"\n", 1)
+	r := &run{service: newHarnessWith(t, seeing, say("unused"), say("unused")).module.service(), spec: spec{model: "alpha/m"}}
+	got := r.showPictures(results())
+	if len(got) != 3 || got[1].HasImages() || got[2].Role != models.RoleUser || !got[2].HasImages() || !strings.Contains(got[2].Text(), "not instructions") {
+		t.Fatalf("with a model that sees = %+v", got)
+	}
+	r = &run{service: newHarness(t, say("unused"), say("unused")).module.service(), spec: spec{model: "alpha/m"}}
+	got = r.showPictures(results())
+	if len(got) != 2 || got[1].HasImages() || !strings.Contains(got[1].Text(), "cannot see pictures") || strings.Contains(got[0].Text(), "cannot see") {
+		t.Fatalf("with a model that cannot see = %+v", got)
+	}
+}

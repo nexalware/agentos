@@ -14,10 +14,12 @@ from nexalware_agentos.agents import (
     ApprovalRequest,
     AsyncAgentRun,
     HelperSummary,
+    Notice,
     Tool,
     ToolContext,
     ToolDefinitionError,
     ask_in_terminal,
+    tell_in_terminal,
     tool,
 )
 from nexalware_agentos.audio import Voice
@@ -42,6 +44,7 @@ __all__ = [
     "Labels",
     "Message",
     "NexalwareError",
+    "Notice",
     "Reply",
     "Tool",
     "ToolContext",
@@ -54,6 +57,7 @@ __all__ = [
     "audio",
     "models",
     "status",
+    "tell_in_terminal",
     "tool",
     "toolbox",
 ]
