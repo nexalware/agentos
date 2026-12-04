@@ -132,6 +132,10 @@ func (s *Session) Describe() string {
 		}
 		fmt.Fprintf(&b, "- Folders you can use: %s, and temporary folders; nothing else\n", strings.Join(shown, ", "))
 	}
+	if runtime.GOOS == "darwin" {
+		fmt.Fprintf(&b, "- macOS keeps the Desktop, Documents and Downloads folders and iCloud Drive private until the person lets %s use them; "+
+			"if one cannot be opened, that is macOS, not a rule of yours: tell the person how to allow it\n", hostApp())
+	}
 	if len(f.programs) > 0 {
 		fmt.Fprintf(&b, "- Programs found: %s\n", strings.Join(f.programs, ", "))
 	}

@@ -23,12 +23,14 @@ import (
 //	settings: Where the person can change the answer later.
 //	refused: Matches the command's output when the person or the system said no.
 //	pane: The part of System Settings where it is turned on, e.g. "Privacy_ScreenCapture".
+//	check: When set, confirms the operating system really said no, since other refusals print the same words.
 type osQuestion struct {
 	key      string
 	asking   string
 	settings string
 	refused  *regexp.Regexp
 	pane     string
+	check    func() bool
 }
 
 // tellKey marks a context that carries a way to tell the person something while a call runs.
@@ -131,7 +133,7 @@ func (s *Session) refusedBefore(asked []osQuestion) *osQuestion {
 // and returns the note for the model.
 func (s *Session) osRefused(ctx context.Context, asked []osQuestion, output string) string {
 	for _, q := range asked {
-		if q.refused.MatchString(output) {
+		if q.refused.MatchString(output) && (q.check == nil || q.check()) {
 			s.refuse(ctx, q)
 			return refusedNote(q)
 		}
