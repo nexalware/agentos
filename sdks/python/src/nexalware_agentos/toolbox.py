@@ -1,24 +1,26 @@
 """The toolbox: the engine's built-in tools, added to an agent with one line.
 
-They run inside the engine, the same from every SDK, with their safety checks built in. The owner
-of the engine has the last word on what they may do, in the ``[tools]`` section of
-``nexalware.toml``.
+They run inside the engine, the same from every SDK, with their safety checks built in. An agent
+starts in the folder your program runs in: it may change files there without asking, and asks the
+person first before deleting anything, changing files in another folder, using the internet from a
+command, or installing software.
 
 Example:
-    >>> from nexalware_agentos import Agent, toolbox
-    >>> notes = toolbox.files("~/notes", write=True)
-    >>> agent = Agent(tools=[notes, toolbox.web_fetch, toolbox.clock])
+    >>> from nexalware_agentos import Agent, ask_in_terminal, toolbox
+    >>> agent = Agent(tools=[toolbox.computer], approver=ask_in_terminal)
+    >>> agent.run("Cut the first 30 seconds of every video in ~/Videos/trip")
 """
 
 from __future__ import annotations
 
-import os
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
-__all__ = ["BuiltinTool", "clock", "files", "web_fetch"]
+__all__ = ["AskingTool", "BuiltinTool", "clock", "computer", "files", "terminal", "web_fetch"]
+
+Ask = Literal["everything", "nothing"]
 
 
 @dataclass(frozen=True)
@@ -26,7 +28,7 @@ class BuiltinTool:
     """A tool of the engine's toolbox, as an agent names it.
 
     Attributes:
-        name: The built-in's name, e.g. ``"files"``.
+        name: The built-in's name, e.g. ``"computer"``.
         settings: Its settings, sent to the engine as they are.
         approval: Ask the approver before every call of every tool it adds, on top of what the
             built-in and the owner already require.
@@ -42,61 +44,51 @@ class BuiltinTool:
         Returns:
             A copy that always asks first.
         """
-        return BuiltinTool(self.name, self.settings, approval=True)
+        return type(self)(self.name, self.settings, approval=True)
 
 
-def files(
-    *folders: str | os.PathLike[str],
-    write: bool = False,
-    secrets: Iterable[str | os.PathLike[str]] = (),
-) -> BuiltinTool:
-    """Let the agent work with files in the folders you name, and nowhere else.
+@dataclass(frozen=True)
+class AskingTool(BuiltinTool):
+    """A built-in that can be told how often to ask, e.g. ``toolbox.computer(ask="everything")``.
 
-    It adds ``read_file``, ``list_folder``, ``find_files`` and ``search_text``; with ``write=True``
-    also ``write_file``, ``edit_file`` and ``make_folder``, which ask the approver first unless the
-    owner turned that off. Paths cannot leave the folders, not even through ``..`` or links, and
-    files that usually hold keys, such as ``.env`` or ``id_rsa``, stay closed. Nothing is deleted.
-
-    Args:
-        *folders: The folders the agent may use, e.g. ``"~/notes"``; relative folders are taken
-            from where your program runs. The whole disk or home folder is refused.
-        write: Also let the agent create and change files.
-        secrets: Files that look like secrets but may be opened anyway, e.g. ``".env.local"``.
-
-    Returns:
-        The tool, to put in an agent's ``tools``.
-
-    Raises:
-        ValueError: When no folder is named.
+    Used as it is, it asks before deleting, installing, using the internet from a command, and
+    changing files outside the folder the program runs in.
     """
-    if not folders:
-        raise ValueError("name at least one folder, e.g. toolbox.files('~/notes')")
-    return BuiltinTool(
-        "files",
-        MappingProxyType(
-            {
-                "folders": [_absolute(f) for f in folders],
-                "write": write,
-                "secrets": [os.fspath(s) for s in secrets],
-            }
-        ),
-    )
+
+    def __call__(self, *, ask: Ask) -> AskingTool:
+        """Return the same tool, asking the person more or less often.
+
+        Args:
+            ask: ``"everything"`` asks before every action. ``"nothing"`` asks only before opening
+                files that hold keys or changing system folders; use it only on a computer you
+                can throw away.
+
+        Returns:
+            A copy with that setting.
+
+        Raises:
+            ValueError: When ask is neither "everything" nor "nothing".
+        """
+        if ask not in ("everything", "nothing"):
+            raise ValueError('ask must be "everything" or "nothing"')
+        return AskingTool(self.name, MappingProxyType({"ask": ask}), self.approval)
 
 
-def _absolute(folder: str | os.PathLike[str]) -> str:
-    """Make a folder absolute from where the program runs, keeping ``~`` for the engine.
+computer = AskingTool("computer")
+"""Everything an agent needs to use this computer: the terminal, files, web pages and the clock.
 
-    Args:
-        folder: A folder as the developer wrote it.
+The agent learns which computer it is on, then works like a person at a terminal: it runs
+programs, writes and runs scripts, changes code across many files, and installs what is missing.
+On macOS each command runs in a sandbox that keeps it inside its folders and off the internet
+until the person allows more. Deleted files go to a trash folder in ``.nexalware/trash``.
+"""
 
-    Returns:
-        The folder, absolute unless it starts with ``~``.
-    """
-    path = os.fspath(folder)
-    if path.startswith("~") or os.path.isabs(path):
-        return path
-    return os.path.abspath(path)
+terminal = AskingTool("terminal")
+"""The terminal alone: ``run_command``, and ``start_command`` for servers and long builds."""
 
+files = AskingTool("files")
+"""The file tools alone, for agents that should not run commands: read, find, search, write,
+edit, change many files at once, copy, move and delete."""
 
 web_fetch = BuiltinTool("web_fetch")
 """Read a public web page as plain text.

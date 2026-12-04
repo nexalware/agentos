@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"time"
 )
 
 // Tool is one tool the model can call, run by the engine.
@@ -19,6 +20,9 @@ import (
 //	Touches: What the tool can touch, for the owner's rules; empty for nothing.
 //	Changes: The tool changes something, so each call is written to the action log.
 //	AsksFirst: The tool asks the approver before every call, whatever the owner's ask_first says.
+//	Needs: What one call needs the person to allow first, from its arguments, e.g. changing files in
+//	  another folder; nil when the tool never needs more than it has. An error refuses the call.
+//	Timeout: How long one call may take, when longer than the engine's usual limit.
 //	Run: Does the work with checked arguments and returns the result as JSON for the model, or an
 //	  error in plain words that the model can act on.
 type Tool struct {
@@ -28,16 +32,73 @@ type Tool struct {
 	Touches     string
 	Changes     bool
 	AsksFirst   bool
+	Needs       func(arguments json.RawMessage) ([]Need, error)
+	Timeout     time.Duration
 	Run         func(ctx context.Context, arguments json.RawMessage) (string, error)
 }
 
-// builder makes a built-in's tools from the agent's settings for it and the owner's rules.
-type builder func(settings json.RawMessage, policy Policy) ([]Tool, error)
+// builder makes a built-in's tools for one run from the agent's settings for it and the owner's rules.
+type builder func(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error)
 
 var builders = map[string]builder{
-	"files":     buildFiles,
+	"computer":  buildComputer,
+	"terminal":  asking(terminalTools),
+	"files":     asking(fileTools),
 	"web_fetch": buildWebFetch,
 	"clock":     buildClock,
+}
+
+// buildComputer makes everything an agent needs to use this computer: commands, files, web pages
+// and the clock.
+func buildComputer(settings json.RawMessage, policy Policy, s *Session) ([]Tool, error) {
+	made, err := asking(func(s *Session) []Tool { return append(terminalTools(s), fileTools(s)...) })(settings, policy, s)
+	if err != nil {
+		return nil, err
+	}
+	for _, extra := range []builder{buildWebFetch, buildClock} {
+		more, err := extra(json.RawMessage("{}"), policy, s)
+		if err != nil {
+			return nil, err
+		}
+		made = append(made, more...)
+	}
+	return made, nil
+}
+
+// asking builds tools that take the ask setting: "everything" asks before every call, "nothing"
+// asks only about files that hold keys and system folders, and empty keeps each tool's own rules.
+func asking(tools func(*Session) []Tool) builder {
+	return func(settings json.RawMessage, _ Policy, s *Session) ([]Tool, error) {
+		var in struct {
+			Ask string `json:"ask"`
+		}
+		if err := decode(settings, &in); err != nil {
+			return nil, err
+		}
+		if s == nil {
+			return nil, errors.New("it needs a run on this computer")
+		}
+		made := tools(s)
+		switch in.Ask {
+		case "":
+		case "everything":
+			for i := range made {
+				made[i].AsksFirst = true
+			}
+		case "nothing":
+			for i := range made {
+				if needs := made[i].Needs; needs != nil {
+					made[i].Needs = func(arguments json.RawMessage) ([]Need, error) {
+						all, err := needs(arguments)
+						return slices.DeleteFunc(all, func(n Need) bool { return n.Kind != NeedSecret && n.Kind != NeedSystem }), err
+					}
+				}
+			}
+		default:
+			return nil, fmt.Errorf("ask must be \"everything\" or \"nothing\", or left out")
+		}
+		return made, nil
+	}
 }
 
 // Names lists the built-ins, sorted.
@@ -50,8 +111,8 @@ func Names() []string {
 	return names
 }
 
-// Build makes a built-in's tools for one agent; settingsJSON may be empty for the defaults.
-func (m *Module) Build(name, settingsJSON string) ([]Tool, error) {
+// Build makes a built-in's tools for one agent of a run; settingsJSON may be empty for the defaults.
+func (m *Module) Build(name, settingsJSON string, s *Session) ([]Tool, error) {
 	build, ok := builders[name]
 	if !ok {
 		return nil, fmt.Errorf("there is no built-in tool %q; use one of %v", name, Names())
@@ -60,7 +121,7 @@ func (m *Module) Build(name, settingsJSON string) ([]Tool, error) {
 	if len(bytes.TrimSpace(settings)) == 0 {
 		settings = json.RawMessage("{}")
 	}
-	tools, err := build(settings, m.Policy())
+	tools, err := build(settings, m.Policy(), s)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}

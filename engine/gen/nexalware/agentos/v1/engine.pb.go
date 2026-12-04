@@ -3216,11 +3216,14 @@ func (x *AddMessage) GetInterrupt() bool {
 // Fields:
 //
 //	labels: user and thread; thread selects the conversation memory. run is set by the engine.
+//	folder: The folder the program runs in, absolute; the agent starts there and may change files in
+//	  it without asking. Empty means the engine's own folder.
 type StartRun struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Agent         *AgentSpec             `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
 	Input         *Message               `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
 	Labels        *CallLabels            `protobuf:"bytes,3,opt,name=labels,proto3" json:"labels,omitempty"`
+	Folder        string                 `protobuf:"bytes,4,opt,name=folder,proto3" json:"folder,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3274,6 +3277,13 @@ func (x *StartRun) GetLabels() *CallLabels {
 		return x.Labels
 	}
 	return nil
+}
+
+func (x *StartRun) GetFolder() string {
+	if x != nil {
+		return x.Folder
+	}
+	return ""
 }
 
 // AgentSpec describes an agent; it is sent with every run.
@@ -3720,8 +3730,8 @@ func (*FunctionTool) Descriptor() ([]byte, []int) {
 //
 // Fields:
 //
-//	name: e.g. "files" or "web_fetch".
-//	settings_json: The tool's settings, e.g. {"folders": ["~/notes"], "write": true}.
+//	name: e.g. "computer", "terminal", "files" or "web_fetch".
+//	settings_json: The tool's settings, e.g. {"ask": "everything"}; empty for the defaults.
 type BuiltinTool struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -3875,7 +3885,8 @@ func (*ToolResult_Error) isToolResult_Result() {}
 // Fields:
 //
 //	reason: Told to the model when rejected.
-//	for_run: Approve this tool for the rest of the run, where can_approve_for_run allows it.
+//	for_run: Approve for the rest of the run, where can_approve_for_run allows it: the tool, or for a
+//	  built-in tool what asks names, e.g. changing files in that folder.
 //	approver: Who decided, written to the action log.
 //	confirm_repeat: Needed to approve a repeat.
 type ApprovalDecision struct {
@@ -4439,6 +4450,8 @@ func (x *ToolCallRequested) GetAgent() string {
 //	repeat: The same tool and arguments already ran in this run; approving it needs confirm_repeat.
 //	can_approve_for_run: for_run is allowed; never for money tools or repeats.
 //	agent: The name of the agent whose tool it is.
+//	asks: What the person is asked to allow, in plain words, e.g. "change files in ~/Videos"; empty for
+//	  a tool that always asks.
 type ApprovalRequired struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId       string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
@@ -4452,6 +4465,7 @@ type ApprovalRequired struct {
 	Amount           *float64               `protobuf:"fixed64,9,opt,name=amount,proto3,oneof" json:"amount,omitempty"`
 	CanApproveForRun bool                   `protobuf:"varint,10,opt,name=can_approve_for_run,json=canApproveForRun,proto3" json:"can_approve_for_run,omitempty"`
 	Agent            string                 `protobuf:"bytes,11,opt,name=agent,proto3" json:"agent,omitempty"`
+	Asks             string                 `protobuf:"bytes,12,opt,name=asks,proto3" json:"asks,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -4559,6 +4573,13 @@ func (x *ApprovalRequired) GetCanApproveForRun() bool {
 func (x *ApprovalRequired) GetAgent() string {
 	if x != nil {
 		return x.Agent
+	}
+	return ""
+}
+
+func (x *ApprovalRequired) GetAsks() string {
+	if x != nil {
+		return x.Asks
 	}
 	return ""
 }
@@ -5021,11 +5042,12 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\n" +
 	"AddMessage\x127\n" +
 	"\amessage\x18\x01 \x01(\v2\x1d.nexalware.agentos.v1.MessageR\amessage\x12\x1c\n" +
-	"\tinterrupt\x18\x02 \x01(\bR\tinterrupt\"\xb0\x01\n" +
+	"\tinterrupt\x18\x02 \x01(\bR\tinterrupt\"\xc8\x01\n" +
 	"\bStartRun\x125\n" +
 	"\x05agent\x18\x01 \x01(\v2\x1f.nexalware.agentos.v1.AgentSpecR\x05agent\x123\n" +
 	"\x05input\x18\x02 \x01(\v2\x1d.nexalware.agentos.v1.MessageR\x05input\x128\n" +
-	"\x06labels\x18\x03 \x01(\v2 .nexalware.agentos.v1.CallLabelsR\x06labels\"\x8d\x02\n" +
+	"\x06labels\x18\x03 \x01(\v2 .nexalware.agentos.v1.CallLabelsR\x06labels\x12\x16\n" +
+	"\x06folder\x18\x04 \x01(\tR\x06folder\"\x8d\x02\n" +
 	"\tAgentSpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\"\n" +
@@ -5117,7 +5139,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\x12'\n" +
 	"\x0ftimeout_seconds\x18\x06 \x01(\x01R\x0etimeoutSeconds\x12\x1b\n" +
 	"\taction_id\x18\a \x01(\tR\bactionId\x12\x14\n" +
-	"\x05agent\x18\b \x01(\tR\x05agent\"\x85\x03\n" +
+	"\x05agent\x18\b \x01(\tR\x05agent\"\x99\x03\n" +
 	"\x10ApprovalRequired\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x15\n" +
@@ -5131,7 +5153,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x06amount\x18\t \x01(\x01H\x00R\x06amount\x88\x01\x01\x12-\n" +
 	"\x13can_approve_for_run\x18\n" +
 	" \x01(\bR\x10canApproveForRun\x12\x14\n" +
-	"\x05agent\x18\v \x01(\tR\x05agentB\t\n" +
+	"\x05agent\x18\v \x01(\tR\x05agent\x12\x12\n" +
+	"\x04asks\x18\f \x01(\tR\x04asksB\t\n" +
 	"\a_amount\"\x96\x02\n" +
 	"\rHelperSummary\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x12\n" +

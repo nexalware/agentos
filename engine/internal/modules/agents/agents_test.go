@@ -125,6 +125,7 @@ type harness struct {
 	module *Module
 	alpha  *fakeProvider
 	beta   *fakeProvider
+	folder string
 }
 
 func newHarness(t *testing.T, alpha, beta reply) *harness {
@@ -266,6 +267,7 @@ func startIn(t *testing.T, ctx context.Context, h *harness, a *agentosv1.AgentSp
 		Agent:  a,
 		Input:  &agentosv1.Message{Role: agentosv1.Role_ROLE_USER, Content: []*agentosv1.ContentPart{{Part: &agentosv1.ContentPart_Text{Text: question}}}},
 		Labels: &agentosv1.CallLabels{User: "u1", Thread: thread},
+		Folder: h.folder,
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -553,8 +555,8 @@ func TestBadStartsAreRefused(t *testing.T) {
 		"schema reads web": withTool(func(t *agentosv1.ToolSpec) {
 			t.ParametersJson = `{"type":"object","$ref":"https://example.com/s.json"}`
 		}),
-		"builtin tool": withTool(func(t *agentosv1.ToolSpec) {
-			t.Kind = &agentosv1.ToolSpec_Builtin{Builtin: &agentosv1.BuiltinTool{Name: "files"}}
+		"unknown builtin": withTool(func(t *agentosv1.ToolSpec) {
+			t.Kind = &agentosv1.ToolSpec_Builtin{Builtin: &agentosv1.BuiltinTool{Name: "teleport"}}
 		}),
 	}
 	for name, a := range cases {

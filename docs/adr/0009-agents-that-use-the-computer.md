@@ -1,6 +1,6 @@
 # ADR 0009: Agents that use the computer
 
-**Status:** Proposed
+**Status:** Accepted; step 1 built
 **Date:** 2026-12-04
 **Replaces:** phase T2 of [ADR 0008](0008-built-in-tools-and-permissions.md), and its `[tools.files]` folder list
 
@@ -121,7 +121,7 @@ Web pages and search results reach the model marked as content from the web, not
 
 ### 9. `nexalware.toml`
 
-Permissions no longer need it. It keeps one optional line for the person who runs the engine, `never = ["commands"]` and the like, as a last safety stop. The generated file is shortened to the settings people actually change. `[tools.files]` and `ask_first` are still read for now, so existing projects keep working.
+Permissions no longer need it. It keeps one optional line for the person who runs the engine, `never = ["commands"]` and the like, as a last safety stop. The generated file is shortened to the settings people actually change. `ask_first` is still read; `[tools.files]` was dropped before release.
 
 ## Phases
 
@@ -135,6 +135,8 @@ Permissions no longer need it. It keeps one optional line for the person who run
 | 6 | The commands test in `models check` and the warning |
 
 Each step is tested and committed on its own.
+
+**As built (step 1).** `tools.Session` holds one run's starting folder, what the person allowed for the rest of the run, and its background commands; helpers and agents used as tools share it. Each built-in call reports its needs from its arguments (`change`, `delete`, `secret`, `system`, `network`, `install`, `command`); the agent loop asks only for what is missing, grants it for the run on a yes for the task, and runs the call with an approved context. Paths are judged after links are followed, and every change runs inside an `os.Root` at the folder that bounds it, so a link swapped in later cannot lead it elsewhere. Temporary folders may be changed freely; deleting asks everywhere. Secrets, system folders and installs ask every time. On macOS commands run under `sandbox-exec` with a profile written per call: writes only to the allowed folders, temporary folders and caches; never to `.nexalware`, `nexalware.toml` or `.env`; no reading of keys; no internet unless allowed. Installs run outside the sandbox once approved. Linux has no sandbox yet (bubblewrap or Landlock comes later), so there, as on Windows, every command asks. The engine's folder is protected for the whole run. Agents with these tools get 50 steps and 30 minutes unless the developer sets limits. `[tools.files]` was removed, since it was never released.
 
 ## Consequences
 

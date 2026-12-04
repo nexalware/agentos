@@ -144,11 +144,11 @@ func TestOwnerRulesAndClock(t *testing.T) {
 		t.Error("an unknown never was accepted")
 	}
 	p, err := policyOf(Settings{Permissions: PermissionSettings{Never: []string{"commands"}}})
-	if err != nil || !p.AsksFirst([]string{"screen"}) || p.AsksFirst([]string{"files"}) || p.Refused([]string{"files", "commands"}) != "commands" || !p.WritesAsk {
+	if err != nil || !p.AsksFirst([]string{"screen"}) || p.AsksFirst([]string{"files"}) || p.AsksFirst([]string{"commands"}) || p.Refused([]string{"files", "commands"}) != "commands" {
 		t.Errorf("default rules = %+v, %v", p, err)
 	}
 	none := []string{}
-	if p, _ := policyOf(Settings{Permissions: PermissionSettings{AskFirst: &none}}); p.AsksFirst([]string{"commands"}) {
+	if p, _ := policyOf(Settings{Permissions: PermissionSettings{AskFirst: &none}}); p.AsksFirst([]string{"screen"}) {
 		t.Error("an empty ask_first still asks")
 	}
 	out, err := now(time.Date(2026, 12, 3, 17, 30, 0, 0, time.UTC), "Africa/Lagos")
@@ -159,10 +159,10 @@ func TestOwnerRulesAndClock(t *testing.T) {
 		t.Error("an unknown zone was accepted")
 	}
 	m := NewModule()
-	if _, err := m.Build("teleport", ""); err == nil || !strings.Contains(err.Error(), "clock") {
+	if _, err := m.Build("teleport", "", nil); err == nil || !strings.Contains(err.Error(), "clock") {
 		t.Errorf("unknown built-in: %v", err)
 	}
-	if list, err := m.Build("clock", ""); err != nil || len(list) != 1 || list[0].Touches != "" {
+	if list, err := m.Build("clock", "", nil); err != nil || len(list) != 1 || list[0].Touches != "" {
 		t.Errorf("clock = %v, %v", list, err)
 	}
 }

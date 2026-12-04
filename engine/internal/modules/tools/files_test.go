@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,24 +10,46 @@ import (
 	"testing"
 )
 
-// filesFor builds the files tools for folders, by name.
-func filesFor(t *testing.T, policy Policy, settings string) map[string]Tool {
+// sessionIn opens a session that starts in folder; temporary folders get no special treatment, since
+// tests run in them.
+func sessionIn(t *testing.T, folder string) *Session {
 	t.Helper()
-	list, err := buildFiles(json.RawMessage(settings), policy)
+	m := NewModule()
+	m.dataDir = filepath.Join(t.TempDir(), ".nexalware")
+	s, err := m.Open(folder)
 	if err != nil {
 		t.Fatal(err)
 	}
-	byName := map[string]Tool{}
-	for _, tool := range list {
-		byName[tool.Name] = tool
-	}
-	return byName
+	s.temp = nil
+	t.Cleanup(s.Close)
+	return s
 }
 
-// call runs a tool with arguments and decodes its result.
+// byName indexes tools by name.
+func byName(list []Tool) map[string]Tool {
+	out := map[string]Tool{}
+	for _, tool := range list {
+		out[tool.Name] = tool
+	}
+	return out
+}
+
+// call runs a tool as the agent would without approval, and decodes its result.
 func call(t *testing.T, tool Tool, arguments string) (map[string]any, error) {
 	t.Helper()
-	out, err := tool.Run(t.Context(), json.RawMessage(arguments))
+	return callIn(t, t.Context(), tool, arguments)
+}
+
+// callApproved runs a tool as if the person approved this call.
+func callApproved(t *testing.T, tool Tool, arguments string) (map[string]any, error) {
+	t.Helper()
+	return callIn(t, Approved(t.Context()), tool, arguments)
+}
+
+// callIn runs a tool in ctx and decodes its result.
+func callIn(t *testing.T, ctx context.Context, tool Tool, arguments string) (map[string]any, error) {
+	t.Helper()
+	out, err := tool.Run(ctx, json.RawMessage(arguments))
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +58,16 @@ func call(t *testing.T, tool Tool, arguments string) (map[string]any, error) {
 		t.Fatalf("not JSON: %s", out)
 	}
 	return decoded, nil
+}
+
+// needsOf returns what a call needs.
+func needsOf(t *testing.T, tool Tool, arguments string) []Need {
+	t.Helper()
+	needs, err := tool.Needs(json.RawMessage(arguments))
+	if err != nil {
+		t.Fatalf("%s %s: %v", tool.Name, arguments, err)
+	}
+	return needs
 }
 
 // write makes a file with content, and its folders.
@@ -48,116 +81,157 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
-// settingsFor encodes files settings.
-func settingsFor(write bool, folders ...string) string {
-	out, _ := json.Marshal(map[string]any{"folders": folders, "write": write})
+// args encodes arguments.
+func args(values map[string]any) string {
+	out, _ := json.Marshal(values)
 	return string(out)
 }
 
-func TestFilesNeverLeaveTheAllowedFolders(t *testing.T) {
+// realPath follows links in a path, as the session does.
+func realPath(t *testing.T, path string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestTheStartingFolderIsFreeAndOtherFoldersAsk(t *testing.T) {
 	base := t.TempDir()
-	notes, outside := filepath.Join(base, "notes"), filepath.Join(base, "outside")
-	write(t, filepath.Join(notes, "plan.md"), "the plan")
-	write(t, filepath.Join(outside, "private.txt"), "not for agents")
-	links := runtime.GOOS != "windows"
-	if links {
-		if err := os.Symlink(filepath.Join(outside, "private.txt"), filepath.Join(notes, "sneaky.txt")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(outside, filepath.Join(notes, "door")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tools := filesFor(t, Policy{}, settingsFor(true, notes))
-	read, writeFile := tools["read_file"], tools["write_file"]
+	project, videos := filepath.Join(base, "project"), filepath.Join(base, "videos")
+	write(t, filepath.Join(project, "notes.md"), "plan")
+	write(t, filepath.Join(videos, "trip.txt"), "clip")
+	s := sessionIn(t, project)
+	tools := byName(fileTools(s))
 
-	if out, err := call(t, read, `{"path":"plan.md"}`); err != nil || out["text"] != "the plan" {
-		t.Fatalf("read inside = %v, %v", out, err)
+	if needs := needsOf(t, tools["write_file"], `{"path":"todo.md","content":"x"}`); len(needs) != 0 {
+		t.Errorf("writing in the starting folder needs %v", needs)
 	}
-	escapes := []string{
-		`{"path":"../outside/private.txt"}`,
-		`{"path":"` + filepath.ToSlash(filepath.Join(outside, "private.txt")) + `"}`,
-		`{"path":"notes/../../outside/private.txt"}`,
+	if _, err := call(t, tools["write_file"], `{"path":"todo.md","content":"x"}`); err != nil {
+		t.Fatal(err)
 	}
-	if links {
-		escapes = append(escapes, `{"path":"sneaky.txt"}`, `{"path":"door/private.txt"}`)
+	elsewhere := args(map[string]any{"path": filepath.Join(videos, "cut.txt"), "content": "cut"})
+	needs := needsOf(t, tools["write_file"], elsewhere)
+	if len(needs) != 1 || needs[0].Kind != NeedChange || needs[0].Place != realPath(t, videos) || !strings.Contains(needs[0].Words, "change files in") {
+		t.Fatalf("writing elsewhere needs %+v", needs)
 	}
-	for _, arguments := range escapes {
-		if out, err := call(t, read, arguments); err == nil || strings.Contains(err.Error(), "not for agents") {
-			t.Errorf("read %s = %v, %v", arguments, out, err)
+	if _, err := call(t, tools["write_file"], elsewhere); err == nil || !strings.Contains(err.Error(), "approval") {
+		t.Errorf("a write elsewhere without approval: %v", err)
+	}
+	if _, err := callApproved(t, tools["write_file"], elsewhere); err != nil {
+		t.Errorf("an approved write elsewhere: %v", err)
+	}
+	s.Grant(needs)
+	inside := args(map[string]any{"path": filepath.Join(videos, "sub", "more.txt"), "content": "more"})
+	if missing := s.Missing(needsOf(t, tools["write_file"], inside)); len(missing) != 0 {
+		t.Errorf("a folder inside an allowed one still asks: %v", missing)
+	}
+	if _, err := call(t, tools["write_file"], inside); err != nil {
+		t.Errorf("a write inside an allowed folder: %v", err)
+	}
+	other := args(map[string]any{"path": filepath.Join(base, "other", "x.txt"), "content": "x"})
+	if missing := s.Missing(needsOf(t, tools["write_file"], other)); len(missing) != 1 {
+		t.Errorf("a new folder did not ask: %v", missing)
+	}
+	if missing := s.Missing(needsOf(t, tools["delete"], args(map[string]any{"path": filepath.Join(videos, "trip.txt")}))); len(missing) != 1 {
+		t.Errorf("a yes to changing a folder also allowed deleting in it: %v", missing)
+	}
+
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(videos, filepath.Join(project, "door")); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if links {
-		if _, err := call(t, writeFile, `{"path":"door/new.txt","content":"x"}`); err == nil {
-			t.Error("a write through a link left the folder")
+		door := byName(fileTools(sessionIn(t, project)))["write_file"]
+		needs := needsOf(t, door, `{"path":"door/x.txt","content":"x"}`)
+		if len(needs) != 1 || needs[0].Place != realPath(t, videos) {
+			t.Errorf("a write through a link is judged by where it leads: %+v", needs)
 		}
-		if _, err := os.Stat(filepath.Join(outside, "new.txt")); err == nil {
-			t.Error("a file was written outside the folder")
+		if _, err := call(t, door, `{"path":"door/x.txt","content":"x"}`); err == nil {
+			t.Error("a write through a link to another folder did not ask")
 		}
-	}
-	if _, err := call(t, writeFile, `{"path":"../escape.txt","content":"x"}`); err == nil {
-		t.Error("a write with .. was allowed")
 	}
 }
 
-func TestFilesRefuseFoldersThatAreTooWideOrNotAllowed(t *testing.T) {
-	home, _ := os.UserHomeDir()
-	for _, folder := range []string{string(filepath.Separator), home, "~", filepath.Join(t.TempDir(), "missing")} {
-		if _, err := buildFiles(json.RawMessage(settingsFor(false, folder)), Policy{}); err == nil {
-			t.Errorf("%s was accepted", folder)
+func TestDeletingAsksAndGoesToTheTrash(t *testing.T) {
+	project := t.TempDir()
+	write(t, filepath.Join(project, "old", "a.txt"), "old")
+	s := sessionIn(t, project)
+	tools := byName(fileTools(s))
+	needs := needsOf(t, tools["delete"], `{"path":"old"}`)
+	if len(needs) != 1 || needs[0].Kind != NeedDelete || !strings.Contains(needs[0].Words, "delete ") {
+		t.Fatalf("delete needs %+v", needs)
+	}
+	if _, err := call(t, tools["delete"], `{"path":"old"}`); err == nil {
+		t.Fatal("a delete ran without asking")
+	}
+	if _, err := callApproved(t, tools["delete"], `{"path":"old"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(project, "old")); err == nil {
+		t.Error("the folder is still there")
+	}
+	trashed := filepath.Join(s.trash, filepath.ToSlash(realPath(t, project)), "old", "a.txt")
+	if content, err := os.ReadFile(trashed); err != nil || string(content) != "old" {
+		t.Errorf("the trash holds %q, %v", content, err)
+	}
+	for _, whole := range []string{".", project, "~", "/"} {
+		if _, err := tools["delete"].Needs(json.RawMessage(args(map[string]any{"path": whole}))); err == nil {
+			t.Errorf("deleting %s was allowed to ask", whole)
 		}
-	}
-	allowed, other := t.TempDir(), t.TempDir()
-	inner := filepath.Join(allowed, "inner")
-	_ = os.Mkdir(inner, 0o755)
-	roots, _ := resolveFolder(allowed)
-	policy := Policy{Roots: []string{roots}}
-	if _, err := buildFiles(json.RawMessage(settingsFor(false, inner)), policy); err != nil {
-		t.Errorf("a folder inside the owner's folders was refused: %v", err)
-	}
-	if _, err := buildFiles(json.RawMessage(settingsFor(false, other)), policy); err == nil || !strings.Contains(err.Error(), "tools.files.folders") {
-		t.Errorf("a folder outside the owner's folders: %v", err)
-	}
-	if _, err := buildFiles(json.RawMessage(`{"folders":["`+filepath.ToSlash(allowed)+`"],"wirte":true}`), Policy{}); err == nil {
-		t.Error("a misspelled setting was accepted")
 	}
 }
 
-func TestFilesKeepSecretsClosedUnlessNamed(t *testing.T) {
-	dir := t.TempDir()
+func TestSecretsAndTheEnginesOwnFiles(t *testing.T) {
+	project := t.TempDir()
 	for name, content := range map[string]string{
 		".env": "OPENAI_API_KEY=sk-secret", ".env.local": "KEY=secret", ".env.example": "OPENAI_API_KEY=",
-		"server.pem": "-----BEGIN", "id_ed25519": "key", ".ssh/config": "Host x", "app/secrets.yaml": "token: x",
-		"readme.md": "token appears here too",
+		"server.pem": "-----BEGIN", "id_ed25519": "key", ".ssh/config": "Host x", "app/secrets.yaml": "token: secret",
+		"readme.md": "no secret here", "nexalware.toml": "[models]", ".nexalware/agentos.db": "db",
 	} {
-		write(t, filepath.Join(dir, name), content)
+		write(t, filepath.Join(project, name), content)
 	}
-	tools := filesFor(t, Policy{}, settingsFor(true, dir))
+	s := sessionIn(t, project)
+	tools := byName(fileTools(s))
 	for _, name := range []string{".env", ".env.local", "server.pem", "id_ed25519", ".ssh/config", "app/secrets.yaml"} {
-		if _, err := call(t, tools["read_file"], `{"path":"`+name+`"}`); err == nil || !strings.Contains(err.Error(), "keys or passwords") {
-			t.Errorf("read %s: %v", name, err)
+		arguments := args(map[string]any{"path": name})
+		needs := needsOf(t, tools["read_file"], arguments)
+		if len(needs) != 1 || needs[0].Kind != NeedSecret || !strings.Contains(needs[0].Words, "keys or passwords") {
+			t.Errorf("read %s needs %+v", name, needs)
+		}
+		if _, err := call(t, tools["read_file"], arguments); err == nil {
+			t.Errorf("%s was read without asking", name)
+		}
+		s.Grant(needs)
+		if len(s.Missing(needs)) != 1 {
+			t.Errorf("%s stopped asking after a yes for the run", name)
 		}
 	}
-	if _, err := call(t, tools["write_file"], `{"path":".env","content":"KEY=stolen"}`); err == nil {
-		t.Error("a secrets file was written")
+	if out, err := callApproved(t, tools["read_file"], `{"path":".env.local"}`); err != nil || out["text"] != "KEY=secret" {
+		t.Errorf("an approved read of a secret: %v, %v", out, err)
 	}
 	if out, err := call(t, tools["read_file"], `{"path":".env.example"}`); err != nil || out["text"] != "OPENAI_API_KEY=" {
 		t.Errorf(".env.example: %v, %v", out, err)
+	}
+	for _, c := range []struct{ tool, args string }{
+		{"read_file", `{"path":"nexalware.toml"}`}, {"read_file", `{"path":".nexalware/agentos.db"}`},
+		{"write_file", `{"path":"nexalware.toml","content":"x"}`}, {"delete", `{"path":".nexalware"}`},
+		{"write_file", args(map[string]any{"path": filepath.Join(s.engine, "x"), "content": "x"})},
+	} {
+		if _, err := tools[c.tool].Needs(json.RawMessage(c.args)); err == nil || !strings.Contains(err.Error(), "belongs to the engine") {
+			t.Errorf("%s %s: %v", c.tool, c.args, err)
+		}
 	}
 	found, err := call(t, tools["search_text"], `{"text":"secret"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if matches, _ := found["matches"].([]any); len(matches) != 0 {
+	if matches := found["matches"].([]any); len(matches) != 1 {
 		t.Errorf("search_text looked inside secrets: %v", matches)
-	}
-	allowed := filesFor(t, Policy{}, `{"folders":["`+filepath.ToSlash(dir)+`"],"secrets":[".env.local"]}`)
-	if out, err := call(t, allowed["read_file"], `{"path":".env.local"}`); err != nil || out["text"] != "KEY=secret" {
-		t.Errorf("a named secret: %v, %v", out, err)
 	}
 }
 
-func TestReadFileReadsTextInParts(t *testing.T) {
+func TestReadingInPartsAndManyAtOnce(t *testing.T) {
 	dir := t.TempDir()
 	var lines []string
 	for i := 1; i <= 10; i++ {
@@ -165,9 +239,11 @@ func TestReadFileReadsTextInParts(t *testing.T) {
 	}
 	write(t, filepath.Join(dir, "long.txt"), strings.Join(lines, "\n"))
 	write(t, filepath.Join(dir, "photo.jpg"), "\xff\xd8\xff\x00\x10JFIF")
-	read := filesFor(t, Policy{}, settingsFor(false, dir))["read_file"]
+	write(t, filepath.Join(dir, "b.txt"), "bee")
+	tools := byName(fileTools(sessionIn(t, dir)))
+	read := tools["read_file"]
 	out, err := call(t, read, `{"path":"long.txt","start_line":3,"max_lines":2}`)
-	if err != nil || out["text"] != "line 3\nline 4\n" || out["end_line"] != 5.0-1 || out["more"] == nil {
+	if err != nil || out["text"] != "line 3\nline 4\n" || out["end_line"] != 4.0 || out["more"] == nil {
 		t.Errorf("part = %v, %v", out, err)
 	}
 	if _, err := call(t, read, `{"path":"long.txt","start_line":50}`); err == nil || !strings.Contains(err.Error(), "only 10 lines") {
@@ -176,8 +252,16 @@ func TestReadFileReadsTextInParts(t *testing.T) {
 	if _, err := call(t, read, `{"path":"photo.jpg"}`); err == nil || !strings.Contains(err.Error(), "not a text file") {
 		t.Errorf("binary: %v", err)
 	}
-	if _, err := call(t, read, `{"path":"missing.txt"}`); err == nil || !strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "openat") {
+	if _, err := call(t, read, `{"path":"missing.txt"}`); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Errorf("missing: %v", err)
+	}
+	many, err := call(t, tools["read_files"], `{"paths":["b.txt","missing.txt","long.txt"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := many["files"].([]any)
+	if files[0].(map[string]any)["text"] != "bee" || files[1].(map[string]any)["error"] == nil || files[2].(map[string]any)["end_line"] != 10.0 {
+		t.Errorf("read_files = %v", files)
 	}
 }
 
@@ -187,22 +271,25 @@ func TestListFindAndSearch(t *testing.T) {
 	write(t, filepath.Join(dir, "src", "app", "main.py"), "def total():\n    return 3\n")
 	write(t, filepath.Join(dir, "node_modules", "lib", "test_x.py"), "total")
 	write(t, filepath.Join(dir, "README.md"), "Total of everything")
-	tools := filesFor(t, Policy{}, settingsFor(false, dir))
+	tools := byName(fileTools(sessionIn(t, dir)))
 
-	listed, err := call(t, tools["list_folder"], `{}`)
+	listed, err := call(t, tools["list_folder"], `{"depth":3}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries := listed["entries"].([]any)
-	if first := entries[0].(map[string]any); first["kind"] != "folder" {
-		t.Errorf("folders are not listed first: %v", entries)
+	var paths []string
+	for _, e := range listed["entries"].([]any) {
+		paths = append(paths, e.(map[string]any)["path"].(string))
+	}
+	if strings.Join(paths, ",") != "node_modules,src,src/app,src/app/main.py,src/app/test_main.py,README.md" {
+		t.Errorf("tree = %v", paths)
 	}
 	byPath, _ := call(t, tools["find_files"], `{"pattern":"src/**/test_*.py"}`)
-	if files := byPath["files"].([]any); len(files) != 1 || !strings.HasSuffix(files[0].(string), filepath.Join("app", "test_main.py")) {
+	if files := byPath["files"].([]any); len(files) != 1 || !strings.HasSuffix(files[0].(string), "app/test_main.py") {
 		t.Errorf("find by path = %v", files)
 	}
-	byName, _ := call(t, tools["find_files"], `{"pattern":"*.py"}`)
-	if files := byName["files"].([]any); len(files) != 2 {
+	named, _ := call(t, tools["find_files"], `{"pattern":"*.py"}`)
+	if files := named["files"].([]any); len(files) != 2 {
 		t.Errorf("find by name skipped nothing or missed files: %v", files)
 	}
 	found, _ := call(t, tools["search_text"], `{"text":"total","file_pattern":"*.py"}`)
@@ -213,27 +300,24 @@ func TestListFindAndSearch(t *testing.T) {
 	if matches := exact["matches"].([]any); len(matches) != 2 {
 		t.Errorf("case-sensitive search = %v", matches)
 	}
+	pattern, _ := call(t, tools["search_text"], `{"text":"def \\w+\\(\\)","regex":true}`)
+	if matches := pattern["matches"].([]any); len(matches) != 2 {
+		t.Errorf("regex search = %v", matches)
+	}
+	if _, err := call(t, tools["search_text"], `{"text":"(","regex":true}`); err == nil {
+		t.Error("a broken regular expression was accepted")
+	}
 }
 
-func TestWritingAsksFirstAndReplacesWholeFiles(t *testing.T) {
+func TestWritingEditingAndChangingManyFiles(t *testing.T) {
 	dir := t.TempDir()
-	if _, ok := filesFor(t, Policy{WritesAsk: true}, settingsFor(false, dir))["write_file"]; ok {
-		t.Fatal("writing is offered without write")
-	}
-	tools := filesFor(t, Policy{WritesAsk: true}, settingsFor(true, dir))
-	for _, name := range []string{"write_file", "edit_file", "make_folder"} {
-		if tool := tools[name]; !tool.Changes || !tool.AsksFirst || tool.Touches != "files" {
-			t.Errorf("%s = %+v", name, tool)
+	tools := byName(fileTools(sessionIn(t, dir)))
+	for name, tool := range tools {
+		changes := !strings.HasPrefix(name, "read") && name != "list_folder" && name != "find_files" && name != "search_text"
+		if tool.Changes != changes || tool.Touches != "files" || tool.Needs == nil {
+			t.Errorf("%s = changes %v, touches %q", name, tool.Changes, tool.Touches)
 		}
 	}
-	if tools["read_file"].Changes || tools["read_file"].AsksFirst {
-		t.Error("reading asks first")
-	}
-	if !filesFor(t, Policy{WritesAsk: false}, settingsFor(true, dir))["write_file"].Changes ||
-		filesFor(t, Policy{WritesAsk: false}, settingsFor(true, dir))["write_file"].AsksFirst {
-		t.Error("the owner could not turn asking off for writes")
-	}
-
 	out, err := call(t, tools["write_file"], `{"path":"drafts/today.md","content":"one\ntwo\ntwo\n"}`)
 	if err != nil || out["created"] != true {
 		t.Fatalf("write = %v, %v", out, err)
@@ -241,27 +325,123 @@ func TestWritingAsksFirstAndReplacesWholeFiles(t *testing.T) {
 	if _, err := call(t, tools["edit_file"], `{"path":"drafts/today.md","old_text":"two","new_text":"2"}`); err == nil || !strings.Contains(err.Error(), "2 times") {
 		t.Errorf("an ambiguous edit: %v", err)
 	}
-	if _, err := call(t, tools["edit_file"], `{"path":"drafts/today.md","old_text":"three","new_text":"3"}`); err == nil {
-		t.Error("an edit of missing text worked")
+	if out, err := call(t, tools["edit_file"], `{"path":"drafts/today.md","old_text":"two","new_text":"2","replace_all":true}`); err != nil || out["replaced"] != 2.0 {
+		t.Errorf("replace_all = %v, %v", out, err)
 	}
 	if _, err := call(t, tools["edit_file"], `{"path":"drafts/today.md","old_text":"one\n","new_text":"1\n"}`); err != nil {
 		t.Fatal(err)
 	}
-	content, _ := os.ReadFile(filepath.Join(dir, "drafts", "today.md"))
-	if string(content) != "1\ntwo\ntwo\n" {
+	if content, _ := os.ReadFile(filepath.Join(dir, "drafts", "today.md")); string(content) != "1\n2\n2\n" {
 		t.Errorf("content = %q", content)
 	}
-	leftovers, _ := filepath.Glob(filepath.Join(dir, "drafts", ".nexalware-*"))
-	if len(leftovers) > 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(dir, "drafts", ".nexalware-*")); len(leftovers) > 0 {
 		t.Errorf("temporary files were left: %v", leftovers)
 	}
-	if _, err := call(t, tools["make_folder"], `{"path":"a/b/c"}`); err != nil {
+
+	write(t, filepath.Join(dir, "a.go"), "package a // old")
+	failing := `{"changes":[{"path":"a.go","old_text":"old","new_text":"new"},{"path":"b.go","content":"package b"},` +
+		`{"path":"drafts/today.md","old_text":"missing","new_text":"x"}]}`
+	if _, err := call(t, tools["edit_files"], failing); err == nil || !strings.Contains(err.Error(), "No file was changed") {
+		t.Errorf("a failing change: %v", err)
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, "a.go")); string(content) != "package a // old" {
+		t.Errorf("a file changed although another change failed: %q", content)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "b.go")); err == nil {
+		t.Error("a file was made although another change failed")
+	}
+	working := `{"changes":[{"path":"a.go","old_text":"old","new_text":"new"},{"path":"b.go","content":"package b"}]}`
+	if out, err := call(t, tools["edit_files"], working); err != nil || len(out["changed"].([]any)) != 2 {
+		t.Fatalf("edit_files = %v, %v", out, err)
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, "a.go")); string(content) != "package a // new" {
+		t.Errorf("a.go = %q", content)
+	}
+
+	if _, err := call(t, tools["copy"], `{"from":"a.go","to":"b.go"}`); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("copy over a file without replace: %v", err)
+	}
+	if _, err := call(t, tools["copy"], `{"from":"drafts","to":"copies/drafts"}`); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, "a", "b", "c")); err != nil || !info.IsDir() {
+	if content, _ := os.ReadFile(filepath.Join(dir, "copies", "drafts", "today.md")); string(content) != "1\n2\n2\n" {
+		t.Errorf("the copy holds %q", content)
+	}
+	if _, err := call(t, tools["move"], `{"from":"a.go","to":"b.go","replace":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, "b.go")); string(content) != "package a // new" {
+		t.Errorf("after the move b.go = %q", content)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.go")); err == nil {
+		t.Error("the moved file is still where it was")
+	}
+	if _, err := call(t, tools["move"], `{"from":"copies","to":"copies/inner"}`); err == nil {
+		t.Error("a folder was moved into itself")
+	}
+	if _, err := call(t, tools["make_folder"], `{"path":"x/y/z"}`); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "x", "y", "z")); err != nil || !info.IsDir() {
 		t.Error("the folder was not made")
 	}
-	if _, err := call(t, tools["write_file"], `{"path":".","content":"x"}`); err == nil {
-		t.Error("the folder itself was written")
+}
+
+func TestSessionsAndAskSettings(t *testing.T) {
+	m := NewModule()
+	for _, folder := range []string{"relative/path", filepath.Join(t.TempDir(), "missing")} {
+		if _, err := m.Open(folder); err == nil {
+			t.Errorf("%s was accepted", folder)
+		}
+	}
+	home, _ := os.UserHomeDir()
+	if s, err := m.Open(home); err != nil || s.free {
+		t.Errorf("the home folder is free to change: %v", err)
+	}
+	if s, err := m.Open(string(filepath.Separator)); err != nil || s.free {
+		t.Errorf("the whole disk is free to change: %v", err)
+	}
+	s := sessionIn(t, t.TempDir())
+	if got := s.tilde(filepath.Join(home, "Videos", "trip")); got != "~/Videos/trip" {
+		t.Errorf("tilde = %q", got)
+	}
+	about := s.Describe()
+	for _, want := range []string{"System:", "Now:", "Starting folder:", "files here may be changed without asking"} {
+		if !strings.Contains(about, want) {
+			t.Errorf("the description lacks %q:\n%s", want, about)
+		}
+	}
+	if strings.Contains(about, home) {
+		t.Errorf("the description names the home folder:\n%s", about)
+	}
+
+	everything, err := asking(fileTools)(json.RawMessage(`{"ask":"everything"}`), Policy{}, s)
+	if err != nil || !byName(everything)["read_file"].AsksFirst {
+		t.Errorf("ask everything: %v", err)
+	}
+	nothing, err := asking(fileTools)(json.RawMessage(`{"ask":"nothing"}`), Policy{}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if needs := needsOf(t, byName(nothing)["delete"], `{"path":"x.txt"}`); len(needs) != 0 {
+		t.Errorf("ask nothing still asks to delete: %v", needs)
+	}
+	if needs := needsOf(t, byName(nothing)["read_file"], `{"path":".env"}`); len(needs) != 1 {
+		t.Errorf("ask nothing stopped asking about secrets: %v", needs)
+	}
+	for _, bad := range []string{`{"ask":"sometimes"}`, `{"folders":["~"]}`} {
+		if _, err := asking(fileTools)(json.RawMessage(bad), Policy{}, s); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+	list, err := m.Build("computer", "", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := byName(list)
+	for _, name := range []string{"run_command", "start_command", "read_file", "edit_files", "delete", "web_fetch", "clock"} {
+		if _, ok := all[name]; !ok {
+			t.Errorf("computer lacks %s", name)
+		}
 	}
 }

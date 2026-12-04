@@ -9,15 +9,16 @@ import (
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/kernel"
-	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
 	"github.com/nexalware/agentos/engine/internal/modules/tools"
 )
 
-// withToolbox gives the harness a toolbox with the owner's settings.
+// withToolbox gives the harness a toolbox with the owner's settings and its own engine folder.
 func withToolbox(t *testing.T, h *harness, settings tools.Settings) {
 	t.Helper()
 	box := tools.NewModule()
+	box.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
+	box.SetScratch()
 	if err := box.Reload(kernel.Env{Settings: &settings}); err != nil {
 		t.Fatal(err)
 	}
@@ -26,30 +27,70 @@ func withToolbox(t *testing.T, h *harness, settings tools.Settings) {
 
 // builtin is a built-in tool in an agent spec.
 func builtin(name string, settings any) *agentosv1.ToolSpec {
-	raw, _ := json.Marshal(settings)
-	return &agentosv1.ToolSpec{Name: name, Kind: &agentosv1.ToolSpec_Builtin{Builtin: &agentosv1.BuiltinTool{Name: name, SettingsJson: string(raw)}}}
+	raw := ""
+	if settings != nil {
+		out, _ := json.Marshal(settings)
+		raw = string(out)
+	}
+	return &agentosv1.ToolSpec{Name: name, Kind: &agentosv1.ToolSpec_Builtin{Builtin: &agentosv1.BuiltinTool{Name: name, SettingsJson: raw}}}
 }
 
-func TestBuiltInToolsRunInTheEngineAndWritesAskFirst(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("Buy rice."), 0o644); err != nil {
+// call is one tool call the scripted model makes.
+func call(id, name string, arguments map[string]any) models.ToolCall {
+	if arguments == nil {
+		arguments = map[string]any{}
+	}
+	out, _ := json.Marshal(arguments)
+	return models.ToolCall{ID: id, Name: name, Arguments: string(out)}
+}
+
+// project makes a starting folder with a note in it, and a folder beside it.
+func project(t *testing.T) (string, string) {
+	t.Helper()
+	base := t.TempDir()
+	folder, other := filepath.Join(base, "project"), filepath.Join(base, "videos")
+	for _, dir := range []string{folder, other} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(folder, "notes.md"), []byte("Buy rice."), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	return folder, other
+}
+
+// toolText is the result the model saw for one call.
+func toolText(h *harness, id string) string {
+	for _, req := range h.alpha.requests() {
+		for _, m := range req.Messages {
+			if m.Role == models.RoleTool && m.ToolCallID == id {
+				return m.Text()
+			}
+		}
+	}
+	return ""
+}
+
+func TestComputerAgentsWorkFreelyInTheirFolderAndAskElsewhere(t *testing.T) {
+	folder, other := project(t)
 	script := steps("Done.",
-		[]models.ToolCall{{ID: "r1", Name: "read_file", Arguments: `{"path":"notes.md"}`}, {ID: "c1", Name: "clock", Arguments: `{}`}},
-		[]models.ToolCall{{ID: "w1", Name: "write_file", Arguments: `{"path":"todo.md","content":"Buy beans."}`}},
-		[]models.ToolCall{{ID: "w2", Name: "write_file", Arguments: `{"path":"later.md","content":"x"}`}},
+		[]models.ToolCall{call("r1", "read_file", map[string]any{"path": "notes.md"}), call("c1", "clock", nil)},
+		[]models.ToolCall{call("w1", "write_file", map[string]any{"path": "todo.md", "content": "Buy beans."})},
+		[]models.ToolCall{call("w2", "write_file", map[string]any{"path": filepath.Join(other, "a.txt"), "content": "a"})},
+		[]models.ToolCall{call("w3", "write_file", map[string]any{"path": filepath.Join(other, "b.txt"), "content": "b"})},
+		[]models.ToolCall{call("d1", "delete", map[string]any{"path": "todo.md"})},
 	)
 	h := newHarness(t, script, say("unused"))
+	h.folder = folder
 	log := withActions(t, h)
 	withToolbox(t, h, tools.Settings{})
-	agent := agentSpec("writer")
-	agent.Tools = append(agent.Tools, builtin("files", map[string]any{"folders": []string{dir}, "write": true}), builtin("clock", nil))
+	agent := agentSpec("worker")
+	agent.Tools = append(agent.Tools, builtin("computer", nil), builtin("clock", nil))
 
-	approvals := 0
 	answer := func(a *agentosv1.ApprovalRequired) []*agentosv1.ApprovalDecision {
-		approvals++
-		return []*agentosv1.ApprovalDecision{{ApprovalId: a.GetApprovalId(), Approved: approvals == 1, Approver: "ada"}}
+		first := strings.Contains(a.GetAsks(), "change files in")
+		return []*agentosv1.ApprovalDecision{{ApprovalId: a.GetApprovalId(), Approved: first, ForRun: first, Approver: "ada"}}
 	}
 	out, asked, executed := driveApproving(start(t, t.Context(), h, agent, "Plan the shopping"), answer, receipt)
 	if out.err != nil {
@@ -58,57 +99,81 @@ func TestBuiltInToolsRunInTheEngineAndWritesAskFirst(t *testing.T) {
 	if executed.count() != 0 {
 		t.Errorf("the SDK was asked to run %d built-in calls", executed.count())
 	}
-	if len(asked) != 2 || asked[0].GetTool() != "write_file" {
+	if len(asked) != 2 || asked[0].GetTool() != "write_file" || !asked[0].GetCanApproveForRun() ||
+		asked[1].GetTool() != "delete" || !strings.HasPrefix(asked[1].GetAsks(), "delete ") {
 		t.Fatalf("asked = %v", asked)
 	}
-	var read, clockResult string
-	for _, req := range h.alpha.requests() {
-		for _, m := range req.Messages {
-			if m.Role == models.RoleTool && m.ToolCallID == "r1" {
-				read = m.Text()
-			}
-			if m.Role == models.RoleTool && m.ToolCallID == "c1" {
-				clockResult = m.Text()
-			}
+	if !strings.Contains(toolText(h, "r1"), "Buy rice.") || !strings.Contains(toolText(h, "c1"), "weekday") {
+		t.Errorf("results: read %q, clock %q", toolText(h, "r1"), toolText(h, "c1"))
+	}
+	for _, file := range []string{filepath.Join(folder, "todo.md"), filepath.Join(other, "a.txt"), filepath.Join(other, "b.txt")} {
+		if _, err := os.Stat(file); err != nil {
+			t.Errorf("%s was not written: %v", file, err)
 		}
 	}
-	if !strings.Contains(read, "Buy rice.") || !strings.Contains(clockResult, "weekday") {
-		t.Errorf("results: read %q, clock %q", read, clockResult)
+	if !strings.Contains(toolText(h, "d1"), "declined") {
+		t.Errorf("the declined delete told the model %q", toolText(h, "d1"))
 	}
-	if content, err := os.ReadFile(filepath.Join(dir, "todo.md")); err != nil || string(content) != "Buy beans." {
-		t.Errorf("the approved write: %q, %v", content, err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "later.md")); err == nil {
-		t.Error("the declined write happened")
+	system := h.alpha.requests()[0].Messages[0].Text()
+	if !strings.Contains(system, "Starting folder:") || !strings.Contains(system, "Be brief.") {
+		t.Errorf("the agent was not told about the computer:\n%s", system)
 	}
 	got := recorded(t, log, out.completed.GetRunId())
-	if len(got) != 2 || got[0].Tool != "write_file" || got[0].Status != actions.Done || got[0].Effects[0] != "files" || got[1].Status != actions.Rejected {
-		t.Errorf("action log = %+v", got)
+	var statuses []string
+	for _, a := range got {
+		statuses = append(statuses, a.Tool+":"+string(a.Status))
+	}
+	if strings.Join(statuses, ",") != "write_file:done,write_file:done,write_file:done,delete:rejected" {
+		t.Errorf("action log = %v", statuses)
+	}
+}
+
+func TestAgentsThatUseTheComputerGetMoreRoom(t *testing.T) {
+	folder, _ := project(t)
+	box := tools.NewModule()
+	box.SetDataDir(filepath.Join(t.TempDir(), ".nexalware"))
+	session, err := box.Open(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	agent := agentSpec("worker")
+	agent.Tools = append(agent.Tools, builtin("terminal", nil))
+	sp, err := parseSpec(agent, box, session)
+	if err != nil || sp.maxSteps != computerMaxSteps || sp.timeout != computerTimeout {
+		t.Errorf("terminal agent = %d steps, %s, %v", sp.maxSteps, sp.timeout, err)
+	}
+	five := int32(5)
+	agent.Limits = &agentosv1.AgentLimits{MaxSteps: &five}
+	if sp, _ := parseSpec(agent, box, session); sp.maxSteps != 5 {
+		t.Errorf("the developer's max_steps was replaced: %d", sp.maxSteps)
+	}
+	if sp, _ := parseSpec(agentSpec("talker"), box, session); sp.maxSteps != defaultMaxSteps {
+		t.Errorf("an agent without the computer got %d steps", sp.maxSteps)
 	}
 }
 
 func TestTheOwnerHasTheLastWord(t *testing.T) {
-	dir := t.TempDir()
-	files := builtin("files", map[string]any{"folders": []string{dir}})
-
+	folder, _ := project(t)
 	h := newHarness(t, say("unused"), say("unused"))
-	withToolbox(t, h, tools.Settings{Permissions: tools.PermissionSettings{Never: []string{"files"}}})
-	agent := agentSpec("reader")
-	agent.Tools = append(agent.Tools, files)
+	h.folder = folder
+	withToolbox(t, h, tools.Settings{Permissions: tools.PermissionSettings{Never: []string{"commands"}}})
+	agent := agentSpec("worker")
+	agent.Tools = append(agent.Tools, builtin("computer", nil))
 	out := drive(start(t, t.Context(), h, agent, "Read"), nil)
 	if out.err == nil || !strings.Contains(out.err.Error(), "tools.permissions.never") {
 		t.Errorf("a tool the owner never allows: %v", out.err)
 	}
 
-	script := steps("Read.", []models.ToolCall{{ID: "r1", Name: "list_folder", Arguments: `{}`}})
-	h = newHarness(t, script, say("unused"))
+	h = newHarness(t, steps("Read.", []models.ToolCall{call("r1", "list_folder", nil)}), say("unused"))
+	h.folder = folder
 	withActions(t, h)
 	askFiles := []string{"files"}
 	withToolbox(t, h, tools.Settings{Permissions: tools.PermissionSettings{AskFirst: &askFiles}})
 	agent = agentSpec("reader")
-	agent.Tools = append(agent.Tools, files)
-	if _, asked, _ := driveApproving(start(t, t.Context(), h, agent, "List"), approveAs("ada"), receipt); len(asked) != 1 {
-		t.Errorf("the owner's ask_first did not make reading ask: %d", len(asked))
+	agent.Tools = append(agent.Tools, builtin("files", nil))
+	if out, asked, _ := driveApproving(start(t, t.Context(), h, agent, "List"), approveAs("ada"), receipt); len(asked) != 1 {
+		t.Errorf("the owner's ask_first did not make reading ask: %d, %v, %q", len(asked), out.err, toolText(h, "r1"))
 	}
 
 	h = newHarness(t, steps("Posted.", []models.ToolCall{{ID: "m1", Name: "send_money", Arguments: `{"to":"team","amount":0}`}}), say("unused"))
@@ -123,21 +188,78 @@ func TestTheOwnerHasTheLastWord(t *testing.T) {
 func TestBuiltInMistakesAreClear(t *testing.T) {
 	h := newHarness(t, say("unused"), say("unused"))
 	cases := map[string]*agentosv1.ToolSpec{
-		"no built-in tool":  builtin("teleport", nil),
-		"name 1 to 20":      builtin("files", map[string]any{}),
-		"already knows":     {Name: "clock", Effects: []agentosv1.Effect{agentosv1.Effect_EFFECT_FILES}, Kind: &agentosv1.ToolSpec_Builtin{Builtin: &agentosv1.BuiltinTool{Name: "clock"}}},
-		"already named":     builtin("clock", nil),
-		"unknown field \"x": builtin("clock", map[string]any{"x": 1}),
+		"no built-in tool":        builtin("teleport", nil),
+		"unknown field \"folders": builtin("files", map[string]any{"folders": []string{"~/notes"}}),
+		"ask must be":             builtin("computer", map[string]any{"ask": "sometimes"}),
+		"already knows":           {Name: "clock", Effects: []agentosv1.Effect{agentosv1.Effect_EFFECT_FILES}, Kind: &agentosv1.ToolSpec_Builtin{Builtin: &agentosv1.BuiltinTool{Name: "clock"}}},
+		"unknown field \"x":       builtin("clock", map[string]any{"x": 1}),
 	}
 	for want, spec := range cases {
 		agent := agentSpec("a")
 		agent.Tools = append(agent.Tools, spec)
-		if want == "already named" {
-			agent.Tools = append(agent.Tools, builtin("clock", nil))
-		}
 		out := drive(start(t, t.Context(), h, agent, "Hi"), nil)
 		if out.err == nil || !strings.Contains(out.err.Error(), want) {
 			t.Errorf("%s: %v", want, out.err)
 		}
 	}
+	h.folder = "relative/folder"
+	if out := drive(start(t, t.Context(), h, agentSpec("a"), "Hi"), nil); out.err == nil || !strings.Contains(out.err.Error(), "absolute") {
+		t.Errorf("a relative folder: %v", out.err)
+	}
+}
+
+func TestCommandsRunInTheEngineAndDeletesAsk(t *testing.T) {
+	folder, _ := project(t)
+	box := tools.NewModule()
+	session, err := box.Open(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Close()
+	if strings.Contains(byNameTool(t, box, session, "run_command").Description, "no sandbox") {
+		t.Skip("this computer has no sandbox for commands")
+	}
+	script := steps("Done.",
+		[]models.ToolCall{call("e1", "run_command", map[string]any{"command": "echo hello > hello.txt && cat hello.txt"})},
+		[]models.ToolCall{call("e2", "run_command", map[string]any{"command": "rm notes.md"})},
+		[]models.ToolCall{call("e3", "run_command", map[string]any{"command": "sudo whoami"})},
+	)
+	h := newHarness(t, script, say("unused"))
+	h.folder = folder
+	withActions(t, h)
+	withToolbox(t, h, tools.Settings{})
+	agent := agentSpec("worker")
+	agent.Tools = append(agent.Tools, builtin("terminal", nil))
+	out, asked, _ := driveApproving(start(t, t.Context(), h, agent, "Tidy up"), approveAs("ada"), receipt)
+	if out.err != nil {
+		t.Fatal(out.err)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0].GetAsks(), "which deletes files") {
+		t.Errorf("asked = %v", asked)
+	}
+	if !strings.Contains(toolText(h, "e1"), `"output":"hello\n"`) {
+		t.Errorf("echo = %s", toolText(h, "e1"))
+	}
+	if _, err := os.Stat(filepath.Join(folder, "notes.md")); err == nil {
+		t.Error("the approved delete did not run")
+	}
+	if !strings.Contains(toolText(h, "e3"), "administrator") {
+		t.Errorf("sudo = %s", toolText(h, "e3"))
+	}
+}
+
+// byNameTool builds one tool of the computer for a session.
+func byNameTool(t *testing.T, box *tools.Module, s *tools.Session, name string) tools.Tool {
+	t.Helper()
+	list, err := box.Build("computer", "", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range list {
+		if tool.Name == name {
+			return tool
+		}
+	}
+	t.Fatalf("no tool %s", name)
+	return tools.Tool{}
 }

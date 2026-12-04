@@ -10,6 +10,7 @@ import (
 
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 	"github.com/nexalware/agentos/engine/internal/transport"
 )
 
@@ -33,7 +34,16 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	if start == nil {
 		return models.ToStatus(bad("the first message must be start"))
 	}
-	sp, err := parseSpec(start.GetAgent(), s.module.toolbox)
+	box := s.module.toolbox
+	if box == nil {
+		box = tools.NewModule()
+	}
+	session, err := box.Open(start.GetFolder())
+	if err != nil {
+		return models.ToStatus(bad("%s", err.Error()))
+	}
+	defer session.Close()
+	sp, err := parseSpec(start.GetAgent(), box, session)
 	if err != nil {
 		return models.ToStatus(err)
 	}
@@ -53,6 +63,7 @@ func (s *rpc) RunAgent(stream grpc.BidiStreamingServer[agentosv1.AgentClientMess
 	base, cancel := context.WithCancelCause(stream.Context())
 	defer cancel(nil)
 	r := newRun(sp, labelsOf(start.GetLabels()), service, s.module.log.Load())
+	r.s.session = session
 	r.formTeam(int(s.module.helpers.Load()))
 	ctx, stop := context.WithCancelCause(base)
 	defer stop(nil)

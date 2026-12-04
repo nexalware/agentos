@@ -105,7 +105,7 @@ func checkURL(u *url.URL) error {
 }
 
 // buildWebFetch makes web_fetch: reads a public web page as plain text.
-func buildWebFetch(settings json.RawMessage, _ Policy) ([]Tool, error) {
+func buildWebFetch(settings json.RawMessage, _ Policy, _ *Session) ([]Tool, error) {
 	var s struct{}
 	if err := decode(settings, &s); err != nil {
 		return nil, err

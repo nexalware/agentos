@@ -560,14 +560,16 @@ class AddMessage(_message.Message):
     def __init__(self, message: _Optional[_Union[Message, _Mapping]] = ..., interrupt: _Optional[bool] = ...) -> None: ...
 
 class StartRun(_message.Message):
-    __slots__ = ("agent", "input", "labels")
+    __slots__ = ("agent", "input", "labels", "folder")
     AGENT_FIELD_NUMBER: _ClassVar[int]
     INPUT_FIELD_NUMBER: _ClassVar[int]
     LABELS_FIELD_NUMBER: _ClassVar[int]
+    FOLDER_FIELD_NUMBER: _ClassVar[int]
     agent: AgentSpec
     input: Message
     labels: CallLabels
-    def __init__(self, agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., input: _Optional[_Union[Message, _Mapping]] = ..., labels: _Optional[_Union[CallLabels, _Mapping]] = ...) -> None: ...
+    folder: str
+    def __init__(self, agent: _Optional[_Union[AgentSpec, _Mapping]] = ..., input: _Optional[_Union[Message, _Mapping]] = ..., labels: _Optional[_Union[CallLabels, _Mapping]] = ..., folder: _Optional[str] = ...) -> None: ...
 
 class AgentSpec(_message.Message):
     __slots__ = ("name", "model", "instructions", "memory", "limits", "tools", "helpers")
@@ -738,7 +740,7 @@ class ToolCallRequested(_message.Message):
     def __init__(self, call_id: _Optional[str] = ..., run_id: _Optional[str] = ..., tool: _Optional[str] = ..., arguments_json: _Optional[str] = ..., idempotency_key: _Optional[str] = ..., timeout_seconds: _Optional[float] = ..., action_id: _Optional[str] = ..., agent: _Optional[str] = ...) -> None: ...
 
 class ApprovalRequired(_message.Message):
-    __slots__ = ("approval_id", "run_id", "tool", "arguments_json", "effects", "timeout_seconds", "summary", "repeat", "amount", "can_approve_for_run", "agent")
+    __slots__ = ("approval_id", "run_id", "tool", "arguments_json", "effects", "timeout_seconds", "summary", "repeat", "amount", "can_approve_for_run", "agent", "asks")
     APPROVAL_ID_FIELD_NUMBER: _ClassVar[int]
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     TOOL_FIELD_NUMBER: _ClassVar[int]
@@ -750,6 +752,7 @@ class ApprovalRequired(_message.Message):
     AMOUNT_FIELD_NUMBER: _ClassVar[int]
     CAN_APPROVE_FOR_RUN_FIELD_NUMBER: _ClassVar[int]
     AGENT_FIELD_NUMBER: _ClassVar[int]
+    ASKS_FIELD_NUMBER: _ClassVar[int]
     approval_id: str
     run_id: str
     tool: str
@@ -761,7 +764,8 @@ class ApprovalRequired(_message.Message):
     amount: float
     can_approve_for_run: bool
     agent: str
-    def __init__(self, approval_id: _Optional[str] = ..., run_id: _Optional[str] = ..., tool: _Optional[str] = ..., arguments_json: _Optional[str] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., timeout_seconds: _Optional[float] = ..., summary: _Optional[str] = ..., repeat: _Optional[bool] = ..., amount: _Optional[float] = ..., can_approve_for_run: _Optional[bool] = ..., agent: _Optional[str] = ...) -> None: ...
+    asks: str
+    def __init__(self, approval_id: _Optional[str] = ..., run_id: _Optional[str] = ..., tool: _Optional[str] = ..., arguments_json: _Optional[str] = ..., effects: _Optional[_Iterable[_Union[Effect, str]]] = ..., timeout_seconds: _Optional[float] = ..., summary: _Optional[str] = ..., repeat: _Optional[bool] = ..., amount: _Optional[float] = ..., can_approve_for_run: _Optional[bool] = ..., agent: _Optional[str] = ..., asks: _Optional[str] = ...) -> None: ...
 
 class HelperSummary(_message.Message):
     __slots__ = ("run_id", "task", "outcome", "model", "seconds", "usage", "cost_usd", "cost_known")

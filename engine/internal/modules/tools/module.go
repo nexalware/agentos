@@ -5,7 +5,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync/atomic"
@@ -19,17 +18,15 @@ const moduleName = "tools"
 var Touches = []string{"files", "network", "screen", "commands", "money", "messages"}
 
 // defaultAskFirst is what asks first when the owner says nothing.
-var defaultAskFirst = []string{"commands", "screen", "money", "messages"}
+var defaultAskFirst = []string{"screen", "money", "messages"}
 
 // Settings is the [tools] section of nexalware.toml.
 //
 // Fields:
 //
 //	Permissions: The owner's rules for every tool: built-in, MCP, driver or the developer's own.
-//	Files: The owner's rules for the files tool.
 type Settings struct {
 	Permissions PermissionSettings `toml:"permissions"`
-	Files       FilesSettings      `toml:"files"`
 }
 
 // PermissionSettings is [tools.permissions].
@@ -37,22 +34,11 @@ type Settings struct {
 // Fields:
 //
 //	AskFirst: Tools that touch any of these ask the approver before every call; unset means
-//	  commands, screen, money and messages.
+//	  screen, money and messages. Commands and files ask by what each call needs instead.
 //	Never: Tools that touch any of these are refused before a run starts.
 type PermissionSettings struct {
 	AskFirst *[]string `toml:"ask_first"`
 	Never    []string  `toml:"never"`
-}
-
-// FilesSettings is [tools.files].
-//
-// Fields:
-//
-//	Folders: When set, agents may only use folders inside these; unset lets each agent name its own.
-//	AskBeforeWriting: Writing asks the approver first; unset means true.
-type FilesSettings struct {
-	Folders          []string `toml:"folders"`
-	AskBeforeWriting *bool    `toml:"ask_before_writing"`
 }
 
 // Policy is the owner's rules as they are now.
@@ -60,25 +46,43 @@ type FilesSettings struct {
 // Fields:
 //
 //	AskFirst, Never: What tools may touch only with approval, and not at all.
-//	Roots: The folders the files tool is limited to, resolved; empty means no limit.
-//	WritesAsk: Whether file writes ask first.
 type Policy struct {
-	AskFirst  []string
-	Never     []string
-	Roots     []string
-	WritesAsk bool
+	AskFirst []string
+	Never    []string
 }
 
 // Module holds the owner's rules and builds built-in tools for agents.
+//
+// Fields:
+//
+//	dataDir: The engine's own folder, which agents may never change; deleted files go to its trash.
+//	sandbox: How this computer keeps commands inside their folders.
+//	scratch: Folders where agents may change anything; nil means the computer's temporary folders.
 type Module struct {
-	policy atomic.Pointer[Policy]
+	policy  atomic.Pointer[Policy]
+	dataDir string
+	sandbox sandboxKind
+	scratch *[]string
 }
 
 // NewModule creates the toolbox with the default rules.
 func NewModule() *Module {
-	m := &Module{}
-	m.policy.Store(&Policy{AskFirst: defaultAskFirst, WritesAsk: true})
+	dir, _ := filepath.Abs(".nexalware")
+	m := &Module{dataDir: dir, sandbox: detectSandbox()}
+	m.policy.Store(&Policy{AskFirst: defaultAskFirst})
 	return m
+}
+
+// SetDataDir sets the engine's own folder, which agents may never change and where deleted files go;
+// by default .nexalware in the folder the engine runs in.
+func (m *Module) SetDataDir(dir string) {
+	m.dataDir = dir
+}
+
+// SetScratch sets the folders where agents may change anything without asking; by default the
+// computer's temporary folders. Tests that run in temporary folders set none.
+func (m *Module) SetScratch(folders ...string) {
+	m.scratch = &folders
 }
 
 // Name returns "tools", which is also its nexalware.toml section.
@@ -112,7 +116,7 @@ func (m *Module) Reload(env kernel.Env) error {
 
 // policyOf checks the settings and resolves the owner's folders.
 func policyOf(s Settings) (*Policy, error) {
-	p := &Policy{AskFirst: defaultAskFirst, Never: s.Permissions.Never, WritesAsk: true}
+	p := &Policy{AskFirst: defaultAskFirst, Never: s.Permissions.Never}
 	if s.Permissions.AskFirst != nil {
 		p.AskFirst = *s.Permissions.AskFirst
 	}
@@ -125,16 +129,6 @@ func policyOf(s Settings) (*Policy, error) {
 				return nil, fmt.Errorf("%s: unknown %q; use any of %v", list.key, name, Touches)
 			}
 		}
-	}
-	if s.Files.AskBeforeWriting != nil {
-		p.WritesAsk = *s.Files.AskBeforeWriting
-	}
-	for _, folder := range s.Files.Folders {
-		resolved, err := resolveFolder(folder)
-		if err != nil {
-			return nil, fmt.Errorf("tools.files.folders: %w", err)
-		}
-		p.Roots = append(p.Roots, resolved)
 	}
 	return p, nil
 }
@@ -155,28 +149,4 @@ func (m *Module) Health() kernel.Health {
 // Stop has nothing to release.
 func (m *Module) Stop(context.Context) error {
 	return nil
-}
-
-// resolveFolder expands ~, makes a folder absolute and follows its links, and checks that it is a folder.
-func resolveFolder(folder string) (string, error) {
-	if folder == "~" || len(folder) > 1 && folder[:2] == "~/" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("%s: no home folder: %w", folder, err)
-		}
-		folder = filepath.Join(home, folder[1:])
-	}
-	abs, err := filepath.Abs(folder)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", folder, err)
-	}
-	resolved, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return "", fmt.Errorf("%s does not exist", folder)
-	}
-	info, err := os.Stat(resolved)
-	if err != nil || !info.IsDir() {
-		return "", fmt.Errorf("%s is not a folder", folder)
-	}
-	return resolved, nil
 }

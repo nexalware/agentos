@@ -484,10 +484,13 @@ message AddMessage {
 //
 // Fields:
 //   labels: user and thread; thread selects the conversation memory. run is set by the engine.
+//   folder: The folder the program runs in, absolute; the agent starts there and may change files in
+//     it without asking. Empty means the engine's own folder.
 message StartRun {
   AgentSpec agent = 1;
   Message input = 2;
   CallLabels labels = 3;
+  string folder = 4;
 }
 
 // AgentSpec describes an agent; it is sent with every run.
@@ -577,8 +580,8 @@ message FunctionTool {}
 // BuiltinTool names a tool of the engine's toolbox.
 //
 // Fields:
-//   name: e.g. "files" or "web_fetch".
-//   settings_json: The tool's settings, e.g. {"folders": ["~/notes"], "write": true}.
+//   name: e.g. "computer", "terminal", "files" or "web_fetch".
+//   settings_json: The tool's settings, e.g. {"ask": "everything"}; empty for the defaults.
 message BuiltinTool {
   string name = 1;
   string settings_json = 2;
@@ -601,7 +604,8 @@ message ToolResult {
 //
 // Fields:
 //   reason: Told to the model when rejected.
-//   for_run: Approve this tool for the rest of the run, where can_approve_for_run allows it.
+//   for_run: Approve for the rest of the run, where can_approve_for_run allows it: the tool, or for a
+//     built-in tool what asks names, e.g. changing files in that folder.
 //   approver: Who decided, written to the action log.
 //   confirm_repeat: Needed to approve a repeat.
 message ApprovalDecision {
@@ -704,6 +708,8 @@ message ToolCallRequested {
 //   repeat: The same tool and arguments already ran in this run; approving it needs confirm_repeat.
 //   can_approve_for_run: for_run is allowed; never for money tools or repeats.
 //   agent: The name of the agent whose tool it is.
+//   asks: What the person is asked to allow, in plain words, e.g. "change files in ~/Videos"; empty for
+//     a tool that always asks.
 message ApprovalRequired {
   string approval_id = 1;
   string run_id = 2;
@@ -716,6 +722,7 @@ message ApprovalRequired {
   optional double amount = 9;
   bool can_approve_for_run = 10;
   string agent = 11;
+  string asks = 12;
 }
 
 // HelperOutcome is how a helper ended.

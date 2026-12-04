@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -10,7 +9,6 @@ from nexalware_agentos import (
     Agent,
     ApprovalRequest,
     Engine,
-    NexalwareError,
     ToolDefinitionError,
     toolbox,
 )
@@ -24,60 +22,78 @@ def calls(*pairs: tuple[str, dict[str, object]]) -> str:
     return "call:" + json.dumps([list(p) for p in pairs])
 
 
-def test_files_and_clock_run_in_the_engine(engine: Engine, tmp_path: Path) -> None:
-    (tmp_path / "notes.md").write_text("Buy rice.")
-    agent = Agent(MODEL, tools=[toolbox.files(tmp_path), toolbox.clock], engine=engine)
-    reply = agent.run(calls(("read_file", {"path": "notes.md"}), ("clock", {})))
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run the program in a fresh folder, where the agent starts."""
+    folder = tmp_path / "project"
+    folder.mkdir()
+    (folder / "notes.md").write_text("Buy rice.")
+    monkeypatch.chdir(folder)
+    return folder
+
+
+def test_the_computer_works_in_the_programs_folder(engine: Engine, project: Path) -> None:
+    agent = Agent(MODEL, tools=[toolbox.computer], engine=engine)
+    reply = agent.run(
+        calls(
+            ("read_file", {"path": "notes.md"}),
+            ("clock", {}),
+            ("write_file", {"path": "todo.md", "content": "Buy beans."}),
+        )
+    )
     assert "Buy rice." in reply.text
     assert "weekday" in reply.text
-    assert reply.tool_calls == 2
+    assert (project / "todo.md").read_text() == "Buy beans."
 
 
-def test_writing_asks_the_approver_first(engine: Engine, tmp_path: Path) -> None:
+def test_deleting_asks_in_plain_words(engine: Engine, project: Path) -> None:
     asked: list[ApprovalRequest] = []
 
-    def owner(request: ApprovalRequest) -> bool:
+    def person(request: ApprovalRequest) -> bool:
         asked.append(request)
-        return bool(request.arguments["path"] == "yes.md")
+        return True
 
-    agent = Agent(MODEL, tools=[toolbox.files(tmp_path, write=True)], approver=owner, engine=engine)
-    agent.run(calls(("write_file", {"path": "yes.md", "content": "approved"})))
-    agent.run(calls(("write_file", {"path": "no.md", "content": "declined"})))
-    assert [a.tool for a in asked] == ["write_file", "write_file"]
-    assert asked[0].effects == ("files",)
-    assert (tmp_path / "yes.md").read_text() == "approved"
-    assert not (tmp_path / "no.md").exists()
+    agent = Agent(MODEL, tools=[toolbox.files], approver=person, engine=engine)
+    reply = agent.run(calls(("delete", {"path": "notes.md"})))
+    assert [a.tool for a in asked] == ["delete"]
+    assert asked[0].asks.startswith("delete ") and "notes.md" in asked[0].asks
+    assert not (project / "notes.md").exists()
+    assert "trash" in reply.text
 
 
-def test_files_stay_inside_their_folders(engine: Engine, tmp_path: Path) -> None:
-    inside = tmp_path / "inside"
-    inside.mkdir()
-    (tmp_path / "private.txt").write_text("not for agents")
-    (inside / ".env").write_text("KEY=secret")
-    agent = Agent(MODEL, tools=[toolbox.files(inside)], engine=engine)
+def test_secrets_ask_and_the_engines_files_stay_closed(engine: Engine, project: Path) -> None:
+    (project / ".env").write_text("KEY=secret")
+    asked: list[ApprovalRequest] = []
+
+    def person(request: ApprovalRequest) -> bool:
+        asked.append(request)
+        return False
+
+    agent = Agent(MODEL, tools=[toolbox.files], approver=person, engine=engine)
     reply = agent.run(
-        calls(("read_file", {"path": "../private.txt"}), ("read_file", {"path": ".env"}))
+        calls(("read_file", {"path": ".env"}), ("read_file", {"path": "nexalware.toml"}))
     )
-    assert "not for agents" not in reply.text and "KEY=secret" not in reply.text
-    assert "outside the allowed folders" in reply.text or "leaves the allowed folders" in reply.text
-    assert "keys or passwords" in reply.text
+    assert "KEY=secret" not in reply.text
+    assert len(asked) == 1 and "keys or passwords" in asked[0].asks
+    assert "declined" in reply.text
+    assert "belongs to the engine" in reply.text
 
 
-def test_relative_folders_are_taken_from_the_program(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    made = toolbox.files("notes", "~/docs", write=True, secrets=[".env.local"])
-    assert made.settings["folders"] == [os.path.join(str(tmp_path), "notes"), "~/docs"]
-    assert made.settings["write"] is True and made.settings["secrets"] == [".env.local"]
+def test_commands_run_on_this_computer(engine: Engine, project: Path) -> None:
+    agent = Agent(MODEL, tools=[toolbox.terminal], approver=lambda _: True, engine=engine)
+    reply = agent.run(calls(("run_command", {"command": "echo made > made.txt && cat notes.md"})))
+    assert "Buy rice." in reply.text
+    assert (project / "made.txt").read_text().strip() == "made"
+
+
+def test_ask_settings(engine: Engine) -> None:
+    assert dict(toolbox.computer(ask="everything").settings) == {"ask": "everything"}
+    assert toolbox.terminal(ask="nothing").name == "terminal"
     assert toolbox.web_fetch.asking_first().approval
+    assert dict(toolbox.computer.settings) == {}
     with pytest.raises(ValueError):
-        toolbox.files()
-
-
-def test_built_in_mistakes_are_clear(engine: Engine, tmp_path: Path) -> None:
+        toolbox.files(ask="sometimes")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        toolbox.clock(ask="everything")  # type: ignore[operator]
     with pytest.raises(ToolDefinitionError, match="added twice"):
         Agent(MODEL, tools=[toolbox.clock, toolbox.clock], engine=engine)
-    agent = Agent(MODEL, tools=[toolbox.files(tmp_path / "missing")], engine=engine)
-    with pytest.raises(NexalwareError, match="does not exist"):
-        agent.run("hi")

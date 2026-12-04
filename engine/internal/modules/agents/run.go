@@ -17,6 +17,7 @@ import (
 	agentosv1 "github.com/nexalware/agentos/engine/gen/nexalware/agentos/v1"
 	"github.com/nexalware/agentos/engine/internal/modules/actions"
 	"github.com/nexalware/agentos/engine/internal/modules/models"
+	"github.com/nexalware/agentos/engine/internal/modules/tools"
 )
 
 // dataNote is added to every agent's instructions to limit prompt injection through tool output.
@@ -93,6 +94,7 @@ type run struct {
 //	base: The engine's logger, before run attributes.
 //	declined: Calls the approver said no to, by tool and arguments; they are never asked about again.
 //	blocked: Tools the approver said no to for the rest of the run.
+//	session: What the run may touch on this computer; nil in tests that need no computer.
 type shared struct {
 	mu        sync.Mutex
 	pending   map[string]chan toolAnswer
@@ -106,6 +108,7 @@ type shared struct {
 	costKnown bool
 	maxCost   float64
 	base      *slog.Logger
+	session   *tools.Session
 }
 
 // spent returns the run's total cost so far.
@@ -153,7 +156,7 @@ func newRun(sp spec, labels models.Labels, service *models.Service, log *slog.Lo
 // before each step, and each gives the agent a fresh max_steps.
 func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.RunCompleted, error) {
 	r.begin()
-	messages := append(append([]models.Message{system(r.instructions())}, r.history...), input)
+	messages := append(append([]models.Message{system(r.instructions(), r.computer())}, r.history...), input)
 	r.firstNew = 1 + len(r.history)
 	reserve := r.spec.timeout * 15 / 100
 	base := 0
@@ -454,11 +457,16 @@ func add(total *models.Usage, u models.Usage) {
 }
 
 // pendingCall is a checked call of a sensitive tool, waiting its turn.
+//
+// Fields:
+//
+//	missing: What the call needs that the person has not allowed for the run yet.
 type pendingCall struct {
 	index     int
 	call      models.ToolCall
 	tool      tool
 	arguments string
+	missing   []tools.Need
 }
 
 // runTools checks every call, runs the valid ones at the same time, except sensitive ones, which run
@@ -491,8 +499,19 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 			results[i] = r.helperTool(ctx, c, arguments)
 			continue
 		}
-		if t.sensitive() {
-			sensitive = append(sensitive, pendingCall{i, c, t, arguments})
+		var missing []tools.Need
+		if t.needs != nil {
+			needs, err := t.needs(json.RawMessage(arguments))
+			if err != nil {
+				results[i] = toolError(c, err.Error())
+				continue
+			}
+			if r.s.session != nil {
+				missing = r.s.session.Missing(needs)
+			}
+		}
+		if t.sensitive() || len(missing) > 0 {
+			sensitive = append(sensitive, pendingCall{i, c, t, arguments, missing})
 			continue
 		}
 		wg.Add(1)
@@ -513,7 +532,7 @@ func (r *run) runTools(ctx context.Context, calls []models.ToolCall) []models.Me
 	go func() {
 		defer wg.Done()
 		for _, p := range sensitive {
-			results[p.index] = r.sensitiveCall(ctx, p.call, p.tool, p.arguments)
+			results[p.index] = r.sensitiveCall(ctx, p.call, p.tool, p.arguments, p.missing)
 		}
 	}()
 	wg.Wait()
@@ -551,7 +570,7 @@ func (r *run) perform(ctx context.Context, c models.ToolCall, t tool, arguments,
 	}
 	r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_TOOL_STARTED, c.Name, "Using "+c.Name)
 	defer r.progress(context.WithoutCancel(ctx), agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, "Finished "+c.Name)
-	callCtx, cancel := context.WithTimeout(ctx, min(toolTimeout, r.clock.left()))
+	callCtx, cancel := context.WithTimeout(ctx, min(max(toolTimeout, t.timeout), r.clock.left()))
 	defer cancel()
 	output, err := t.run(callCtx, json.RawMessage(arguments))
 	switch {
@@ -669,13 +688,24 @@ func (r *run) progress(ctx context.Context, kind agentosv1.ProgressKind, toolNam
 	}}})
 }
 
-// system builds the system message: the developer's instructions, then the engine's note.
-func system(instructions string) models.Message {
-	text := dataNote
-	if strings.TrimSpace(instructions) != "" {
-		text = instructions + "\n\n" + dataNote
+// system builds the system message: the developer's instructions, what the agent should know about
+// the computer, then the engine's note.
+func system(instructions, computer string) models.Message {
+	var parts []string
+	for _, p := range []string{instructions, computer, dataNote} {
+		if strings.TrimSpace(p) != "" {
+			parts = append(parts, p)
+		}
 	}
-	return models.Message{Role: models.RoleSystem, Parts: []models.Part{{Text: text}}}
+	return models.Message{Role: models.RoleSystem, Parts: []models.Part{{Text: strings.Join(parts, "\n\n")}}}
+}
+
+// computer describes this computer and the starting folder for the model, or "" without a session.
+func (r *run) computer() string {
+	if r.s.session == nil {
+		return ""
+	}
+	return r.s.session.Describe()
 }
 
 // toolOutput wraps a tool's result for the model, cut to a safe size.

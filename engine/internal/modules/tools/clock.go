@@ -8,7 +8,7 @@ import (
 )
 
 // buildClock makes clock: the current date, time and time zone, here or in a named zone.
-func buildClock(settings json.RawMessage, _ Policy) ([]Tool, error) {
+func buildClock(settings json.RawMessage, _ Policy, _ *Session) ([]Tool, error) {
 	var s struct{}
 	if err := decode(settings, &s); err != nil {
 		return nil, err

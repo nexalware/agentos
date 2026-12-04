@@ -115,20 +115,10 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 # url_env = "ACTIONS_DATABASE_URL"
 
 [tools.permissions]
-# You have the last word over every tool your agents use: built-in tools and your own functions.
-# Tools that touch any of these ask the approver before every call. Choose from:
-# files, network, screen, commands, money, messages.
-# ask_first = ["commands", "screen", "money", "messages"]
-
-# Tools that touch any of these are never allowed; a run that asks for one is refused.
+# Optional: your last word over every tool agents use on this computer.
+# Agents already ask before deleting, installing or changing files outside their folder.
+# Tools that touch any of these are never allowed: files, network, screen, commands, money, messages.
 # never = []
-
-[tools.files]
-# When set, agents may only use folders inside these, whatever the code asks for.
-# folders = ["~/notes"]
-
-# Writing files asks the approver first. Set to false to let agents write without asking.
-# ask_before_writing = true
 `
 
 // otherModules are the engine's modules besides models, so reading nexalware.toml accepts their sections.

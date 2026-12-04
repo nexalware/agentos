@@ -108,8 +108,8 @@ print(agent.run("Where is order A-1042?").text)
 ` + "```" + `
 
 - **Your own tools:** any function, with ` + "`@tool`" + `. Add ` + "`approval=True`" + ` to ask a person first.
-- **Ready-made tools** in ` + "`toolbox`" + `: ` + "`toolbox.files(\"~/notes\", write=True)`" + ` (only the folders you name; writing asks first), ` + "`toolbox.web_fetch`" + ` (reads public web pages) and ` + "`toolbox.clock`" + ` (today's date and time).
-- **Approvals:** ` + "`ask_in_terminal`" + ` shows the exact call and lets you answer yes once, yes for the rest of the run, no, or no for the rest of the run. A no is remembered for the whole run.
+- **Ready-made tools** in ` + "`toolbox`" + `: ` + "`toolbox.computer`" + ` lets the agent use this computer like a person at a terminal: run commands, read and change files, read web pages, check the time. ` + "`toolbox.terminal`" + `, ` + "`toolbox.files`" + `, ` + "`toolbox.web_fetch`" + ` and ` + "`toolbox.clock`" + ` give one part each.
+- **Approvals:** ` + "`ask_in_terminal`" + ` says what the agent wants to do and shows the exact call. Answer yes once, yes for the rest of the task, no, or no for the rest of the task. A no is remembered for the whole task.
 - **Big tasks:** the agent can split them among helpers that work at the same time. You see each one start and finish.
 
 ## Step 6: Remember conversations
@@ -125,18 +125,29 @@ agent.forget("chat-123")    # delete that conversation
 
 Each ` + "`thread`" + ` is one conversation, kept in ` + "`.nexalware/agentos.db`" + ` (see ` + "`[memory]`" + ` in ` + "`nexalware.toml`" + `).
 
-## You have the last word: permissions
+## Using this computer, safely
 
-In ` + "`nexalware.toml`" + `, the ` + "`[tools.permissions]`" + ` section applies to every tool your agents use, built-in or your own:
+` + "```python" + `
+from nexalware_agentos import Agent, ask_in_terminal, toolbox
+
+agent = Agent(instructions="You help me with this project.", tools=[toolbox.computer], approver=ask_in_terminal)
+print(agent.run("Run the tests, fix what fails, and delete old log files").text)
+` + "```" + `
+
+The agent is told which computer it is on and starts in the folder your program runs in. It writes its own commands and works there freely. It asks you first before it:
+
+- deletes anything (deleted files go to ` + "`.nexalware/trash`" + `, so you can restore them)
+- changes files in any other folder (say yes for the rest of the task and it stops asking about that folder)
+- uses the internet from a command, or installs software
+- opens files that hold keys or passwords, such as ` + "`.env`" + `
+
+It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
+
+To refuse a kind of tool for every agent on this computer, add it to ` + "`never`" + ` in ` + "`nexalware.toml`" + `:
 
 ` + "```toml" + `
 [tools.permissions]
-ask_first = ["commands", "screen", "money", "messages"]   # tools that touch these ask a person first
-never = []                                                # tools that touch these are refused
-
-[tools.files]
-folders = ["~/notes"]          # agents may use only folders inside these
-ask_before_writing = true
+never = ["commands"]
 ` + "```" + `
 
 Every action that needed approval, such as a payment, is kept in a permanent log:
@@ -167,6 +178,7 @@ The log holds what each call and run cost, never your messages or tool arguments
 | "the engine is not running" | ` + "`nexalware agentos engine start`" + ` |
 | A model is missing or failing | ` + "`nexalware agentos models check`" + ` |
 | A tool is refused | Check ` + "`never`" + ` in ` + "`[tools.permissions]`" + ` |
+| A command says "Operation not permitted" | The sandbox stopped it from changing files outside its folder; the agent asks you before trying again |
 | Anything else | ` + "`nexalware agentos engine logs`" + ` |
 
 ## Learn more

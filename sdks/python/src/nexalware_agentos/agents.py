@@ -8,6 +8,7 @@ import enum
 import inspect
 import json
 import logging
+import os
 import queue
 import re
 import sys
@@ -312,6 +313,8 @@ class ApprovalRequest:
         user: The end user from the run's labels.
         thread: The conversation from the run's labels.
         agent: The agent whose tool it is: this one, or one it uses as a tool.
+        asks: What the person is asked to allow, in plain words, e.g. "change files in
+            ~/Videos"; empty for a tool that always asks.
     """
 
     id: str
@@ -327,6 +330,7 @@ class ApprovalRequest:
     user: str = ""
     thread: str = ""
     agent: str = ""
+    asks: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,9 +360,9 @@ _terminal_lock = threading.Lock()
 def ask_in_terminal(request: ApprovalRequest) -> Approval:
     """Ask the person at the terminal whether a tool may run: an approver ready to use.
 
-    It shows the exact call and offers yes once, yes for the rest of the run, no, and no for the
-    rest of the run. Pressing Enter, or having no terminal, is no. Questions from helpers working
-    at the same time are asked one after another.
+    It says what the agent wants to do and the exact call, and offers yes once, yes for the rest
+    of the task, no, and no for the rest of the task. Pressing Enter, or having no terminal, is
+    no. Questions from helpers working at the same time are asked one after another.
 
     Args:
         request: The call waiting for a decision.
@@ -371,9 +375,11 @@ def ask_in_terminal(request: ApprovalRequest) -> Approval:
     """
     choices = [("y", "yes, this once")]
     if request.can_approve_for_run:
-        choices.append(("a", f"yes, and to every {request.tool} call in this run"))
-    choices += [("n", "no"), ("x", f"no, and to every {request.tool} call in this run")]
-    lines = [f"\nThe agent wants to use {request.tool}:", f"  {request.summary}"]
+        same = "the same again" if request.asks else f"every {request.tool} call"
+        choices.append(("a", f"yes, and to {same} for the rest of this task"))
+    choices += [("n", "no"), ("x", f"no, and to every {request.tool} call in this task")]
+    wants = request.asks or f"use {request.tool}"
+    lines = [f"\nThe agent wants to {wants}:", f"  {request.summary}"]
     if request.repeat:
         lines.append("  It already did exactly this in this run; yes does it again.")
     if request.amount is not None:
@@ -764,7 +770,7 @@ class Agent:
         user = message if isinstance(message, Message) else Message("user", message, images)
         if user.role != "user":
             raise ValueError("the message must come from the user")
-        start = pb.StartRun(agent=self._spec(), input=_message(user))
+        start = pb.StartRun(agent=self._spec(), input=_message(user), folder=os.getcwd())
         if labels is not None:
             start.labels.CopyFrom(_labels(labels))
         outbox: queue.Queue[pb.AgentClientMessage | None] = queue.Queue()
@@ -1234,6 +1240,7 @@ def _approval_request(a: pb.ApprovalRequired, labels: Labels) -> ApprovalRequest
         user=labels.user,
         thread=labels.thread,
         agent=a.agent,
+        asks=a.asks,
     )
 
 

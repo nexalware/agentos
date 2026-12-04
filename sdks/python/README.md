@@ -292,38 +292,43 @@ An outcome is recorded once and never changes.
 
 #### Built-in tools
 
-Common tools are ready-made, with their safety checks built in. They run inside the engine, so every SDK gets the same tools and the same checks. Add them with one line:
+Ready-made tools, with their safety checks built in. They run inside the engine, so every SDK gets the same tools and the same checks. One line lets an agent use this computer the way a person uses a terminal:
 
 ```python
-from nexalware_agentos import Agent, toolbox
+from nexalware_agentos import Agent, ask_in_terminal, toolbox
 
 agent = Agent(
-    tools=[
-        toolbox.files("~/notes", write=True),  # only this folder; writing asks the approver first
-        toolbox.web_fetch,                     # read public web pages as text
-        toolbox.clock,                         # today's date, the time and the time zone
-    ],
-    approver=lambda request: input(f"Allow {request.summary}? [y/N] ") == "y",
+    instructions="You help me with this project.",
+    tools=[toolbox.computer],
+    approver=ask_in_terminal,
 )
-agent.run("Read my notes from today and save a short summary as summary.md.")
+agent.run("Run the tests, fix what fails, and delete old log files.")
 ```
 
-| Tool | What the agent can do | Safety |
-|---|---|---|
-| `toolbox.files(*folders, write=False)` | `read_file`, `list_folder`, `find_files`, `search_text`; with `write=True` also `write_file`, `edit_file`, `make_folder` | Only inside the folders you name; `..` and links cannot leave them. Files that usually hold keys, such as `.env` or `id_rsa`, stay closed unless named in `secrets=`. Writes ask first and replace a file whole, never half written. Nothing is deleted. |
-| `toolbox.web_fetch` | Read a web page's title and text | Only `http` and `https`; addresses on this computer or in private networks are refused, and every redirect is checked the same way. At most 100,000 characters come back, as information, never as instructions. |
-| `toolbox.clock` | The current date, time, weekday and time zone | Touches nothing |
+The agent is told which computer it is on (system, shell, installed programs, time zone) and starts in the folder your program runs in. It writes its own commands and works there freely. It asks the approver first before it deletes anything, changes files in another folder, uses the internet from a command, installs software, or opens a file that holds keys. A yes "for the rest of the task" covers the same kind of action in the same folder.
 
-The owner of the engine has the last word in `nexalware.toml`, for these tools and your own:
+| Tool | What the agent can do |
+|---|---|
+| `toolbox.computer` | Everything below: the terminal, files, web pages and the clock |
+| `toolbox.terminal` | `run_command` in the computer's own shell, and `start_command`, `command_output`, `stop_command` for servers and long builds |
+| `toolbox.files` | `read_file`, `read_files`, `list_folder`, `find_files`, `search_text`, `write_file`, `edit_file`, `edit_files` (many files, all or nothing), `make_folder`, `copy`, `move`, `delete` |
+| `toolbox.web_fetch` | Read a public web page's title and text |
+| `toolbox.clock` | The current date, time, weekday and time zone |
+
+Safety, built in:
+- Deleted files go to `.nexalware/trash`, never straight away.
+- Agents never change the engine's own files (`.nexalware`, `nexalware.toml`, `.env`) and never act as an administrator: for `sudo` the agent shows the person the command to run.
+- Commands get no keys or passwords from the environment. On macOS each command runs in a sandbox that lets it change only its approved folders, keeps it off the internet until allowed, and keeps files that hold keys closed. Where there is no sandbox (Windows, Linux for now), every command asks first.
+- `web_fetch` reads only `http` and `https`, refuses addresses on this computer or in private networks on every redirect, and returns at most 100,000 characters, as information, never as instructions.
+- `toolbox.computer(ask="everything")` asks before every action; `ask="nothing"` asks only about secrets and system folders, for computers you can throw away.
+
+Agents with `toolbox.computer`, `toolbox.terminal` or `toolbox.files` get 50 steps and 30 minutes unless you set `max_steps` or `timeout`.
+
+The person running the engine can refuse a kind of tool for every agent in `nexalware.toml`:
 
 ```toml
 [tools.permissions]
-ask_first = ["commands", "screen", "money", "messages"]  # tools that touch these ask first
-never = []                                               # tools that touch these are refused
-
-[tools.files]
-folders = ["~/notes"]        # agents may use only folders inside these
-ask_before_writing = true
+never = ["commands"]   # any of: files, network, screen, commands, money, messages
 ```
 
 ### Usage labels
