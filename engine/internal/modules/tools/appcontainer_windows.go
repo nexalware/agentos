@@ -32,6 +32,7 @@ const containerName = "nexalware.agentos.commands"
 const (
 	procThreadAttributeSecurityCapabilities = 0x00020009
 	readAndRun                              = windows.FILE_GENERIC_READ | windows.FILE_GENERIC_EXECUTE
+	passThrough                             = windows.FILE_TRAVERSE | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
 	allAccess                               = windows.STANDARD_RIGHTS_REQUIRED | windows.SYNCHRONIZE | 0x1FF
 	changeAccess                            = windows.FILE_GENERIC_WRITE | windows.DELETE | 0x40
 )
@@ -238,7 +239,22 @@ func environmentBlock(env []string) (*uint16, error) {
 // setAccess gives the AppContainer access to a file or folder, or denies it, unless it already has
 // that rule; folders pass the rule to what is inside them.
 func setAccess(path string, mask windows.ACCESS_MASK, mode windows.ACCESS_MODE) error {
-	key := fmt.Sprintf("%d:%d:%s", mode, mask, strings.ToLower(path))
+	return setAccessOn(path, mask, mode, true)
+}
+
+// letPassThrough lets the AppContainer walk through every folder above path to reach it, as
+// Windows checks each folder on the way: it may not list, open or change anything in them, and the
+// permission is not passed down to what they hold. Folders the person may not change, such as C:\
+// and C:\Users, already let AppContainers through, so they are skipped.
+func letPassThrough(path string) {
+	for dir := filepath.Dir(path); dir != path; path, dir = dir, filepath.Dir(dir) {
+		_ = setAccessOn(dir, passThrough, windows.GRANT_ACCESS, false)
+	}
+}
+
+// setAccessOn is setAccess, passing the permission down to what a folder holds only when inherit is set.
+func setAccessOn(path string, mask windows.ACCESS_MASK, mode windows.ACCESS_MODE, inherit bool) error {
+	key := fmt.Sprintf("%d:%d:%t:%s", mode, mask, inherit, strings.ToLower(path))
 	grantedMu.Lock()
 	defer grantedMu.Unlock()
 	if grantedThisStart[key] {
@@ -264,11 +280,11 @@ func setAccess(path string, mask windows.ACCESS_MASK, mode windows.ACCESS_MODE) 
 		grantedThisStart[key] = true
 		return nil
 	}
-	inherit := uint32(windows.NO_INHERITANCE)
-	if info.IsDir() {
-		inherit = windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT
+	flags := uint32(windows.NO_INHERITANCE)
+	if info.IsDir() && inherit {
+		flags = windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT
 	}
-	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{AccessPermissions: mask, AccessMode: mode, Inheritance: inherit,
+	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{AccessPermissions: mask, AccessMode: mode, Inheritance: flags,
 		Trustee: windows.TRUSTEE{TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_UNKNOWN,
 			TrusteeValue: windows.TrusteeValueFromSID(sid)}}}, dacl)
 	if err != nil {
@@ -324,6 +340,7 @@ func (t *terminal) containerArgs(args, writable []string, folder string, network
 		if err := setAccess(w, allAccess, windows.GRANT_ACCESS); err != nil {
 			return nil, nil, fmt.Errorf("the sandbox could not open %s to commands: %v", t.s.tilde(w), err)
 		}
+		letPassThrough(w)
 		for _, guarded := range append([]string{filepath.Join(w, ".nexalware"), filepath.Join(w, ".env")}, keyFiles(w)...) {
 			if _, err := os.Lstat(guarded); err == nil {
 				if err := setAccess(guarded, allAccess, windows.DENY_ACCESS); err != nil {
@@ -344,6 +361,7 @@ func (t *terminal) containerArgs(args, writable []string, folder string, network
 		if err := setAccess(folder, readAndRun, windows.GRANT_ACCESS); err != nil {
 			return nil, nil, fmt.Errorf("the sandbox could not let commands read %s: %v", t.s.tilde(folder), err)
 		}
+		letPassThrough(folder)
 	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if t.s.home != "" && inside(t.s.home, dir) && fileExists(dir) {
@@ -431,6 +449,7 @@ var containerProblem = sync.OnceValue(func() error {
 	if err := setAccess(allowed, allAccess, windows.GRANT_ACCESS); err != nil {
 		return fmt.Errorf("the sandbox could not be let into a folder: %w", err)
 	}
+	letPassThrough(allowed)
 	script := containedScript(allowed, "Set-Content -Path ok.txt -Value ok; Set-Content -Path '"+filepath.Join(other, "no.txt")+"' -Value no")
 	ctx, cancel := context.WithTimeout(context.Background(), containerCheckTime)
 	defer cancel()
