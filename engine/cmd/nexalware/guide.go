@@ -43,7 +43,7 @@ Or use free models on this computer with Ollama: run ` + "`nexalware agentos oll
 nexalware agentos models check
 ` + "```" + `
 
-It asks each provider which models it offers today, tries new ones on a short practice task, and adds your choices to ` + "`nexalware.toml`" + `. Run it again whenever you add a key, download a local model, or a provider changes its models. If a provider removes a model, the engine skips it and tells you in its log to run this command.
+It asks each provider which models it offers today, tries new ones on two short practice tasks (using a tool, and running commands on a pretend computer), and adds your choices to ` + "`nexalware.toml`" + `. Run it again whenever you add a key, download a local model, or a provider changes its models. If a provider removes a model, the engine skips it and tells you in its log to run this command.
 
 ## Step 3: Say hello
 

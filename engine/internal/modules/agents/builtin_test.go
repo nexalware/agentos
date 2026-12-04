@@ -2,6 +2,7 @@ package agents
 
 import (
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -332,5 +333,50 @@ func TestPicturesFromToolsReachModelsThatCanSee(t *testing.T) {
 	got = r.showPictures(results())
 	if len(got) != 2 || got[1].HasImages() || !strings.Contains(got[1].Text(), "cannot see pictures") || strings.Contains(got[0].Text(), "cannot see") {
 		t.Fatalf("with a model that cannot see = %+v", got)
+	}
+}
+
+func TestAWarningWhenTheModelHasNotPassedTheCommandsTest(t *testing.T) {
+	catalog, err := models.LoadCatalog([]byte(testCatalog + `
+[[chat]]
+model = "beta/tested"
+tier = "small"
+context_window = 100_000
+features = ["tools", "commands"]
+price = { input = 1, output = 2 }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := models.NewRouter([]models.Provider{&fakeProvider{name: "alpha"}, &fakeProvider{name: "beta"}}, catalog, nil, slog.New(slog.DiscardHandler))
+	commands := map[string]tool{models.CommandTool: {}}
+	cases := []struct {
+		name  string
+		model string
+		tools map[string]tool
+		want  string
+	}{
+		{"untested model", "alpha/m", commands, "alpha/m has not passed the commands test"},
+		{"unknown model", "alpha/custom", commands, "alpha/custom has not passed the commands test"},
+		{"tested model", "beta/tested", commands, ""},
+		{"tier with a tested model", "nexalware/small", commands, ""},
+		{"tier without one", "nexalware/standard", commands, "None of the nexalware/standard models has passed"},
+		{"agent alias with a tested model", models.AgentAlias, commands, ""},
+		{"no commands", "alpha/m", map[string]tool{}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := commandsAdvice(spec{model: c.model, tools: c.tools}, router)
+			if !strings.HasPrefix(got, c.want) || (c.want == "") != (got == "") {
+				t.Fatalf("advice = %q, want %q", got, c.want)
+			}
+			if c.want != "" && !strings.Contains(got, models.AgentAlias) {
+				t.Fatalf("advice does not name the better model: %q", got)
+			}
+		})
+	}
+	only := models.NewRouter([]models.Provider{&fakeProvider{name: "alpha"}}, catalog, nil, slog.New(slog.DiscardHandler))
+	if got := commandsAdvice(spec{model: models.AgentAlias, tools: commands}, only); !strings.Contains(got, "models check") {
+		t.Fatalf("advice without any tested model = %q", got)
 	}
 }

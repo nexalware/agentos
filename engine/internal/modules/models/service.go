@@ -7,6 +7,7 @@ import (
 	"errors"
 	"iter"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -243,6 +244,7 @@ func (s *Service) plan(in ChatInput) (*routing, []Route, error) {
 	needs.Tools = len(in.Tools) > 0
 	needs.Priced = in.RequirePrice
 	needs.WebSearch = in.WebSearch
+	needs.Commands = slices.ContainsFunc(in.Tools, func(t ToolDef) bool { return t.Name == CommandTool })
 	for _, t := range in.Tools {
 		needs.Tokens += int64(len(t.Name)+len(t.Description)+len(t.Parameters)) / charsPerToken
 	}

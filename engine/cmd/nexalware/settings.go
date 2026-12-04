@@ -57,7 +57,7 @@ const settingsTemplate = `# Nexalware AgentOS engine settings.
 # model = "ollama/qwen3:8b"
 # tier = "small"                  # frontier, standard or small
 # context_window = 40960
-# features = ["tools"]            # only once it passed: nexalware agentos models check
+# features = ["tools", "commands"] # only what it passed: nexalware agentos models check
 # price = { input = 0, output = 0 }
 #
 # [[models.unavailable]]

@@ -186,10 +186,15 @@ Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal
 - **Mouse and keyboard** are part of `toolbox.computer`.
 - **Tested:** Linux in Docker (the full suite with bubblewrap; a real bubblewrap install as root that turned the sandbox on mid-run; the steps given to a user with no password window; Wayland on a headless Sway desktop with wtype and with ydotool 0.1), and a real 2-second recording on macOS.
 
+**Step 6, as built:**
+- **The commands test** gives the model `run_command` on a pretend Ubuntu computer and asks which Python is installed. Plain `python` is missing there and `python3` works, so a model that starts with `python` must read the error and try another way. It fails when the model answers without a command, runs the same command twice, does not finish in 8 steps, or answers with a version the output did not show. `models check` runs it right after the tools task and saves `features = ["tools", "commands"]` for models that pass.
+- **The built-in catalog** marks `commands` only on models that passed it 3 times in a row (`TestLiveCommands`, `make live`): Claude Opus 5.5, Fable 5.2, Sonnet 5.5, Haiku 5.5 and gpt-oss-120b. Qwen 3.8 passed 1 of 3 on 2026-12-04.
+- **The warning** is part of the run's `advice` when the agent has `run_command` (from `toolbox.computer` or `toolbox.terminal`) and its model, or every usable model behind its `nexalware/…` name, has not passed.
+- **Choosing a model:** when a request offers `run_command`, the models that passed go first, cheapest first within the same tier group; the others stay as fallbacks. A `nexalware/<tier>` name still prefers its own tier over a lower one.
+
 ## Not done yet
 
 To come back to, with the user:
-- **The commands test** in `models check` and its warning (step 6).
 - **The Windows sandbox on a real Windows computer**: so far only CI's Windows Server has run it.
 - **The password windows** (`pkexec`) on a real Linux desktop: Docker has no desktop to show them.
 

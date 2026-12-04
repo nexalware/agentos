@@ -84,6 +84,9 @@ _NOTICES = (
 class AgentAdvice(UserWarning):
     """Advice for the developer about an agent, e.g. that its model cannot lead helpers.
 
+    It also warns when an agent that runs commands uses a model that has not passed the
+    commands test of ``nexalware agentos models check``.
+
     It is shown once per agent and never reaches the people using your app. Hide it with
     ``warnings.filterwarnings("ignore", category=AgentAdvice)``, or follow the advice.
     """

@@ -68,7 +68,11 @@ const (
 	FeatureTools     = "tools"
 	FeatureHelpers   = "helpers"
 	FeatureWebSearch = "web_search"
+	FeatureCommands  = "commands"
 )
+
+// CommandTool is the built-in tool that runs commands; requests offering it prefer models that passed the commands test.
+const CommandTool = "run_command"
 
 // Price is a model's price in USD per million tokens.
 //
@@ -287,12 +291,15 @@ func validateChatModel(m ChatModel) error {
 		}
 	}
 	for _, feature := range m.Features {
-		if !slices.Contains([]string{FeatureTools, FeatureHelpers, FeatureWebSearch}, feature) {
+		if !slices.Contains([]string{FeatureTools, FeatureHelpers, FeatureWebSearch, FeatureCommands}, feature) {
 			return fmt.Errorf("model catalog entry %q has unknown feature %q", m.Model, feature)
 		}
 	}
 	if m.Has(FeatureHelpers) && !m.Has(FeatureTools) {
 		return fmt.Errorf("model catalog entry %q has helpers without tools", m.Model)
+	}
+	if m.Has(FeatureCommands) && !m.Has(FeatureTools) {
+		return fmt.Errorf("model catalog entry %q has commands without tools", m.Model)
 	}
 	if m.Price != nil && !m.Price.valid() {
 		return fmt.Errorf("model catalog entry %q has an invalid price", m.Model)
