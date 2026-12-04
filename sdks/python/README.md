@@ -23,7 +23,7 @@ pip install nexalware-agentos
 nexalware agentos init
 ```
 
-The engine comes inside this package: one Go program of about 13 MB, using around 10 MB of memory, with nothing else to install. `nexalware agentos init` sets up your project:
+The engine comes inside this package: one small, light program with nothing else to install, so it runs on a laptop, a server or a small board like a Raspberry Pi. `nexalware agentos init` sets up your project:
 - creates `.env` for your keys, with every supported provider listed (fill in one; the rest are optional)
 - creates `nexalware.toml` with every engine setting (timeouts, fallback models, providers, drivers) at its default, ready to change
 - adds `.env` and `.nexalware/` to `.gitignore`, so keys and engine files are never committed

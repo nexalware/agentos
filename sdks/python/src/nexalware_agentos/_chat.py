@@ -13,9 +13,12 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.status import Status
+from rich.table import Table
 from rich.text import Text
+from rich.theme import Theme
 
 from nexalware_agentos import _ask
 from nexalware_agentos.errors import EngineUnavailableError, NexalwareError
@@ -81,6 +84,22 @@ _ACTIVITY = {
     "notify": "Sending a notification",
     "clock": "Checking the time",
 }
+YOU = "cyan"
+PROMPT = "\u276f "
+AGENT = "green"
+THEME = Theme(
+    {
+        "markdown.h1": f"bold {AGENT}",
+        "markdown.h1.border": AGENT,
+        "markdown.h2": f"bold {AGENT}",
+        "markdown.h3": "bold",
+        "markdown.code": "bold magenta",
+        "markdown.item.bullet": AGENT,
+        "markdown.item.number": AGENT,
+        "markdown.link": "underline blue",
+        "markdown.block_quote": "italic",
+    }
+)
 _TOLD_BY_NOTICES = {"run_command", "start_command", "write_file", "edit_file", "edit_files"}
 _HINTS = {
     "limit_exceeded": "It reached a limit (steps, time or cost). Ask it to carry on, or raise"
@@ -216,31 +235,64 @@ def _tilde(folder: str) -> str:
 
 
 def _header(agent: Agent) -> Panel:
-    """The box at the top: the title, where the agent works and how to use the screen."""
-    folder = _tilde(agent.start_in_folder or os.getcwd())
-    rows = Text.assemble(
-        ("folder  ", "dim"),
-        _ask.safe_text(folder),
-        ("\nmodel   ", "dim"),
-        _ask.safe_text(agent.model or "chosen for you (nexalware/agent)"),
-        ("\n\n/help for commands · Ctrl+C stops an answer · /exit to leave", "dim"),
+    """The welcome box: the agent's name, where it works, its model and the keys to know."""
+    facts = Table.grid(padding=(0, 3))
+    facts.add_column(style="dim", no_wrap=True)
+    facts.add_column(overflow="fold")
+    facts.add_row("Working in", _ask.safe_text(_tilde(agent.start_in_folder or os.getcwd())))
+    facts.add_row("Model", _ask.safe_text(agent.model or "picked for you (nexalware/agent)"))
+    keys = Text.assemble(
+        ("/help", f"bold {YOU}"),
+        (" commands    ", "dim"),
+        ("Ctrl+C", f"bold {YOU}"),
+        (" stop an answer    ", "dim"),
+        ("/exit", f"bold {YOU}"),
+        (" leave", "dim"),
     )
-    title = Text(" " + _ask.safe_text(agent.title) + " ", style="bold")
-    return Panel(rows, title=title, title_align="left", border_style="cyan", expand=False)
+    body = Table.grid()
+    body.add_row(Text(_ask.safe_text(agent.title), style=f"bold {AGENT}"))
+    body.add_row(Text("Type a message to get started.", style="dim"))
+    body.add_row("")
+    body.add_row(facts)
+    body.add_row("")
+    body.add_row(keys)
+    return Panel(body, border_style=AGENT, padding=(1, 3), expand=False)
+
+
+def _prompt(console: Console, mark: str) -> str:
+    """Read one line, the person's typing shown in their colour."""
+    console.print(Text(mark, style=f"bold {YOU}"), end="")
+    painted = (
+        console.is_terminal and console.color_system is not None and not console.legacy_windows
+    )
+    if painted:
+        console.file.write("\033[36m")
+        console.file.flush()
+    try:
+        return input()
+    finally:
+        if painted:
+            console.file.write("\033[0m")
+            console.file.flush()
 
 
 def _read(console: Console) -> str | None:
     """Read one message; a line ending in a backslash goes on to the next. None means leave."""
     lines: list[str] = []
-    prompt = "[bold cyan]>[/] "
+    mark = PROMPT
     while True:
-        line = console.input(prompt)
+        line = _prompt(console, mark)
         if line.endswith("\\"):
             lines.append(line[:-1])
-            prompt = "[dim]…[/] "
+            mark = "… "
             continue
         lines.append(line)
         return "\n".join(lines).strip()
+
+
+def you_said(text: str) -> Text:
+    """The person's message as it is shown: their mark and their colour."""
+    return Text.assemble((PROMPT, f"bold {YOU}"), (_ask.safe_text(text), YOU))
 
 
 def _footer(reply: AgentReply, model: str) -> Text:
@@ -280,6 +332,7 @@ class Conversation:
         self.thread = thread or self._new_thread()
         self.remember = True
         self.last: AgentReply | None = None
+        self._named = False
         self.spent = 0.0
         self.answers = 0
         self._approver = self.screen.approver(agent.approver or ask_in_terminal)
@@ -311,6 +364,7 @@ class Conversation:
             hooks,
         )
         written = ""
+        self._named = False
         self.screen.busy("Thinking")
         try:
             with run:
@@ -319,32 +373,33 @@ class Conversation:
                         written += _ask.safe_text(event.text)
                         ready, written = split_blocks(written)
                         if ready.strip():
-                            self.screen.show(Markdown(ready))
+                            self._speak(ready)
                         self.screen.busy("Writing")
                     elif event.kind == "progress" and event.progress == "tool_started":
                         if written.strip():
-                            self.screen.show(Markdown(written))
+                            self._speak(written)
                             written = ""
                         if event.tool not in _TOLD_BY_NOTICES:
-                            self.screen.show(
-                                Text.assemble(("● ", "cyan"), (activity(event.tool), "dim"))
-                            )
+                            self._step(activity(event.tool))
                         self.screen.busy(activity(event.tool) + "…")
+                    elif event.kind == "approval" and written.strip():
+                        self._speak(written)
+                        written = ""
                     elif event.kind == "progress" and event.progress.startswith("helper_"):
-                        self.screen.show(Text("● " + _ask.safe_text(event.message), style="dim"))
+                        self._step(_ask.safe_text(event.message))
                     elif event.kind == "done" and event.reply is not None:
                         if written.strip():
-                            self.screen.show(Markdown(written))
+                            self._speak(written)
                             written = ""
                         self._finished(event.reply, run.model)
         except KeyboardInterrupt:
             run.cancel()
             if written.strip():
-                self.screen.show(Markdown(written))
+                self._speak(written)
             self.screen.show(Text("Stopped. Type your next message.", style="yellow"))
         except NexalwareError as error:
             if written.strip():
-                self.screen.show(Markdown(written))
+                self._speak(written)
             if error.code in ("memory_off", "memory_unavailable") and self.remember:
                 self.remember = False
                 self.screen.show(Text(NO_MEMORY, style="yellow"))
@@ -354,12 +409,29 @@ class Conversation:
         finally:
             self.screen.quiet()
 
+    def _name(self) -> None:
+        """Start the agent's turn with its name, once per answer."""
+        if not self._named:
+            self._named = True
+            self.screen.show(Text("\n● " + _ask.safe_text(self.agent.title), style=f"bold {AGENT}"))
+
+    def _speak(self, markdown: str) -> None:
+        """Draw finished blocks of the answer under the agent's name."""
+        self._name()
+        self.screen.show(Padding(Markdown(markdown), (0, 0, 0, 2)))
+
+    def _step(self, words: str) -> None:
+        """Draw one thing the agent did, quietly, under its name."""
+        self._name()
+        self.screen.show(Text.assemble(("  ⎿ ", "dim"), (words, "dim")))
+
     def _finished(self, reply: AgentReply, model: str) -> None:
         """Note the answer and draw its footer."""
         self.last = reply
         self.answers += 1
         self.spent += reply.cost_usd or 0.0
         self.screen.show(_footer(reply, model), justify="right")
+        self.screen.show("")
 
     def _failed(self, error: NexalwareError) -> None:
         """Draw a failure in plain words, with what to do about it."""
@@ -430,12 +502,13 @@ def talk(
     if console is None:
         if not has_terminal():
             raise RuntimeError(NO_TERMINAL)
-        console = Console(highlight=False)
+        console = Console(highlight=False, theme=THEME)
     chat = Conversation(agent, thread or (labels.thread if labels else None), console)
     chat.screen.show(_header(agent))
+    chat.screen.show("")
     if first is not None:
         shown = first.text if isinstance(first, Message) else first
-        chat.screen.show(Text.assemble(("> ", "bold cyan"), _ask.safe_text(shown)))
+        chat.screen.show(you_said(shown))
         chat.ask(first, images, labels, user_secrets)
     leaving = False
     try:
