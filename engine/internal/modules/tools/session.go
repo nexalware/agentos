@@ -102,6 +102,7 @@ func systemFolders() []string {
 //	granted: What the person allowed for the rest of the run or always, by kind; folders cover the
 //	  folders inside.
 //	jobs: Background commands, stopped when the run ends.
+//	refusedOS: What the operating system said no to in this run, so it is not asked again.
 //	limit, limited: The only folders agents of the run may use, when limited: what every list, the
 //	  owner's and each tool's can_only_use, has in common.
 //	locks: One lock per file being changed, so agents of the run never change a file at the same time.
@@ -127,6 +128,8 @@ type Session struct {
 	jobs    map[string]*job
 	jobSeq  int
 	closed  bool
+
+	refusedOS map[string]bool
 }
 
 // Open starts a session for the program's agent in folder, the folder the program runs in; empty means
@@ -150,7 +153,7 @@ func (m *Module) Open(folder, agent string) (*Session, error) {
 		return nil, fmt.Errorf("%s is not a folder", folder)
 	}
 	s := &Session{start: real, shown: filepath.Clean(folder), engine: m.dataDir, sandbox: m.sandbox,
-		changes: semaphore.NewWeighted(everyChange), agent: agent, saved: &m.saved, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}}
+		changes: semaphore.NewWeighted(everyChange), agent: agent, saved: &m.saved, granted: map[string][]string{}, jobs: map[string]*job{}, locks: map[string]*sync.Mutex{}, refusedOS: map[string]bool{}}
 	if home, err := os.UserHomeDir(); err == nil {
 		s.home, _ = filepath.EvalSymlinks(home)
 	}

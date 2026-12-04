@@ -1,6 +1,6 @@
 # ADR 0009: Agents that use the computer
 
-**Status:** Accepted; steps 1 and 2 built
+**Status:** Accepted; steps 1 to 3 built
 **Date:** 2026-12-04
 **Replaces:** phase T2 of [ADR 0008](0008-built-in-tools-and-permissions.md), and its `[tools.files]` folder list
 
@@ -129,7 +129,7 @@ Permissions no longer need it. It keeps two optional lines for the person who ru
 |---|---|
 | 1 | Computer information, `toolbox.computer`, `toolbox.terminal` and the file tools with move, delete, trash and multi-file changes, the folder rule and the sandbox |
 | 2 | The new approval answers and saved *always* approvals (built) |
-| 3 | Questions from the operating system, installs and administrator prompts |
+| 3 | Questions from the operating system, installs and administrator prompts (built for macOS) |
 | 4 | `screenshot`, `clipboard`, `open`, `notify` |
 | 5 | `web_search`, the new `web_fetch`, `read_site` |
 | 6 | The commands test in `models check` and the warning |
@@ -141,6 +141,8 @@ Each step is tested and committed on its own.
 **As built (step 2).** `ApprovalRequired.can_approve_always` and `ApprovalDecision.always`. *Always* is offered only when everything asked is a change, delete, internet or command need, the tool does not ask every time, and the call is not a repeat. The answers live in `.nexalware/approvals.json` (owner-only, written atomically), keyed by the name of the program's agent, the kind and the place; the engine reads them when each task starts, so `approvals forget` holds from the next task. They are a JSON file rather than database rows so the command-line tool can list and remove them without a running engine, and so they never mix with agent data. Folder rules are checked before saved answers, so a saved answer never reaches past `can_only_use` or `agents_can_only_use`.
 
 Two changes came with step 2. **Folders in code:** `toolbox.computer`, `terminal` and `files` take `can_only_use=[...]`; left out it is the home folder and the starting folder. The session keeps what every list of the run has in common, the owner's included, so the strictest wins, and the agent is told the result. Reading system folders stays allowed, since programs need them and they hold nothing personal. On macOS, when the result is narrower than the home folder, the sandbox keeps commands from reading the rest of it. **Commands take turns:** a run-wide lock lets one command run alone, or file changes side by side (each still holding its per-file lock), so a helper's command never overwrites a file another helper is changing. Background commands are not covered, since they would hold the lock until stopped.
+
+**As built (step 3).** On macOS, `questions` reads a command for what may make the system ask: AppleScript or JavaScript for Automation naming an app (`automation:<app>`), keystrokes and clicks through System Events (Accessibility), and `screencapture` (Screen Recording). The app named is the one macOS asks on behalf of, read from `__CFBundleIdentifier` or `TERM_PROGRAM`. If such a command is still running after 3 seconds, a `PROGRESS_KIND_SYSTEM_ASKING` event tells the person which window to answer; tools receive a way to do this through their context (`tools.WithTell`). A refusal is recognised from the command's output (-1743, -25211, "could not create image from display"), the model gets a note saying where to change it in System Settings and not to try again, and the session refuses the same question for the rest of the task. Installs name what and with what ("install ffmpeg with Homebrew"). `sudo` was already refused with the command shown to the person. Windows administrator prompts and screenless computers are left to step 3's follow-up, since there is nothing to detect without a sandbox there yet.
 
 ## Consequences
 

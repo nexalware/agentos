@@ -260,7 +260,9 @@ func (Effect) EnumDescriptor() ([]byte, []int) {
 	return file_nexalware_agentos_v1_engine_proto_rawDescGZIP(), []int{3}
 }
 
-// ProgressKind is what happened.
+// ProgressKind is what happened. SYSTEM_ASKING: the operating system may be asking the person
+// something in its own window, e.g. whether to let Terminal control Safari, and the agent waits for
+// the answer; show it to the person.
 type ProgressKind int32
 
 const (
@@ -273,6 +275,7 @@ const (
 	ProgressKind_PROGRESS_KIND_TOOL_FINISHED    ProgressKind = 6
 	ProgressKind_PROGRESS_KIND_MESSAGE_RECEIVED ProgressKind = 7
 	ProgressKind_PROGRESS_KIND_MESSAGE_REFUSED  ProgressKind = 8
+	ProgressKind_PROGRESS_KIND_SYSTEM_ASKING    ProgressKind = 9
 )
 
 // Enum value maps for ProgressKind.
@@ -287,6 +290,7 @@ var (
 		6: "PROGRESS_KIND_TOOL_FINISHED",
 		7: "PROGRESS_KIND_MESSAGE_RECEIVED",
 		8: "PROGRESS_KIND_MESSAGE_REFUSED",
+		9: "PROGRESS_KIND_SYSTEM_ASKING",
 	}
 	ProgressKind_value = map[string]int32{
 		"PROGRESS_KIND_UNSPECIFIED":      0,
@@ -298,6 +302,7 @@ var (
 		"PROGRESS_KIND_TOOL_FINISHED":    6,
 		"PROGRESS_KIND_MESSAGE_RECEIVED": 7,
 		"PROGRESS_KIND_MESSAGE_REFUSED":  8,
+		"PROGRESS_KIND_SYSTEM_ASKING":    9,
 	}
 )
 
@@ -5234,7 +5239,7 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\rEFFECT_SCREEN\x10\x03\x12\x13\n" +
 	"\x0fEFFECT_COMMANDS\x10\x04\x12\x10\n" +
 	"\fEFFECT_MONEY\x10\x05\x12\x13\n" +
-	"\x0fEFFECT_MESSAGES\x10\x06*\xbf\x02\n" +
+	"\x0fEFFECT_MESSAGES\x10\x06*\xe0\x02\n" +
 	"\fProgressKind\x12\x1d\n" +
 	"\x19PROGRESS_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cPROGRESS_KIND_HELPER_STARTED\x10\x01\x12!\n" +
@@ -5244,7 +5249,8 @@ const file_nexalware_agentos_v1_engine_proto_rawDesc = "" +
 	"\x1aPROGRESS_KIND_TOOL_STARTED\x10\x05\x12\x1f\n" +
 	"\x1bPROGRESS_KIND_TOOL_FINISHED\x10\x06\x12\"\n" +
 	"\x1ePROGRESS_KIND_MESSAGE_RECEIVED\x10\a\x12!\n" +
-	"\x1dPROGRESS_KIND_MESSAGE_REFUSED\x10\b*\x86\x01\n" +
+	"\x1dPROGRESS_KIND_MESSAGE_REFUSED\x10\b\x12\x1f\n" +
+	"\x1bPROGRESS_KIND_SYSTEM_ASKING\x10\t*\x86\x01\n" +
 	"\rHelperOutcome\x12\x1e\n" +
 	"\x1aHELPER_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18HELPER_OUTCOME_COMPLETED\x10\x01\x12\x19\n" +

@@ -175,6 +175,9 @@ func (r *run) execute(ctx context.Context, input models.Message) (*agentosv1.Run
 		if r.spec.maxCost > 0 && r.cost >= r.spec.maxCost {
 			return nil, models.Fail(models.CodeLimitExceeded, "%s reached its max_cost_usd ($%.4f)", r.spec.name, r.spec.maxCost)
 		}
+		if r.clock.left() <= 0 {
+			return nil, errors.Join(errTimedOut, context.DeadlineExceeded)
+		}
 		forced := local > 1 && (local == r.spec.maxSteps || r.clock.left() < reserve)
 		final := forced || local == r.spec.maxSteps
 		if forced {
@@ -572,6 +575,9 @@ func (r *run) perform(ctx context.Context, c models.ToolCall, t tool, arguments,
 	defer r.progress(context.WithoutCancel(ctx), agentosv1.ProgressKind_PROGRESS_KIND_TOOL_FINISHED, c.Name, "Finished "+c.Name)
 	callCtx, cancel := context.WithTimeout(ctx, min(max(toolTimeout, t.timeout), r.clock.left()))
 	defer cancel()
+	callCtx = tools.WithTell(callCtx, func(message string) {
+		r.progress(ctx, agentosv1.ProgressKind_PROGRESS_KIND_SYSTEM_ASKING, c.Name, message)
+	})
 	output, err := t.run(callCtx, json.RawMessage(arguments))
 	switch {
 	case err == nil:

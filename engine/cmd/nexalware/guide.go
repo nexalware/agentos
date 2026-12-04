@@ -141,7 +141,7 @@ The agent is told which computer it is on and starts in the folder your program 
 - uses the internet from a command, or installs software
 - opens files that hold keys or passwords, such as ` + "`.env`" + `
 
-It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
+It never changes this project's ` + "`.nexalware`" + `, ` + "`nexalware.toml`" + ` or ` + "`.env`" + `, and never acts as an administrator: for ` + "`sudo`" + ` it shows you the command to run yourself. On macOS every command runs in a sandbox that enforces these rules. If macOS shows its own window, such as *"Terminal wants to control Safari"*, you answer it: the agent waits, and you are told which window to look for. If you say no, the agent stops trying and tells you where to change it in System Settings. Want it to ask about everything? Use ` + "`toolbox.computer(ask=\"everything\")`" + `.
 
 It can only use your home folder and this project's folder. To choose the folders yourself: ` + "`toolbox.computer(can_only_use=[\"~/projects\"])`" + `.
 

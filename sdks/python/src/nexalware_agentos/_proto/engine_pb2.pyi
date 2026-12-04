@@ -55,6 +55,7 @@ class ProgressKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     PROGRESS_KIND_TOOL_FINISHED: _ClassVar[ProgressKind]
     PROGRESS_KIND_MESSAGE_RECEIVED: _ClassVar[ProgressKind]
     PROGRESS_KIND_MESSAGE_REFUSED: _ClassVar[ProgressKind]
+    PROGRESS_KIND_SYSTEM_ASKING: _ClassVar[ProgressKind]
 
 class HelperOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -96,6 +97,7 @@ PROGRESS_KIND_TOOL_STARTED: ProgressKind
 PROGRESS_KIND_TOOL_FINISHED: ProgressKind
 PROGRESS_KIND_MESSAGE_RECEIVED: ProgressKind
 PROGRESS_KIND_MESSAGE_REFUSED: ProgressKind
+PROGRESS_KIND_SYSTEM_ASKING: ProgressKind
 HELPER_OUTCOME_UNSPECIFIED: HelperOutcome
 HELPER_OUTCOME_COMPLETED: HelperOutcome
 HELPER_OUTCOME_FAILED: HelperOutcome

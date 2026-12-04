@@ -70,6 +70,7 @@ _PROGRESS = {
     pb.PROGRESS_KIND_HELPER_CANCELLED: "helper_cancelled",
     pb.PROGRESS_KIND_MESSAGE_RECEIVED: "message_received",
     pb.PROGRESS_KIND_MESSAGE_REFUSED: "message_refused",
+    pb.PROGRESS_KIND_SYSTEM_ASKING: "system_asking",
 }
 
 
@@ -477,7 +478,9 @@ class AgentEvent:
         kind: ``started``, ``text``, ``progress``, ``tool_call``, ``approval`` or ``done``.
         text: The agent's words, for ``text``.
         progress: What happened, for ``progress``: ``tool_started``, ``tool_finished``,
-            ``message_received``, ``message_refused`` or a ``helper_...`` kind.
+            ``message_received``, ``message_refused``, ``system_asking`` (the operating system
+            may be asking the person something in its own window; show ``message``) or a
+            ``helper_...`` kind.
         message: Plain words fit for the end user, for ``progress``.
         task: A helper's part in a few words, e.g. ``"Nigeria"``, for helper progress.
         run_id: The run it is about, for ``progress``: the agent's or a helper's.
@@ -992,6 +995,8 @@ class AgentRun(Generic[T]):
         if kind == "progress":
             p = event.progress
             if not self._want_events:
+                if p.kind == pb.PROGRESS_KIND_SYSTEM_ASKING:
+                    print(p.message, file=sys.stderr, flush=True)
                 return None
             return AgentEvent(
                 "progress",

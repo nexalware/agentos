@@ -653,7 +653,9 @@ message RunStarted {
   string advice = 4;
 }
 
-// ProgressKind is what happened.
+// ProgressKind is what happened. SYSTEM_ASKING: the operating system may be asking the person
+// something in its own window, e.g. whether to let Terminal control Safari, and the agent waits for
+// the answer; show it to the person.
 enum ProgressKind {
   PROGRESS_KIND_UNSPECIFIED = 0;
   PROGRESS_KIND_HELPER_STARTED = 1;
@@ -664,6 +666,7 @@ enum ProgressKind {
   PROGRESS_KIND_TOOL_FINISHED = 6;
   PROGRESS_KIND_MESSAGE_RECEIVED = 7;
   PROGRESS_KIND_MESSAGE_REFUSED = 8;
+  PROGRESS_KIND_SYSTEM_ASKING = 9;
 }
 
 // Progress says what is happening, in plain words fit for the end user.

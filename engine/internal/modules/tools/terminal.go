@@ -89,7 +89,8 @@ const commandParams = `"command":{"type":"string","minLength":1,"maxLength":1638
 func terminalTools(s *Session) []Tool {
 	t := &terminal{s: s, shell: shellOf()}
 	rules := "It runs in " + strings.Join(t.shell[:1], "") + " on this computer, without a terminal for input, so use options that never ask questions (e.g. -y). " +
-		"Its environment holds no keys or passwords."
+		"Its environment holds no keys or passwords. Install what is missing the usual way for this computer; put Python packages in the " +
+		"project's virtual environment, not the system's. Never use sudo: show the person the command to run themselves."
 	if s.sandbox != noSandbox {
 		rules += " It may change files only in the starting folder " + s.Start() + " and temporary folders, and has no internet, unless you set " +
 			"write_folders or network; then the person is asked first. Deleting files and installing programs ask first too."
@@ -223,7 +224,11 @@ func (t *terminal) needs(arguments json.RawMessage) ([]Need, error) {
 		needs = append(needs, Need{Kind: NeedCommand, Place: programs(c.Command)[0][0], Words: "run " + shown + " in " + t.s.tilde(folder)})
 	}
 	if installs {
-		needs = append(needs, Need{Kind: NeedInstall, Words: "install software with " + shown + " (it runs outside the sandbox, with the internet)"})
+		words := "install software with " + shown
+		if what, with := installing(c.Command); with != "" {
+			words = "install " + what + " with " + with + " (" + shown + ")"
+		}
+		needs = append(needs, Need{Kind: NeedInstall, Words: words + "; it runs outside the sandbox, with the internet"})
 	}
 	if deletes {
 		needs = append(needs, Need{Kind: NeedDelete, Place: folder, Words: "run " + shown + " in " + t.s.tilde(folder) + ", which deletes files"})
@@ -276,6 +281,9 @@ func (t *terminal) launch(ctx context.Context, arguments json.RawMessage) (*exec
 	}
 	if err := t.s.allowed(ctx, needs); err != nil {
 		return nil, c, err
+	}
+	if q := t.s.refusedBefore(questions(c.Command)); q != nil {
+		return nil, c, fmt.Errorf("not run: %s", refusedNote(*q))
 	}
 	_, installs, _ := kinds(c.Command)
 	args := append(slices.Clone(t.shell), c.Command)
@@ -419,6 +427,9 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("the command could not start: %v", err)
 	}
+	asked := questions(c.Command)
+	stopWatching := watchQuestions(ctx, asked)
+	defer stopWatching()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	timer := time.NewTimer(limit)
@@ -440,7 +451,9 @@ func (t *terminal) run(ctx context.Context, arguments json.RawMessage) (string, 
 	if ended != "" {
 		answer["stopped"] = ended
 	}
-	if note := t.hint(out.String(), c); note != "" {
+	if note := t.s.osRefused(asked, out.String()); note != "" {
+		answer["note"] = note
+	} else if note := t.hint(out.String(), c); note != "" {
 		answer["note"] = note
 	}
 	return result(answer)

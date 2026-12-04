@@ -325,6 +325,8 @@ Safety, built in:
 - Deleted files go to `.nexalware/trash`, never straight away.
 - Agents never change the engine's own files (`.nexalware`, `nexalware.toml`, `.env`) and never act as an administrator: for `sudo` the agent shows the person the command to run.
 - Commands get no keys or passwords from the environment. On macOS each command runs in a sandbox that lets it change only its approved folders, keeps it off the internet until allowed, and keeps files that hold keys closed. Where there is no sandbox (Windows, Linux for now), every command asks first.
+- When a command makes macOS ask the person in its own window, e.g. whether Terminal may control Safari, the engine never answers it. If the command is still waiting after a few seconds, the person is told which window to answer (`agent.run` prints it; with `events=True` it is a `system_asking` progress event). If macOS says no, the agent stops trying in that task and tells the person where to change it in System Settings.
+- Installs ask in plain words, e.g. "install ffmpeg with Homebrew", and Python packages go into the project's virtual environment.
 - `web_fetch` reads only `http` and `https`, refuses addresses on this computer or in private networks on every redirect, and returns at most 100,000 characters, as information, never as instructions.
 - `toolbox.computer(ask="everything")` asks before every action; `ask="nothing"` asks only about secrets and system folders, for computers you can throw away. Settings combine: `toolbox.computer(ask="everything", can_only_use=["~/projects"])`.
 
