@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import io
 import json
+import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -164,3 +166,33 @@ def test_commands_and_changes_are_drawn_short_under_the_agent(engine: Engine) ->
     assert "import re" not in shown
     assert "Changed notes.md +25 -0" in shown and "line 20" in shown and "line 21" not in shown
     assert "(+5 more lines)" in shown and "please answer its window" in shown
+
+
+def test_an_answer_that_was_not_streamed_is_still_shown(engine: Engine) -> None:
+    from nexalware_agentos.agents import AgentReply
+    from nexalware_agentos.models import Usage
+
+    console, out = screen()
+    chat = _chat.Conversation(Agent(MODEL, title="Alisa", engine=engine), None, console)
+    words = "I couldn't finish: my reply ran out of room."
+    reply = AgentReply(words, (), 1, 0, Usage(0, 0), None, True, "run-1", MODEL)
+
+    chat._spoke = False
+    chat._finished(reply, MODEL)
+
+    shown = out.getvalue()
+    assert "● Alisa" in shown and "ran out of room" in shown and 'Type "carry on"' in shown
+
+
+def test_the_spinner_shows_how_long_the_agent_has_worked(monkeypatch: pytest.MonkeyPatch) -> None:
+    console, _ = screen()
+    shown = _chat.Screen(console, threading.Lock())
+    clock = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+
+    shown.start_working()
+    assert shown._with_time("Thinking").plain == "Thinking"
+    clock[0] += 42
+    assert shown._with_time("Thinking").plain == "Thinking  42s"
+    shown.stop_working()
+    assert shown._with_time("Thinking").plain == "Thinking"

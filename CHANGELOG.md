@@ -4,6 +4,15 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.0a5] - 2026-12-05
+
+### Changed
+- Agents no longer stop halfway with nothing to show. Models that think before answering (such as Claude Sonnet 5.5) used most of the provider's default reply size of 8,192 tokens on thinking, so a step could end with no answer and no tool call. Agent steps now ask each model for up to 20,000 tokens, within what the catalog says the model can write. A request that sets its own `max_tokens` is unchanged.
+- When a reply is cut off by its size before it finished, the model is told to carry on from where it stopped, in smaller steps, up to 3 times, instead of the task ending.
+- In a conversation, an answer that was not streamed, such as the note of a task that stopped early, is now shown. Before, the screen showed only the footer, so it looked as if the agent was thinking without answering.
+- The conversation's spinner shows how long the agent has been working after 5 seconds, so a long think no longer looks frozen.
+- A failed agent run writes its error to the engine log, not just "error".
+
 ## [0.2.0a4] - 2026-12-05
 
 ### Added

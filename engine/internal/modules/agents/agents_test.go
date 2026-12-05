@@ -991,6 +991,41 @@ func TestACallCutOffBySizeIsNotRunAndTheModelIsTold(t *testing.T) {
 	}
 }
 
+func TestAReplyCutOffBySizeCarriesOn(t *testing.T) {
+	h := newHarness(t, func(req models.Request) (models.Completion, error) {
+		if len(req.Messages) == 2 {
+			return models.Completion{Text: "Part one,", FinishReason: models.FinishLength, Usage: usage()}, nil
+		}
+		return models.Completion{Text: " part two.", FinishReason: models.FinishStop, Usage: usage()}, nil
+	}, say("unused"))
+
+	out := drive(startIn(t, t.Context(), h, agentSpec("writer"), "Write it", ""), nil)
+
+	if out.err != nil {
+		t.Fatal(out.err)
+	}
+	seen := h.alpha.requests()
+	if len(seen) != 2 {
+		t.Fatalf("%d requests", len(seen))
+	}
+	got := texts(seen[1])
+	if len(got) != 3 || got[1] != "assistant:Part one," || !strings.Contains(got[2], "Carry on from exactly where it stopped") {
+		t.Fatalf("the model was told %q", got)
+	}
+}
+
+func TestAReplyCutOffAgainAndAgainStops(t *testing.T) {
+	h := newHarness(t, func(models.Request) (models.Completion, error) {
+		return models.Completion{FinishReason: models.FinishLength, Usage: usage()}, nil
+	}, say("unused"))
+
+	out := drive(startIn(t, t.Context(), h, agentSpec("writer"), "Write it", ""), nil)
+
+	if got := len(h.alpha.requests()); got != mostCutOffs+1 {
+		t.Fatalf("asked %d times, err %v", got, out.err)
+	}
+}
+
 func TestAStoppedTaskIsRememberedSoItCanCarryOn(t *testing.T) {
 	h := newHarness(t, func(req models.Request) (models.Completion, error) {
 		if toolResults(req) == 0 {
