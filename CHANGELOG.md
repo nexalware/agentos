@@ -12,6 +12,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - In a conversation, an answer that was not streamed, such as the note of a task that stopped early, is now shown. Before, the screen showed only the footer, so it looked as if the agent was thinking without answering.
 - The conversation's spinner shows how long the agent has been working after 5 seconds, so a long think no longer looks frozen.
 - A failed agent run writes its error to the engine log, not just "error".
+- Big tasks are shared out. The instructions of an agent that leads crew agents now say: for a big task, such as building a project, first tell the person the plan in a few lines, give independent parts to crew agents (each with its own files, never the same file to two of them), join them up and check the result works. It reports after each part what is done and what is next, and stops to ask only for a decision only the person can make or something risky or surprising.
+- In a terminal conversation (`agent.run()` with no message), a task has no step limit and may work for up to two hours, unless the developer set `max_steps` or `timeout`. The person can stop it any time with Ctrl+C. Elsewhere the limits are unchanged. `max_steps` may now be up to 1000 (was 100).
 
 ## [0.2.0a4] - 2026-12-05
 

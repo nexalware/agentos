@@ -196,3 +196,15 @@ def test_the_spinner_shows_how_long_the_agent_has_worked(monkeypatch: pytest.Mon
     assert shown._with_time("Thinking").plain == "Thinking  42s"
     shown.stop_working()
     assert shown._with_time("Thinking").plain == "Thinking"
+
+
+def test_a_conversation_task_may_work_long_unless_the_developer_set_limits(engine: Engine) -> None:
+    from nexalware_agentos import agents
+
+    plain = Agent(MODEL, engine=engine)
+    talking = plain._spec(conversation=True).limits
+    assert talking.max_steps == agents.CONVERSATION_STEPS and talking.timeout_seconds == 7200
+    assert not plain._spec().limits.HasField("max_steps")
+
+    mine = Agent(MODEL, max_steps=12, timeout=60, engine=engine)._spec(conversation=True).limits
+    assert mine.max_steps == 12 and mine.timeout_seconds == 60

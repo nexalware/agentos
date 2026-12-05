@@ -1054,3 +1054,16 @@ func TestAStoppedTaskIsRememberedSoItCanCarryOn(t *testing.T) {
 		t.Fatalf("the next run saw %q", got)
 	}
 }
+
+func TestALongTaskMayTakeAThousandSteps(t *testing.T) {
+	var s spec
+	for steps, ok := range map[int32]bool{1000: true, 1001: false} {
+		err := s.applyLimits(&agentosv1.AgentLimits{MaxSteps: &steps})
+		if (err == nil) != ok {
+			t.Fatalf("%d steps: %v", steps, err)
+		}
+	}
+	if s.maxSteps != 1000 {
+		t.Fatalf("max steps %d", s.maxSteps)
+	}
+}
